@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Chalkboard.Core\Chalkboard.Core.csproj" />
     <ProjectReference Include="..\Chalkboard.Data\Chalkboard.Data.csproj" />
+    <ProjectReference Include="..\Chalkboard.Components\Chalkboard.Components.csproj" />
   </ItemGroup>
 
   <ItemGroup>

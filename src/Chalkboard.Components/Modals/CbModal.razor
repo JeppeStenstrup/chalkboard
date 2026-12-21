@@ -1,0 +1,44 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+@if (Open)
+{
+    <div class="ec-modal-backdrop" @onclick="HandleBackdropClickAsync" @onkeydown="HandleKeyDownAsync" tabindex="-1">
+        <div class="ec-modal @Class"
+             style="@Style"
+             role="dialog"
+             aria-modal="true"
+             @onclick:stopPropagation="true"
+             @attributes="AdditionalAttributes">
+            <div class="ec-modal-header">
+                <div class="ec-modal-heading">
+                    @if (!string.IsNullOrWhiteSpace(Title))
+                    {
+                        <h2 class="ec-modal-title">@Title</h2>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Subtitle))
+                    {
+                        <p class="ec-modal-subtitle">@Subtitle</p>
+                    }
+                </div>
+                <CbButton Variant="CbVariant.Ghost"
+                          Size="CbSize.Sm"
+                          IconOnly="true"
+                          Icon="x"
+                          title="Close"
+                          OnClick="CloseAsync" />
+            </div>
+
+            <div class="ec-modal-body">
+                @ChildContent
+            </div>
+
+            @if (Footer is not null)
+            {
+                <div class="ec-modal-footer">
+                    @Footer
+                </div>
+            }
+        </div>
+    </div>
+}

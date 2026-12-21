@@ -1,0 +1,33 @@
+.ec-segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    background: var(--ec-bg-subtle);
+    padding: 3px;
+    border-radius: var(--ec-radius-md);
+    border: 1px solid var(--ec-border);
+}
+
+.ec-segment-btn {
+    padding: 0.3rem 0.65rem;
+    font-family: inherit;
+    font-size: var(--ec-font-size-sm);
+    border: none;
+    border-radius: calc(var(--ec-radius-md) - 3px);
+    background: transparent;
+    color: var(--ec-text-secondary);
+    cursor: pointer;
+    font-weight: var(--ec-font-weight-medium);
+    transition: background var(--ec-transition), color var(--ec-transition), box-shadow var(--ec-transition);
+}
+
+.ec-segment-btn:hover {
+    color: var(--ec-text-primary);
+}
+
+.ec-segment-btn.active {
+    background: var(--ec-bg-surface);
+    color: var(--ec-text-primary);
+    font-weight: var(--ec-font-weight-semibold);
+    box-shadow: var(--ec-shadow-xs);
+}

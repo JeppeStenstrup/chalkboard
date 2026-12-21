@@ -1,0 +1,29 @@
+.ec-toast-stack {
+    position: fixed;
+    top: 70px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    z-index: 1100;
+    max-width: 360px;
+}
+
+.ec-toast-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--ec-radius-md);
+    background: var(--ec-bg-surface);
+    border: 1px solid var(--ec-border);
+    border-left: 4px solid var(--ec-primary);
+    box-shadow: var(--ec-shadow-md);
+    font-size: 0.875rem;
+}
+
+.ec-toast-success { border-left-color: var(--ec-success); }
+.ec-toast-danger { border-left-color: var(--ec-danger); }
+.ec-toast-warning { border-left-color: var(--ec-warning); }
+.ec-toast-info { border-left-color: var(--ec-info); }

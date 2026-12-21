@@ -1,0 +1,17 @@
+.ec-grid {
+    display: grid;
+    width: 100%;
+    margin-bottom: var(--ec-spacing-4);
+}
+
+@media (max-width: 960px) {
+    .ec-grid {
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .ec-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}

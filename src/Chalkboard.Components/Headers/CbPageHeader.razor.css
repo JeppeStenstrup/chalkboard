@@ -1,0 +1,34 @@
+.ec-page-header {
+    padding-bottom: var(--ec-spacing-4);
+    margin-bottom: var(--ec-spacing-2);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--ec-spacing-4);
+}
+
+.ec-page-header-title {
+    font-size: var(--ec-font-size-2xl);
+    font-weight: var(--ec-font-weight-bold);
+    letter-spacing: -0.02em;
+    color: var(--ec-text-primary);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+}
+
+.ec-page-header-subtitle {
+    color: var(--ec-text-muted);
+    font-size: var(--ec-font-size-sm);
+    margin: 0.2rem 0 0 0;
+}
+
+.ec-page-header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--ec-spacing-2);
+    flex-wrap: wrap;
+}

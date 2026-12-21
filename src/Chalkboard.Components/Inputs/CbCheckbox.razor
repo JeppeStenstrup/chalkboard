@@ -1,0 +1,15 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<label class="ec-checkbox-wrap @Class" style="@Style">
+    <input type="checkbox"
+           class="ec-checkbox"
+           checked="@Checked"
+           disabled="@Disabled"
+           @onchange="HandleChangedAsync"
+           @attributes="AdditionalAttributes" />
+    @if (!string.IsNullOrWhiteSpace(Label))
+    {
+        <span class="ec-checkbox-label">@Label</span>
+    }
+</label>

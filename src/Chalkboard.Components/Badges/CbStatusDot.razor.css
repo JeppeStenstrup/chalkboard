@@ -1,0 +1,27 @@
+.ec-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.ec-status-dot.online {
+    background: var(--ec-success);
+    box-shadow: 0 0 0 2px var(--ec-success-subtle);
+}
+
+.ec-status-dot.warning {
+    background: var(--ec-warning);
+    box-shadow: 0 0 0 2px var(--ec-warning-subtle);
+}
+
+.ec-status-dot.danger {
+    background: var(--ec-danger);
+    box-shadow: 0 0 0 2px var(--ec-danger-subtle);
+}
+
+.ec-status-dot.offline {
+    background: var(--ec-danger);
+    box-shadow: 0 0 0 2px var(--ec-danger-subtle);
+}

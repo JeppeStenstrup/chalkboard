@@ -1,0 +1,24 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+@if (IsVisible)
+{
+    <div class="ec-modal-backdrop @Class" style="@Style" @onclick="CancelAsync" @attributes="AdditionalAttributes">
+        <div class="ec-modal-dialog" @onclick:stopPropagation="true">
+            <CbCard Accent="@ConfirmVariant" Style="margin-bottom: 0; border-top-width: 4px;">
+                <CbCardHeader Title="@Title" Icon="alert">
+                    <Actions>
+                        <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" IconOnly="true" Icon="x" OnClick="CancelAsync" aria-label="Close" />
+                    </Actions>
+                </CbCardHeader>
+                <CbCardBody>
+                    <p>@Message</p>
+                </CbCardBody>
+                <CbCardFooter Style="justify-content: flex-end;">
+                    <CbButton Variant="CbVariant.Default" OnClick="CancelAsync">Cancel</CbButton>
+                    <CbButton Variant="@ConfirmVariant" OnClick="ConfirmAsync">@ConfirmLabel</CbButton>
+                </CbCardFooter>
+            </CbCard>
+        </div>
+    </div>
+}

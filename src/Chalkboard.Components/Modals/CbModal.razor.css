@@ -1,0 +1,75 @@
+.ec-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--ec-backdrop);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--ec-spacing-5);
+    z-index: 1000;
+}
+
+.ec-modal {
+    width: 100%;
+    max-width: 520px;
+    background: var(--ec-bg-surface);
+    border: 1px solid var(--ec-border);
+    border-radius: var(--ec-radius-xl);
+    box-shadow: var(--ec-shadow-lg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 2.5rem);
+}
+
+.ec-modal-header {
+    padding: var(--ec-spacing-4) var(--ec-spacing-5);
+    border-bottom: 1px solid var(--ec-border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--ec-spacing-3);
+    flex-shrink: 0;
+}
+
+.ec-modal-heading {
+    min-width: 0;
+}
+
+.ec-modal-title {
+    margin: 0;
+    font-size: var(--ec-font-size-lg);
+    font-weight: var(--ec-font-weight-bold);
+    letter-spacing: -0.01em;
+    color: var(--ec-text-primary);
+}
+
+.ec-modal-subtitle {
+    margin: 0.2rem 0 0;
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-text-muted);
+}
+
+.ec-modal-body {
+    padding: var(--ec-spacing-5);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--ec-spacing-4);
+}
+
+.ec-modal-body > ::deep * {
+    flex-shrink: 0;
+}
+
+.ec-modal-footer {
+    padding: var(--ec-spacing-3-5) var(--ec-spacing-5);
+    border-top: 1px solid var(--ec-border);
+    background: var(--ec-bg-canvas);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--ec-spacing-2);
+    flex-shrink: 0;
+}

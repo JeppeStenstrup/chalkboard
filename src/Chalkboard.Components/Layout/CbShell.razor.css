@@ -1,0 +1,160 @@
+.ec-shell {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+}
+
+.ec-sidebar {
+    width: var(--ec-sidebar-width);
+    min-width: var(--ec-sidebar-width);
+    height: 100vh;
+    position: sticky;
+    top: 0;
+    background: var(--ec-sidebar-bg);
+    color: var(--ec-sidebar-text);
+    border-right: 1px solid var(--ec-sidebar-border);
+    display: flex;
+    flex-direction: column;
+    transition: width var(--ec-transition), min-width var(--ec-transition), transform var(--ec-transition);
+    z-index: 300;
+}
+
+.ec-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.ec-topbar {
+    height: var(--ec-navbar-height);
+    background: var(--ec-navbar-bg);
+    border-bottom: 1px solid var(--ec-navbar-border);
+    padding: 0 var(--ec-spacing-6);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ec-spacing-4);
+    position: sticky;
+    top: 0;
+    z-index: 200;
+}
+
+.ec-topbar-left,
+.ec-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: var(--ec-spacing-2);
+}
+
+.ec-content {
+    padding: var(--ec-spacing-6);
+    max-width: 1360px;
+    width: 100%;
+    margin: 0 auto;
+    flex: 1;
+}
+
+.ec-shell.sidebar-collapsed .ec-sidebar {
+    width: var(--ec-sidebar-collapsed-width);
+    min-width: var(--ec-sidebar-collapsed-width);
+}
+
+.ec-shell.sidebar-collapsed ::deep .hide-on-collapse {
+    display: none !important;
+}
+
+/* Shell Brand, Event Switcher & Breadcrumb primitives */
+.ec-shell ::deep .ec-brand {
+    height: var(--ec-navbar-height);
+    padding: 0 var(--ec-spacing-4);
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    border-bottom: 1px solid var(--ec-border-subtle);
+    color: var(--ec-text-primary);
+    font-size: 0.95rem;
+    font-weight: var(--ec-font-weight-semibold);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    text-decoration: none;
+    flex-shrink: 0;
+}
+
+.ec-shell ::deep .ec-brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--ec-radius-md);
+    background: var(--ec-brand-gradient);
+    color: var(--ec-text-inverse);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--ec-font-size-xs);
+    font-weight: var(--ec-font-weight-bold);
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+}
+
+.ec-shell ::deep .ec-event-box {
+    padding: var(--ec-spacing-3) var(--ec-spacing-3-5);
+    border-bottom: 1px solid var(--ec-border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ec-spacing-2);
+}
+
+.ec-shell ::deep .ec-event-label {
+    font-size: 0.6875rem;
+    font-weight: var(--ec-font-weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ec-text-muted);
+}
+
+.ec-shell ::deep .ec-sidebar-nav {
+    flex: 1;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: var(--ec-spacing-3) var(--ec-spacing-2);
+}
+
+.ec-shell ::deep .ec-sidebar-footer {
+    padding: var(--ec-spacing-3) var(--ec-spacing-4);
+    border-top: 1px solid var(--ec-border-subtle);
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-sidebar-muted);
+    flex-shrink: 0;
+}
+
+.ec-shell ::deep .ec-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: var(--ec-font-size-sm);
+    color: var(--ec-text-muted);
+}
+
+.ec-shell ::deep .ec-breadcrumb strong {
+    color: var(--ec-text-primary);
+    font-weight: var(--ec-font-weight-semibold);
+}
+
+@media (max-width: 768px) {
+    .ec-shell .ec-sidebar {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        transform: translateX(-100%);
+        box-shadow: var(--ec-shadow-lg);
+    }
+
+    .ec-shell.mobile-open .ec-sidebar {
+        transform: translateX(0);
+    }
+
+    .ec-content {
+        padding: var(--ec-spacing-4);
+    }
+}

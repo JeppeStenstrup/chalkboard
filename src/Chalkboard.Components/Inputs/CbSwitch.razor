@@ -1,0 +1,32 @@
+@namespace Chalkboard.Components
+@inherits CbFieldBase
+
+@if (Inline)
+{
+    <label class="ec-switch @Class" style="@Style" for="@Id">
+        <input id="@Id"
+               type="checkbox"
+               checked="@Checked"
+               disabled="@Disabled"
+               @onchange="HandleChangeAsync"
+               @attributes="AdditionalAttributes" />
+        @if (!string.IsNullOrWhiteSpace(DisplayLabel))
+        {
+            <span class="ec-switch-text">@DisplayLabel</span>
+        }
+    </label>
+}
+else
+{
+    <CbFormGroup Label="@Label" ForId="@Id" Required="@Required" Description="@Description" ErrorMessage="@ErrorMessage" Class="@Class" Style="@Style">
+        <label class="ec-switch" for="@Id">
+            <input id="@Id"
+                   type="checkbox"
+                   checked="@Checked"
+                   disabled="@Disabled"
+                   @onchange="HandleChangeAsync"
+                   @attributes="AdditionalAttributes" />
+            <span class="ec-switch-text">@(Checked ? OnLabel : OffLabel)</span>
+        </label>
+    </CbFormGroup>
+}

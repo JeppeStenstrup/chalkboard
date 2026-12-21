@@ -1,0 +1,8 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-stack ec-stack-@Direction.ToString().ToLowerInvariant() @(Wrap ? "ec-stack-wrap" : "") @Class"
+     style="@ComputedStyle"
+     @attributes="AdditionalAttributes">
+    @ChildContent
+</div>

@@ -1,0 +1,50 @@
+.ec-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.ec-switch input {
+    appearance: none;
+    width: 40px;
+    height: 22px;
+    background: var(--ec-border-strong);
+    border-radius: var(--ec-radius-full);
+    position: relative;
+    cursor: pointer;
+    transition: background-color var(--ec-transition), box-shadow var(--ec-transition);
+    flex-shrink: 0;
+}
+
+.ec-switch input::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--ec-text-inverse);
+    box-shadow: var(--ec-shadow-xs);
+    transition: transform var(--ec-transition);
+}
+
+.ec-switch input:checked {
+    background: var(--ec-primary);
+}
+
+.ec-switch input:checked::after {
+    transform: translateX(18px);
+}
+
+.ec-switch input:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--ec-primary-ring);
+}
+
+.ec-switch-text {
+    font-size: var(--ec-font-size-sm);
+    color: var(--ec-text-secondary);
+}

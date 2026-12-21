@@ -1,0 +1,15 @@
+.ec-card {
+    background: var(--ec-bg-surface);
+    border: 1px solid var(--ec-border);
+    border-top: 3px solid var(--ec-border);
+    border-radius: var(--ec-radius-md);
+    box-shadow: var(--ec-shadow-sm);
+    margin-bottom: var(--ec-spacing-4);
+    overflow: hidden;
+}
+
+.ec-card-primary { border-top-color: var(--ec-primary); }
+.ec-card-info { border-top-color: var(--ec-info); }
+.ec-card-success { border-top-color: var(--ec-success); }
+.ec-card-warning { border-top-color: var(--ec-warning); }
+.ec-card-danger { border-top-color: var(--ec-danger); }

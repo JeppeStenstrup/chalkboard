@@ -1,0 +1,13 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+@implements IDisposable
+
+<div class="ec-toast-stack @Class" style="@Style" @attributes="AdditionalAttributes">
+    @foreach (var toast in Toasts.GetToasts())
+    {
+        <div class="ec-toast-item ec-toast-@toast.Variant.ToString().ToLowerInvariant()" @key="toast.Id">
+            <span>@toast.Text</span>
+            <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" IconOnly="true" Icon="x" OnClick="() => Toasts.Dismiss(toast.Id)" aria-label="Close" />
+        </div>
+    }
+</div>

@@ -1,0 +1,10 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<span class="ec-badge ec-badge-@Variant.ToString().ToLowerInvariant() @Class" style="@Style" @attributes="AdditionalAttributes">
+    @if (!string.IsNullOrWhiteSpace(Icon))
+    {
+        <CbIcon Name="@Icon" Size="12" />
+    }
+    @ChildContent
+</span>

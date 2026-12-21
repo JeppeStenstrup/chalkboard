@@ -1,0 +1,55 @@
+.ec-checkbox-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ec-spacing-2);
+    cursor: pointer;
+    user-select: none;
+}
+
+.ec-checkbox {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1.5px solid var(--ec-border-strong);
+    background: var(--ec-bg-surface);
+    cursor: pointer;
+    display: inline-grid;
+    place-content: center;
+    transition: background var(--ec-transition), border-color var(--ec-transition);
+    margin: 0;
+    flex-shrink: 0;
+}
+
+.ec-checkbox:hover:not(:disabled) {
+    border-color: var(--ec-primary);
+}
+
+.ec-checkbox:checked {
+    background: var(--ec-primary);
+    border-color: var(--ec-primary);
+}
+
+.ec-checkbox:checked::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    border-left: 2px solid var(--ec-text-inverse);
+    border-bottom: 2px solid var(--ec-text-inverse);
+    transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+
+.ec-checkbox:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--ec-primary-ring);
+}
+
+.ec-checkbox:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.ec-checkbox-label {
+    font-size: var(--ec-font-size-sm);
+    color: var(--ec-text-primary);
+}

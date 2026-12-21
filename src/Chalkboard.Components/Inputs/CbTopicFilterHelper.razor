@@ -1,0 +1,47 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-filter-helper @Class" style="@Style" @attributes="AdditionalAttributes">
+    <div class="ec-filter-helper-head">
+        <div class="ec-preset-chips">
+            @foreach (var preset in Presets)
+            {
+                var isActive = CurrentPatterns.Contains(preset.Pattern, StringComparer.OrdinalIgnoreCase);
+                <button type="button"
+                        class="ec-chip-btn @(isActive ? "is-active" : "")"
+                        @onclick="() => TogglePresetAsync(preset.Pattern)">
+                    @preset.Label
+                </button>
+            }
+        </div>
+        <CbBadge Variant="CbVariant.Primary">@MatchedCount / @Hooks.Count hooks matched</CbBadge>
+    </div>
+
+    <div class="ec-hook-list">
+        @foreach (var hook in Hooks)
+        {
+            var isMatched = IsHookMatched(hook.Topic);
+            var isInspecting = string.Equals(InspectedTopic, hook.Topic, StringComparison.OrdinalIgnoreCase);
+            <div class="ec-hook-row @(isInspecting ? "is-inspecting" : "")"
+                 @onclick="() => InspectAsync(hook.Topic)">
+                <div @onclick:stopPropagation="true">
+                    <CbCheckbox Checked="@isMatched"
+                                CheckedChanged="checkedVal => ToggleHookAsync(hook.Topic, checkedVal)" />
+                </div>
+                <div class="ec-hook-row-main">
+                    <div class="ec-hook-topic">@hook.Topic</div>
+                    @if (!string.IsNullOrWhiteSpace(hook.Description))
+                    {
+                        <div class="ec-hook-desc">@hook.Description</div>
+                    }
+                </div>
+                <button type="button"
+                        class="ec-hook-preview-btn"
+                        @onclick="() => InspectAsync(hook.Topic)"
+                        @onclick:stopPropagation="true">
+                    Format
+                </button>
+            </div>
+        }
+    </div>
+</div>

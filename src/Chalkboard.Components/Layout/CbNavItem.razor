@@ -1,0 +1,18 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-nav-item @Class" style="@Style" @attributes="AdditionalAttributes">
+    <NavLink href="@Href" Match="@Match" class="ec-nav-link" @onclick="OnClick">
+        @if (!string.IsNullOrWhiteSpace(Icon))
+        {
+            <CbIcon Name="@Icon" Size="17" />
+        }
+        <span class="ec-nav-label hide-on-collapse">@ChildContent</span>
+        @if (TrailingContent is not null)
+        {
+            <span class="ec-nav-right hide-on-collapse">
+                @TrailingContent
+            </span>
+        }
+    </NavLink>
+</div>

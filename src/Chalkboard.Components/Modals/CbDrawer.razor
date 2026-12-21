@@ -1,0 +1,44 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+@if (Open)
+{
+    <div class="ec-drawer-backdrop" @onclick="HandleBackdropClickAsync" @onkeydown="HandleKeyDownAsync" tabindex="-1">
+        <aside class="ec-drawer @(Wide ? "ec-drawer-wide" : "") @Class"
+               style="@Style"
+               role="dialog"
+               aria-modal="true"
+               @onclick:stopPropagation="true"
+               @attributes="AdditionalAttributes">
+            <div class="ec-drawer-header">
+                <div class="ec-drawer-heading">
+                    @if (!string.IsNullOrWhiteSpace(Title))
+                    {
+                        <h2 class="ec-drawer-title">@Title</h2>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Subtitle))
+                    {
+                        <p class="ec-drawer-subtitle">@Subtitle</p>
+                    }
+                </div>
+                <CbButton Variant="CbVariant.Ghost"
+                          Size="CbSize.Sm"
+                          IconOnly="true"
+                          Icon="x"
+                          title="Close"
+                          OnClick="CloseAsync" />
+            </div>
+
+            <div class="ec-drawer-body">
+                @ChildContent
+            </div>
+
+            @if (Footer is not null)
+            {
+                <div class="ec-drawer-footer">
+                    @Footer
+                </div>
+            }
+        </aside>
+    </div>
+}

@@ -1,0 +1,8 @@
+:root {
+    --ec-radius-sm: 6px;
+    --ec-radius-md: 8px;
+    --ec-radius-lg: 12px;
+    --ec-radius-xl: 14px;
+    --ec-radius-full: 9999px;
+    --ec-transition: 150ms cubic-bezier(0.2, 0, 0, 1);
+}

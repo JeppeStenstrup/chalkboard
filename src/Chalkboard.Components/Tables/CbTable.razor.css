@@ -1,0 +1,79 @@
+.ec-table-card {
+    background: var(--ec-bg-surface);
+    border: 1px solid var(--ec-border);
+    border-radius: var(--ec-radius-lg);
+    box-shadow: var(--ec-shadow-sm);
+    overflow: hidden;
+}
+
+.ec-table-toolbar {
+    padding: 0.85rem 1.1rem;
+    border-bottom: 1px solid var(--ec-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ec-spacing-3);
+    flex-wrap: wrap;
+}
+
+.ec-table-empty {
+    text-align: center;
+    padding: 2.5rem 1rem;
+    color: var(--ec-text-muted);
+}
+
+.ec-table-responsive {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.ec-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--ec-font-size-base);
+}
+
+.ec-table ::deep th,
+.ec-table ::deep td {
+    padding: 0.8rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid var(--ec-border-subtle);
+    vertical-align: middle;
+}
+
+.ec-table ::deep thead th {
+    padding: 0.65rem 1rem;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ec-text-muted);
+    background: var(--ec-bg-canvas);
+    border-bottom: 1px solid var(--ec-border);
+    font-weight: var(--ec-font-weight-semibold);
+    white-space: nowrap;
+}
+
+.ec-table ::deep tbody tr {
+    transition: background var(--ec-transition);
+}
+
+.ec-table ::deep tbody tr:hover {
+    background: var(--ec-bg-hover);
+}
+
+.ec-table ::deep tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.ec-table-footer {
+    padding: 0.7rem 1.1rem;
+    border-top: 1px solid var(--ec-border);
+    background: var(--ec-bg-canvas);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ec-spacing-3);
+    flex-wrap: wrap;
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-text-muted);
+}

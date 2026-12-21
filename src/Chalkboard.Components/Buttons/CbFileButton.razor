@@ -1,0 +1,18 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<label class="@ButtonClass"
+       style="@Style"
+       aria-disabled="@(Disabled || Loading)"
+       @attributes="AdditionalAttributes">
+    @if (!string.IsNullOrWhiteSpace(Icon))
+    {
+        <CbIcon Name="@Icon" Size="@IconSize" />
+    }
+    @ChildContent
+    <InputFile @key="_inputKey"
+               class="ec-file-input"
+               accept="@Accept"
+               disabled="@(Disabled || Loading)"
+               OnChange="HandleChangeAsync" />
+</label>

@@ -1,0 +1,27 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-form-group @Class" style="@Style" @attributes="AdditionalAttributes">
+    @if (!string.IsNullOrWhiteSpace(Label))
+    {
+        <label class="ec-form-label" for="@ForId">
+            @Label
+            @if (Required)
+            {
+                <span class="ec-form-required">*</span>
+            }
+        </label>
+    }
+
+    @ChildContent
+
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <span class="ec-form-help">@Description</span>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <span class="ec-form-error">@ErrorMessage</span>
+    }
+</div>

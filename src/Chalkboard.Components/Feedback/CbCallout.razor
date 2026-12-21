@@ -1,0 +1,25 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-callout ec-callout-@Variant.ToString().ToLowerInvariant() @Class"
+     style="@Style"
+     role="status"
+     @attributes="AdditionalAttributes">
+    @if (!string.IsNullOrWhiteSpace(Icon))
+    {
+        <span class="ec-callout-icon">
+            <CbIcon Name="@Icon" Size="16" />
+        </span>
+    }
+    <div class="ec-callout-content">
+        @if (!string.IsNullOrWhiteSpace(Title))
+        {
+            <strong class="ec-callout-title">@Title</strong>
+        }
+        <div class="ec-callout-body">@ChildContent</div>
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="ec-callout-actions">@Actions</div>
+    }
+</div>

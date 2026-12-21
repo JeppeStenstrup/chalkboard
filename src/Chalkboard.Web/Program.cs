@@ -1,3 +1,4 @@
+using Chalkboard.Components;
 using Chalkboard.Data;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Web.Components;
@@ -7,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddChalkboardData(builder.Configuration);
+builder.Services.AddScoped<CbToastService>();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
