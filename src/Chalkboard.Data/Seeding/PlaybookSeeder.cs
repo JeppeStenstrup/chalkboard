@@ -36,13 +36,13 @@ public sealed class PlaybookSeeder(
         catch (JsonException ex)
         {
             return Result.Failure<int>(
-                Error.Validation("PlaybookSeed.InvalidJson", $"Failed to parse Playbook seed JSON: {ex.Message}"));
+                Error.BadRequest("PlaybookSeed.InvalidJson", $"Failed to parse Playbook seed JSON: {ex.Message}"));
         }
 
         if (document is null || document.Plays.Count == 0)
         {
             return Result.Failure<int>(
-                Error.Validation("PlaybookSeed.Empty", "Playbook seed JSON contained no plays."));
+                Error.BadRequest("PlaybookSeed.Empty", "Playbook seed JSON contained no plays."));
         }
 
         var existing = await dbContext.PlayDefinitions
