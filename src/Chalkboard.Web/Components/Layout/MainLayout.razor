@@ -1,6 +1,50 @@
 ﻿@inherits LayoutComponentBase
 
-@Body
+<CbShell>
+    <Sidebar>
+        <div class="cb-brand">
+            <span class="cb-brand-title">Chalkboard</span>
+            <span class="cb-brand-sub">NBA Play Study Lab</span>
+        </div>
+
+        <CbNavSection Title="Learn">
+            <CbNavItem Href="/" Match="NavLinkMatch.All">Overview</CbNavItem>
+            <CbNavItem Href="/playbook">Playbook Sandbox</CbNavItem>
+        </CbNavSection>
+
+        <CbNavSection Title="Roadmap">
+            <div class="cb-nav-upcoming">
+                <span>Play Quizzes</span>
+                <CbBadge Variant="CbVariant.Neutral">M4</CbBadge>
+            </div>
+            <div class="cb-nav-upcoming">
+                <span>Shot Charts</span>
+                <CbBadge Variant="CbVariant.Neutral">M5</CbBadge>
+            </div>
+            <div class="cb-nav-upcoming">
+                <span>Film Study</span>
+                <CbBadge Variant="CbVariant.Neutral">M5</CbBadge>
+            </div>
+        </CbNavSection>
+    </Sidebar>
+
+    <TopbarLeft>
+        <span class="cb-topbar-title">NBA Active Learning</span>
+    </TopbarLeft>
+
+    <TopbarRight>
+        <CbButton Href="/playbook" Variant="CbVariant.Primary" Size="CbSize.Sm">
+            Open Sandbox
+        </CbButton>
+    </TopbarRight>
+
+    <ChildContent>
+        <div class="cb-main-content">
+            @Body
+        </div>
+        <CbToastContainer />
+    </ChildContent>
+</CbShell>
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.

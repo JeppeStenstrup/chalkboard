@@ -1,0 +1,209 @@
+.cb-category-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin: 1rem 0 1.25rem;
+}
+
+.cb-category-pill {
+    border: 1px solid var(--ec-border, #cbd5e1);
+    background: var(--ec-surface-1, #ffffff);
+    color: var(--ec-text-muted, #475569);
+    font-size: 0.84rem;
+    font-weight: 600;
+    padding: 0.375rem 0.85rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.cb-category-pill.active {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #f8fafc;
+}
+
+.cb-sandbox-grid {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1.35fr) minmax(280px, 0.9fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+@media (max-width: 1120px) {
+    .cb-sandbox-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.cb-play-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.cb-play-item {
+    text-align: left;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    background: var(--ec-surface-1, #ffffff);
+    border-radius: var(--ec-radius-md, 10px);
+    padding: 0.75rem 0.875rem;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.cb-play-item:hover {
+    border-color: #0284c7;
+}
+
+.cb-play-item.active {
+    border-color: #0284c7;
+    background: rgba(2, 132, 199, 0.06);
+    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.16);
+}
+
+.cb-play-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.cb-play-item-name {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: var(--ec-text, #0f172a);
+}
+
+.cb-play-item-meta {
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+    display: flex;
+    gap: 0.35rem;
+}
+
+.cb-stage-toggles {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex-wrap: wrap;
+}
+
+.cb-coverage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.875rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: var(--ec-radius-md, 10px);
+    background: var(--ec-surface-2, #f8fafc);
+    border: 1px solid var(--ec-border, #e2e8f0);
+}
+
+.cb-coverage-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ec-text, #0f172a);
+}
+
+.cb-coverage-pills {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.cb-coverage-pill {
+    border: 1px solid var(--ec-border, #cbd5e1);
+    background: #ffffff;
+    color: #334155;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.cb-coverage-pill.active {
+    background: #d97706;
+    border-color: #d97706;
+    color: #ffffff;
+}
+
+.cb-play-summary {
+    margin: 0 0 1rem;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: var(--ec-text-muted, #475569);
+}
+
+.cb-callout-line {
+    margin: 0.25rem 0;
+}
+
+.cb-cues-section,
+.cb-legend-section {
+    margin-top: 1.15rem;
+}
+
+.cb-section-heading {
+    margin: 0 0 0.5rem;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-cues-list {
+    margin: 0;
+    padding-left: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+    line-height: 1.45;
+}
+
+.cb-legend-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    color: var(--ec-text-muted, #475569);
+}
+
+.cb-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.cb-swatch {
+    display: inline-block;
+    width: 18px;
+    height: 3px;
+    border-radius: 2px;
+}
+
+.cb-swatch-cut {
+    background: #38bdf8;
+}
+
+.cb-swatch-pass {
+    border-top: 3px dashed #eab308;
+    height: 0;
+}
+
+.cb-swatch-dribble {
+    background: #f97316;
+}
+
+.cb-swatch-screen {
+    background: #64748b;
+    border-right: 4px solid #0f172a;
+}

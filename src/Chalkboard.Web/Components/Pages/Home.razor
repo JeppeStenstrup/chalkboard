@@ -1,7 +1,72 @@
 ﻿@page "/"
+@using Chalkboard.Core.Playbook
+@using Chalkboard.Data.Playbook
+@inject PlaybookService PlaybookService
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Chalkboard — NBA Play Study Lab</PageTitle>
 
-<h1>Hello, world!</h1>
+<CbPageHeader Title="Chalkboard"
+              Subtitle="Learn NBA offensive actions, defensive coverages, and reads interactively.">
+    <Actions>
+        <CbButton Href="/playbook" Variant="CbVariant.Primary">
+            Explore Playbook Sandbox
+        </CbButton>
+    </Actions>
+</CbPageHeader>
 
-Welcome to your new app.
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 1.25rem;">
+    <CbCard>
+        <CbCardHeader Title="Playbook Sandbox">
+            <Actions>
+                <CbBadge Variant="CbVariant.Success">@_playCount Plays</CbBadge>
+            </Actions>
+        </CbCardHeader>
+        <CbCardBody>
+            <p style="margin: 0 0 1rem; color: var(--ec-text-muted, #475569);">
+                Step through classic NBA actions frame by frame on an animated half-court and toggle defensive coverages like Drop, Switch, and Hedge.
+            </p>
+            <CbButton Href="/playbook" Variant="CbVariant.Primary" Size="CbSize.Sm">
+                Launch Sandbox
+            </CbButton>
+        </CbCardBody>
+    </CbCard>
+
+    <CbCard>
+        <CbCardHeader Title="Recognition Quizzes">
+            <Actions>
+                <CbBadge Variant="CbVariant.Info">Up Next (M4)</CbBadge>
+            </Actions>
+        </CbCardHeader>
+        <CbCardBody>
+            <p style="margin: 0; color: var(--ec-text-muted, #475569);">
+                Test yourself on 3–5 second animated sequences: identify the action, make the right read, and recognize defensive coverages with spaced repetition.
+            </p>
+        </CbCardBody>
+    </CbCard>
+
+    <CbCard>
+        <CbCardHeader Title="Shot Charts & Film Study">
+            <Actions>
+                <CbBadge Variant="CbVariant.Neutral">Planned (M5)</CbBadge>
+            </Actions>
+        </CbCardHeader>
+        <CbCardBody>
+            <p style="margin: 0; color: var(--ec-text-muted, #475569);">
+                Overlay real NBA shot charts and Synergy play-type profiles on the same half-court and tag clutch game possessions.
+            </p>
+        </CbCardBody>
+    </CbCard>
+</div>
+
+@code {
+    private int _playCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await PlaybookService.GetAllPlaysAsync();
+        if (result.TryGetValue(out var plays))
+        {
+            _playCount = plays.Count;
+        }
+    }
+}
