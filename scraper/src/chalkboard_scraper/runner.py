@@ -1,0 +1,70 @@
+"""Orchestrates scraper jobs, state persistence, manifest updates, and periodic runs."""
+
+from __future__ import annotations
+
+import logging
+import time
+
+from .config import ScraperConfig
+from .fetchers import (
+    fetch_games_and_pbp,
+    fetch_playtypes,
+    fetch_shots,
+    fetch_teams_and_players,
+)
+from .http_client import RateLimitedRequester
+from .storage import ExportManifest, SyncState
+
+logger = logging.getLogger(__name__)
+
+
+def run_once(config: ScraperConfig) -> None:
+    """Execute one full or partial scrape cycle and update `manifest.json`."""
+    config.output_dir.mkdir(parents=True, exist_ok=True)
+    state_path = config.resolved_state_file()
+    sync_state = SyncState.load(state_path)
+    manifest = ExportManifest(config.output_dir, season=config.season)
+    requester = RateLimitedRequester(
+        delay_seconds=config.request_delay_seconds,
+        max_retries=config.max_retries,
+        backoff_base_seconds=config.backoff_base_seconds,
+    )
+
+    logger.info(
+        "Starting scrape cycle: jobs=%s season=%s output=%s",
+        ",".join(config.jobs),
+        config.season,
+        config.output_dir,
+    )
+
+    try:
+        if "teams" in config.jobs:
+            fetch_teams_and_players(config, requester, manifest)
+        if "shots" in config.jobs:
+            fetch_shots(config, requester, manifest)
+        if "playtypes" in config.jobs:
+            fetch_playtypes(config, requester, manifest)
+        if "pbp" in config.jobs:
+            fetch_games_and_pbp(config, requester, manifest, sync_state)
+    finally:
+        # Always persist whatever progress completed so partial runs are resumable.
+        sync_state.save(state_path)
+        manifest_path = manifest.save()
+        logger.info("Updated manifest at %s (%d files tracked)", manifest_path, len(manifest.entries))
+
+
+def run_loop(config: ScraperConfig) -> None:
+    """Run once, or repeat on an interval if `config.interval_minutes` is configured."""
+    if not config.interval_minutes:
+        run_once(config)
+        return
+
+    interval_seconds = config.interval_minutes * 60
+    logger.info("Running in periodic mode every %d minute(s).", config.interval_minutes)
+    while True:
+        try:
+            run_once(config)
+        except Exception:
+            logger.exception("Scrape cycle failed; will retry on next interval.")
+        logger.info("Sleeping %d minute(s) until next run...", config.interval_minutes)
+        time.sleep(interval_seconds)

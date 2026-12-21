@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+dist/
+build/
+
+# Scraper runtime output & local state
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# .NET / Blazor
+bin/
+obj/
+.vs/
+*.user
+
+# OS / Editors
+.DS_Store
+.vscode/
+.idea/
