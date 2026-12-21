@@ -1,3 +1,4 @@
+using Chalkboard.Core.Infrastructure;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Data.Seeding;
 using Microsoft.EntityFrameworkCore;
@@ -12,8 +13,9 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("Chalkboard")
-            ?? "Data Source=chalkboard.db";
+        var connectionString = DatabasePathResolver.ResolveConnectionString(
+            configuration.GetConnectionString("Chalkboard"),
+            defaultFileName: "chalkboard.db");
 
         var ingestionOptions = new IngestionOptions
         {

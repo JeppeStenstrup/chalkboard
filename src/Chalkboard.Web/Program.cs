@@ -1,6 +1,7 @@
 using Chalkboard.Data;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Web.Components;
+using Chalkboard.Web.Http;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,15 +23,8 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 
-app.MapPost("/api/ingest", async (NbaDataIngestionService ingestion, CancellationToken ct) =>
-{
-    var result = await ingestion.IngestAsync(cancellationToken: ct);
-    return result.Match(
-        onSuccess: summary => Results.Ok(summary),
-        onFailure: error => error.Code.EndsWith("NotFound", StringComparison.Ordinal)
-            ? Results.NotFound(error)
-            : Results.BadRequest(error));
-});
+app.MapPost("/api/ingest", (NbaDataIngestionService ingestion, CancellationToken ct) =>
+    ingestion.IngestAsync(cancellationToken: ct).ToHttpResultAsync());
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

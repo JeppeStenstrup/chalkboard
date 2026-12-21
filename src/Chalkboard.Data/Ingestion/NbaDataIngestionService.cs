@@ -26,10 +26,8 @@ public sealed class NbaDataIngestionService(
         var manifestPath = Path.Combine(dataDir, "manifest.json");
 
         var manifestResult = await ReadJsonAsync<ScraperManifest>(manifestPath, cancellationToken);
-        if (manifestResult.IsFailure)
-            return Result.Failure<IngestionSummary>(manifestResult.Error);
-
-        var manifest = manifestResult.Value;
+        if (!manifestResult.TryGetValue(out var manifest))
+            return Result.Failure<IngestionSummary>(manifestResult.TryGetError(out var manifestError) ? manifestError : Error.Failure("Ingestion.Unknown", "Failed to read manifest."));
         var existingFiles = await dbContext.IngestedFiles
             .ToDictionaryAsync(x => x.RelativePath, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
@@ -64,8 +62,8 @@ public sealed class NbaDataIngestionService(
                 _ => Result.Success(0)
             };
 
-            if (ingestResult.IsFailure)
-                return Result.Failure<IngestionSummary>(ingestResult.Error);
+            if (!ingestResult.TryGetValue(out var upsertedRecords))
+                return Result.Failure<IngestionSummary>(ingestResult.TryGetError(out var ingestError) ? ingestError : Error.Failure("Ingestion.Unknown", "Failed to ingest dataset."));
 
             if (existing is null)
             {
@@ -75,7 +73,7 @@ public sealed class NbaDataIngestionService(
                     Dataset = entry.Dataset,
                     Season = manifest.Season,
                     Sha256 = entry.Sha256,
-                    RecordCount = ingestResult.Value,
+                    RecordCount = upsertedRecords,
                     IngestedUtc = DateTime.UtcNow
                 });
             }
@@ -84,13 +82,13 @@ public sealed class NbaDataIngestionService(
                 existing.Dataset = entry.Dataset;
                 existing.Season = manifest.Season;
                 existing.Sha256 = entry.Sha256;
-                existing.RecordCount = ingestResult.Value;
+                existing.RecordCount = upsertedRecords;
                 existing.IngestedUtc = DateTime.UtcNow;
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);
             ingestedCount++;
-            totalRecords += ingestResult.Value;
+            totalRecords += upsertedRecords;
         }
 
         stopwatch.Stop();
@@ -117,10 +115,10 @@ public sealed class NbaDataIngestionService(
     private async Task<Result<int>> IngestTeamsAsync(string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<TeamsFile>(filePath, cancellationToken);
-        if (read.IsFailure) return Result.Failure<int>(read.Error);
+        if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Teams", "Failed to read teams."));
 
         var existing = await dbContext.Teams.ToDictionaryAsync(t => t.TeamId, cancellationToken);
-        foreach (var team in read.Value.Teams)
+        foreach (var team in file.Teams)
         {
             if (existing.TryGetValue(team.TeamId, out var entity))
             {
@@ -147,16 +145,16 @@ public sealed class NbaDataIngestionService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        return Result.Success(read.Value.Teams.Count);
+        return Result.Success(file.Teams.Count);
     }
 
     private async Task<Result<int>> IngestPlayersAsync(string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<PlayersFile>(filePath, cancellationToken);
-        if (read.IsFailure) return Result.Failure<int>(read.Error);
+        if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Players", "Failed to read players."));
 
         var existing = await dbContext.Players.ToDictionaryAsync(p => p.PlayerId, cancellationToken);
-        foreach (var player in read.Value.Players)
+        foreach (var player in file.Players)
         {
             if (existing.TryGetValue(player.PlayerId, out var entity))
             {
@@ -183,15 +181,13 @@ public sealed class NbaDataIngestionService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        return Result.Success(read.Value.Players.Count);
+        return Result.Success(file.Players.Count);
     }
 
     private async Task<Result<int>> IngestShotsAsync(string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<ShotsFile>(filePath, cancellationToken);
-        if (read.IsFailure) return Result.Failure<int>(read.Error);
-
-        var file = read.Value;
+        if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Shots", "Failed to read shots."));
         await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         await dbContext.Shots
@@ -235,9 +231,7 @@ public sealed class NbaDataIngestionService(
     private async Task<Result<int>> IngestPlayTypesAsync(string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<PlayTypesFile>(filePath, cancellationToken);
-        if (read.IsFailure) return Result.Failure<int>(read.Error);
-
-        var file = read.Value;
+        if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.PlayTypes", "Failed to read play types."));
         await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         await dbContext.PlayTypeStats
@@ -276,9 +270,7 @@ public sealed class NbaDataIngestionService(
     private async Task<Result<int>> IngestGamesAsync(string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<GamesFile>(filePath, cancellationToken);
-        if (read.IsFailure) return Result.Failure<int>(read.Error);
-
-        var file = read.Value;
+        if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Games", "Failed to read games."));
         var existing = await dbContext.Games.ToDictionaryAsync(g => g.GameId, cancellationToken);
 
         foreach (var game in file.Games)
@@ -323,9 +315,7 @@ public sealed class NbaDataIngestionService(
         CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<PbpFile>(filePath, cancellationToken);
-        if (read.IsFailure) return Result.Failure<int>(read.Error);
-
-        var file = read.Value;
+        if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Pbp", "Failed to read PBP."));
         await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         var gameExists = await dbContext.Games.AnyAsync(g => g.GameId == file.GameId, cancellationToken);
@@ -408,7 +398,7 @@ public sealed class NbaDataIngestionService(
             if (payload is null)
             {
                 return Result.Failure<T>(
-                    Error.Validation("Ingestion.EmptyPayload", $"JSON payload was empty: '{path}'."));
+                    Error.BadRequest("Ingestion.EmptyPayload", $"JSON payload was empty: '{path}'."));
             }
 
             return Result.Success(payload);
@@ -416,7 +406,7 @@ public sealed class NbaDataIngestionService(
         catch (JsonException ex)
         {
             return Result.Failure<T>(
-                Error.Validation("Ingestion.InvalidJson", $"Invalid JSON in '{path}': {ex.Message}"));
+                Error.BadRequest("Ingestion.InvalidJson", $"Invalid JSON in '{path}': {ex.Message}"));
         }
     }
 }
