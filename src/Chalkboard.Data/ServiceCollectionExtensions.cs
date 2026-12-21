@@ -1,4 +1,5 @@
 using Chalkboard.Data.Ingestion;
+using Chalkboard.Data.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddDbContext<ChalkboardDbContext>(options =>
             options.UseSqlite(connectionString));
         services.AddScoped<NbaDataIngestionService>();
+        services.AddScoped<PlaybookSeeder>();
 
         return services;
     }
@@ -38,6 +40,9 @@ public static class ServiceCollectionExtensions
         await using var scope = services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ChalkboardDbContext>();
         await dbContext.Database.MigrateAsync(cancellationToken);
+
+        var seeder = scope.ServiceProvider.GetRequiredService<PlaybookSeeder>();
+        await seeder.SeedAsync(cancellationToken);
 
         var options = scope.ServiceProvider.GetRequiredService<IngestionOptions>();
         if (options.IngestOnStartup)
