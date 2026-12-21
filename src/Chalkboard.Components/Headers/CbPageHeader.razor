@@ -1,0 +1,29 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-page-header @Class" style="@Style" @attributes="AdditionalAttributes">
+    <div class="ec-page-header-left">
+        <h1 class="ec-page-header-title">
+            @if (!string.IsNullOrWhiteSpace(Icon))
+            {
+                <CbIcon Name="@Icon" Size="22" />
+            }
+            <span>@Title</span>
+            @if (Badges is not null)
+            {
+                @Badges
+            }
+        </h1>
+        @if (!string.IsNullOrWhiteSpace(Subtitle))
+        {
+            <p class="ec-page-header-subtitle">@Subtitle</p>
+        }
+    </div>
+
+    @if (Actions is not null)
+    {
+        <div class="ec-page-header-actions">
+            @Actions
+        </div>
+    }
+</div>

@@ -1,0 +1,22 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-radio-cards @Class" style="@Style" role="radiogroup" @attributes="AdditionalAttributes">
+    @foreach (var option in Options)
+    {
+        var isSelected = string.Equals(Value, option.Value, StringComparison.OrdinalIgnoreCase);
+        <label class="ec-radio-card @(isSelected ? "is-selected" : "")">
+            <input type="radio"
+                   name="@_groupName"
+                   value="@option.Value"
+                   checked="@isSelected"
+                   disabled="@Disabled"
+                   @onchange="() => SelectAsync(option.Value)" />
+            <strong class="ec-radio-card-title">@option.Label</strong>
+            @if (!string.IsNullOrWhiteSpace(option.Description))
+            {
+                <span class="ec-radio-card-desc">@option.Description</span>
+            }
+        </label>
+    }
+</div>

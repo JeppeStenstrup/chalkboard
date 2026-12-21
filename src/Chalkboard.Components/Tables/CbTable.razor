@@ -1,0 +1,61 @@
+@namespace Chalkboard.Components
+@typeparam TItem
+@inherits CbComponentBase
+
+<div class="@(Card ? "ec-table-card" : "") @Class" style="@Style" @attributes="AdditionalAttributes">
+    @if (Toolbar is not null)
+    {
+        <div class="ec-table-toolbar">
+            @Toolbar
+        </div>
+    }
+
+    @if (BulkBar is not null)
+    {
+        @BulkBar
+    }
+
+    @if (!Items.Any())
+    {
+        @if (EmptyContent is not null)
+        {
+            @EmptyContent
+        }
+        else
+        {
+            <div class="ec-table-empty">
+                <p class="text-muted">@EmptyText</p>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="ec-table-responsive">
+            <table class="ec-table">
+                @if (HeaderTemplate is not null)
+                {
+                    <thead>
+                        <tr>
+                            @HeaderTemplate
+                        </tr>
+                    </thead>
+                }
+                <tbody>
+                    @foreach (var item in Items)
+                    {
+                        <tr>
+                            @RowTemplate(item)
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (Footer is not null)
+    {
+        <div class="ec-table-footer">
+            @Footer
+        </div>
+    }
+</div>

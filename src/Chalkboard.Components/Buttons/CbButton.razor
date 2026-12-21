@@ -1,0 +1,32 @@
+@namespace Chalkboard.Components
+@inherits CbButtonBase
+
+@if (!string.IsNullOrWhiteSpace(Href))
+{
+    <a href="@Href"
+       target="@Target"
+       class="@ButtonClass"
+       style="@Style"
+       @attributes="AdditionalAttributes">
+        @if (!string.IsNullOrWhiteSpace(Icon))
+        {
+            <CbIcon Name="@Icon" Size="@IconSize" />
+        }
+        @ChildContent
+    </a>
+}
+else
+{
+    <button type="@Type"
+            class="@ButtonClass"
+            style="@Style"
+            disabled="@(Disabled || Loading)"
+            @onclick="OnClickHandlerAsync"
+            @attributes="AdditionalAttributes">
+        @if (!string.IsNullOrWhiteSpace(Icon))
+        {
+            <CbIcon Name="@Icon" Size="@IconSize" />
+        }
+        @ChildContent
+    </button>
+}

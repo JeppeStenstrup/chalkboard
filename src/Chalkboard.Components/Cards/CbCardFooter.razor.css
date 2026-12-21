@@ -1,0 +1,10 @@
+.ec-card-footer {
+    padding: 0.75rem 1.15rem;
+    border-top: 1px solid var(--ec-border);
+    background: var(--ec-bg-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}

@@ -1,0 +1,8 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-card-body @(NoPadding ? "ec-card-body-flush" : "") @Class"
+     style="@Style"
+     @attributes="AdditionalAttributes">
+    @ChildContent
+</div>

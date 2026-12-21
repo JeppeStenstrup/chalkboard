@@ -1,0 +1,60 @@
+.ec-callout {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--ec-spacing-3);
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--ec-radius-md);
+    border: 1px solid var(--ec-border);
+    background: var(--ec-bg-subtle);
+    color: var(--ec-text-primary);
+    font-size: var(--ec-font-size-sm);
+    line-height: 1.45;
+}
+
+.ec-callout-info {
+    background: var(--ec-info-subtle);
+    border-color: var(--ec-info-border);
+    color: var(--ec-info);
+}
+
+.ec-callout-success {
+    background: var(--ec-success-subtle);
+    border-color: var(--ec-success-border);
+    color: var(--ec-success);
+}
+
+.ec-callout-warning {
+    background: var(--ec-warning-subtle);
+    border-color: var(--ec-warning-border);
+    color: var(--ec-warning-text);
+}
+
+.ec-callout-danger {
+    background: var(--ec-danger-subtle);
+    border-color: var(--ec-danger-border);
+    color: var(--ec-danger);
+}
+
+.ec-callout-icon {
+    display: inline-flex;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+.ec-callout-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.ec-callout-title {
+    display: block;
+    font-weight: var(--ec-font-weight-semibold);
+    margin-bottom: 2px;
+}
+
+.ec-callout-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--ec-spacing-2);
+    flex-shrink: 0;
+}

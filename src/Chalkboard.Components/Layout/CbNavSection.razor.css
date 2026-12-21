@@ -1,0 +1,12 @@
+.ec-nav-section {
+    margin-bottom: var(--ec-spacing-2);
+}
+
+.ec-nav-header {
+    padding: 0.65rem 0.75rem 0.3rem;
+    font-size: 0.7rem;
+    font-weight: var(--ec-font-weight-bold);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ec-sidebar-muted);
+}

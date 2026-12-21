@@ -1,0 +1,500 @@
+@import url('./tokens/color.css');
+@import url('./tokens/typography.css');
+@import url('./tokens/spacing.css');
+@import url('./tokens/border.css');
+@import url('./tokens/shadow.css');
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    height: 100%;
+}
+
+body {
+    font-family: var(--ec-font-family);
+    font-size: var(--ec-font-size-base);
+    line-height: 1.5;
+    background-color: var(--ec-bg-canvas);
+    color: var(--ec-text-primary);
+    -webkit-font-smoothing: antialiased;
+}
+
+a {
+    color: var(--ec-primary);
+    text-decoration: none;
+}
+
+code, pre, .ec-mono {
+    font-family: var(--ec-font-family-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.text-muted { color: var(--ec-text-muted); }
+.text-center { text-align: center; }
+.text-end { text-align: right; }
+
+/* ==========================================================================
+   Shared Form Controls
+   ========================================================================== */
+.ec-input,
+.ec-select,
+.ec-textarea {
+    width: 100%;
+    font-family: inherit;
+    font-size: var(--ec-font-size-base);
+    color: var(--ec-text-primary);
+    background: var(--ec-input-bg);
+    border: 1px solid var(--ec-input-border);
+    border-radius: var(--ec-radius-md);
+    transition: border-color var(--ec-transition), box-shadow var(--ec-transition), background var(--ec-transition);
+}
+
+.ec-input,
+.ec-select {
+    height: 36px;
+    padding: 0 0.75rem;
+}
+
+.ec-select {
+    cursor: pointer;
+    appearance: none;
+    padding-right: 2rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.65rem center;
+}
+
+.ec-select-sm {
+    height: 32px;
+    font-size: var(--ec-font-size-sm);
+    padding-left: 0.65rem;
+}
+
+.ec-textarea {
+    padding: 0.6rem 0.75rem;
+    resize: vertical;
+    min-height: 82px;
+    line-height: 1.5;
+}
+
+.ec-input::placeholder,
+.ec-textarea::placeholder {
+    color: var(--ec-text-muted);
+}
+
+.ec-input:hover:not(:disabled),
+.ec-select:hover:not(:disabled),
+.ec-textarea:hover:not(:disabled) {
+    border-color: var(--ec-input-border-hover);
+}
+
+.ec-input:focus,
+.ec-select:focus,
+.ec-textarea:focus {
+    outline: none;
+    border-color: var(--ec-primary);
+    box-shadow: 0 0 0 3px var(--ec-primary-ring);
+}
+
+.ec-input.is-invalid,
+.ec-select.is-invalid,
+.ec-textarea.is-invalid {
+    border-color: var(--ec-danger);
+}
+
+.ec-input-group {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+}
+
+.ec-input-prefix {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.7rem;
+    background: var(--ec-bg-subtle);
+    border: 1px solid var(--ec-input-border);
+    border-right: none;
+    border-radius: var(--ec-radius-md) 0 0 var(--ec-radius-md);
+    color: var(--ec-text-muted);
+    font-family: var(--ec-font-family-mono);
+    font-size: var(--ec-font-size-xs);
+    white-space: nowrap;
+}
+
+.ec-input-group .ec-input {
+    border-radius: 0 var(--ec-radius-md) var(--ec-radius-md) 0;
+}
+
+.ec-search-field {
+    position: relative;
+    flex: 1;
+    min-width: 210px;
+    max-width: 340px;
+}
+
+.ec-search-field .ec-search-icon {
+    position: absolute;
+    left: 0.7rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--ec-text-muted);
+    pointer-events: none;
+    display: inline-flex;
+}
+
+.ec-search-field .ec-input {
+    padding-left: 2.15rem;
+    height: 34px;
+    font-size: var(--ec-font-size-sm);
+}
+
+/* ==========================================================================
+   Shared Buttons
+   ========================================================================== */
+.ec-btn,
+.ec-file-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    font-family: inherit;
+    font-weight: var(--ec-font-weight-medium);
+    border-radius: var(--ec-radius-md);
+    border: 1px solid var(--ec-border-strong);
+    cursor: pointer;
+    transition: background var(--ec-transition), border-color var(--ec-transition), box-shadow var(--ec-transition), transform 80ms ease;
+    text-decoration: none;
+    line-height: 1.2;
+    white-space: nowrap;
+    box-shadow: var(--ec-shadow-xs);
+}
+
+.ec-btn:active:not(:disabled),
+.ec-file-btn:active:not(.ec-btn-disabled) {
+    transform: translateY(0.5px);
+}
+
+.ec-btn:focus-visible,
+.ec-file-btn:focus-visible {
+    outline: none;
+    border-color: var(--ec-primary);
+    box-shadow: 0 0 0 3px var(--ec-primary-ring);
+}
+
+.ec-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.ec-file-btn.ec-btn-disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.ec-file-btn .ec-file-input {
+    display: none;
+}
+
+.ec-btn-sm { height: 30px; padding: 0 0.65rem; font-size: var(--ec-font-size-sm); border-radius: var(--ec-radius-sm); }
+.ec-btn-md { height: 36px; padding: 0 0.85rem; font-size: var(--ec-font-size-base); }
+.ec-btn-lg { height: 42px; padding: 0 1.1rem; font-size: var(--ec-font-size-lg); }
+
+.ec-btn-block { width: 100%; }
+.ec-btn-icon { width: 34px; height: 34px; padding: 0; }
+.ec-btn-icon.ec-btn-sm { width: 30px; height: 30px; padding: 0; }
+
+.ec-btn-primary {
+    background: var(--ec-primary);
+    border-color: var(--ec-primary);
+    color: var(--ec-text-inverse);
+}
+.ec-btn-primary:hover:not(:disabled):not(.ec-btn-disabled) {
+    background: var(--ec-primary-hover);
+    border-color: var(--ec-primary-hover);
+}
+
+.ec-btn-success {
+    background: var(--ec-success);
+    border-color: var(--ec-success);
+    color: var(--ec-text-inverse);
+}
+.ec-btn-success:hover:not(:disabled):not(.ec-btn-disabled) {
+    background: var(--ec-success-hover);
+    border-color: var(--ec-success-hover);
+}
+
+.ec-btn-warning {
+    background: var(--ec-warning);
+    border-color: var(--ec-warning);
+    color: var(--ec-text-inverse);
+}
+
+.ec-btn-danger {
+    background: var(--ec-danger-subtle);
+    border-color: var(--ec-danger-border);
+    color: var(--ec-danger);
+    box-shadow: none;
+}
+.ec-btn-danger:hover:not(:disabled):not(.ec-btn-disabled) {
+    background: var(--ec-danger);
+    border-color: var(--ec-danger);
+    color: var(--ec-text-inverse);
+}
+
+.ec-btn-info {
+    background: var(--ec-info);
+    border-color: var(--ec-info);
+    color: var(--ec-text-inverse);
+}
+
+.ec-btn-default,
+.ec-btn-neutral {
+    background: var(--ec-bg-surface);
+    border-color: var(--ec-border-strong);
+    color: var(--ec-text-primary);
+}
+
+.ec-btn-default:hover:not(:disabled):not(.ec-btn-disabled),
+.ec-btn-neutral:hover:not(:disabled):not(.ec-btn-disabled) {
+    background: var(--ec-bg-subtle);
+}
+
+.ec-btn-ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--ec-text-secondary);
+    box-shadow: none;
+}
+
+.ec-btn-ghost:hover:not(:disabled):not(.ec-btn-disabled) {
+    background: var(--ec-bg-subtle);
+    border-color: transparent;
+    color: var(--ec-text-primary);
+}
+
+/* ==========================================================================
+   Table Cell & Stack Helpers (replaces app-level ledger CSS)
+   ========================================================================== */
+.ec-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ec-spacing-5);
+}
+
+.ec-toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: var(--ec-spacing-2);
+    flex-wrap: wrap;
+}
+
+.ec-entity-cell {
+    display: flex;
+    align-items: center;
+    gap: var(--ec-spacing-3);
+    min-width: 0;
+}
+
+.ec-entity-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--ec-radius-md);
+    background: var(--ec-bg-subtle);
+    border: 1px solid var(--ec-border);
+    color: var(--ec-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.ec-entity-name {
+    font-weight: var(--ec-font-weight-semibold);
+    color: var(--ec-text-primary);
+    line-height: 1.35;
+}
+
+.ec-entity-desc {
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-text-muted);
+    margin-top: 2px;
+    line-height: 1.4;
+}
+
+.ec-row-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--ec-spacing-2);
+    flex-wrap: wrap;
+}
+
+.ec-col-actions {
+    text-align: right !important;
+    white-space: nowrap;
+}
+
+.ec-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ec-spacing-4);
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--ec-border);
+    border-radius: var(--ec-radius-md);
+    background: var(--ec-bg-canvas);
+}
+
+.ec-toggle-info strong {
+    display: block;
+    font-size: var(--ec-font-size-sm);
+    font-weight: var(--ec-font-weight-semibold);
+    color: var(--ec-text-primary);
+}
+
+.ec-toggle-info span {
+    display: block;
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-text-muted);
+}
+
+/* ==========================================================================
+   Ledger Surface & Table Primitives (owned by Chalkboard.Components)
+   ========================================================================== */
+.ec-ledger-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ec-spacing-5);
+}
+
+.ec-ledger-section {
+    background: var(--ec-bg-surface);
+    border: 1px solid var(--ec-border);
+    border-radius: var(--ec-radius-lg);
+    box-shadow: var(--ec-shadow-xs);
+    overflow: hidden;
+}
+
+.ec-ledger-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ec-spacing-3);
+    flex-wrap: wrap;
+    padding: 0.85rem 1.1rem;
+    background: var(--ec-bg-canvas);
+    border-bottom: 1px solid var(--ec-border);
+}
+
+.ec-ledger-title {
+    margin: 0;
+    font-size: var(--ec-font-size-base);
+    font-weight: var(--ec-font-weight-semibold);
+    color: var(--ec-text-primary);
+}
+
+.ec-ledger-scroll {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.ec-ledger-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    min-width: 560px;
+}
+
+.ec-ledger-table th,
+.ec-ledger-table td {
+    padding: 0.75rem 1rem;
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--ec-border-subtle);
+    font-size: var(--ec-font-size-sm);
+}
+
+.ec-ledger-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.ec-ledger-table tbody tr:hover {
+    background: var(--ec-bg-hover);
+}
+
+.ec-ledger-kpi {
+    min-width: 520px;
+}
+
+.ec-ledger-kpi thead th {
+    padding: 0.55rem 1rem;
+    text-align: left;
+    font-size: 0.72rem;
+    font-weight: var(--ec-font-weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ec-text-muted);
+    background: var(--ec-bg-canvas);
+    border-bottom: 1px solid var(--ec-border);
+    white-space: nowrap;
+}
+
+.ec-ledger-kpi tbody td {
+    padding: var(--ec-spacing-4);
+    text-align: left;
+    font-size: var(--ec-font-size-xl);
+    font-weight: var(--ec-font-weight-bold);
+    color: var(--ec-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ec-ledger-kpi tbody tr:hover {
+    background: transparent;
+}
+
+.ec-ledger-name {
+    font-weight: var(--ec-font-weight-semibold);
+    color: var(--ec-text-primary);
+    line-height: 1.35;
+}
+
+.ec-ledger-desc {
+    margin-top: 0.15rem;
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-text-muted);
+    line-height: 1.4;
+}
+
+.ec-ledger-mono {
+    font-family: var(--ec-font-family-mono);
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ec-ledger-actions-cell {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.ec-ledger-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--ec-spacing-2);
+    flex-wrap: wrap;
+}
+
+

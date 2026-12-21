@@ -1,0 +1,26 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-empty-state @Class" style="@Style" @attributes="AdditionalAttributes">
+    @if (!string.IsNullOrWhiteSpace(Icon))
+    {
+        <div class="ec-empty-icon">
+            <CbIcon Name="@Icon" Size="32" />
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Title))
+    {
+        <h3 class="ec-empty-title">@Title</h3>
+    }
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <p class="ec-empty-desc">@Description</p>
+    }
+    @ChildContent
+    @if (Actions is not null)
+    {
+        <div class="ec-empty-actions">
+            @Actions
+        </div>
+    }
+</div>

@@ -1,0 +1,113 @@
+.ec-filter-helper {
+    border: 1px solid var(--ec-border);
+    border-radius: var(--ec-radius-md);
+    background: var(--ec-bg-canvas);
+    overflow: hidden;
+}
+
+.ec-filter-helper-head {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--ec-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ec-spacing-2);
+    flex-wrap: wrap;
+    background: var(--ec-bg-surface);
+}
+
+.ec-preset-chips {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.ec-chip-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.55rem;
+    border-radius: var(--ec-radius-full);
+    border: 1px solid var(--ec-border-strong);
+    background: var(--ec-bg-surface);
+    color: var(--ec-text-secondary);
+    font-size: var(--ec-font-size-xs);
+    font-weight: var(--ec-font-weight-medium);
+    cursor: pointer;
+    transition: all var(--ec-transition);
+}
+
+.ec-chip-btn:hover {
+    border-color: var(--ec-primary);
+    color: var(--ec-primary);
+}
+
+.ec-chip-btn.is-active {
+    background: var(--ec-primary-subtle);
+    border-color: var(--ec-primary);
+    color: var(--ec-primary);
+    font-weight: var(--ec-font-weight-semibold);
+}
+
+.ec-hook-list {
+    max-height: 230px;
+    overflow-y: auto;
+}
+
+.ec-hook-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--ec-border-subtle);
+    cursor: pointer;
+    transition: background var(--ec-transition);
+}
+
+.ec-hook-row:last-child {
+    border-bottom: none;
+}
+
+.ec-hook-row:hover {
+    background: var(--ec-bg-hover);
+}
+
+.ec-hook-row.is-inspecting {
+    background: var(--ec-primary-subtle);
+}
+
+.ec-hook-row-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.ec-hook-topic {
+    font-family: var(--ec-font-family-mono);
+    font-size: var(--ec-font-size-xs);
+    font-weight: var(--ec-font-weight-semibold);
+    color: var(--ec-text-primary);
+}
+
+.ec-hook-desc {
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ec-hook-preview-btn {
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-primary);
+    background: transparent;
+    border: 1px solid var(--ec-primary-border);
+    border-radius: var(--ec-radius-sm);
+    padding: 0.15rem 0.45rem;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.ec-hook-preview-btn:hover {
+    background: var(--ec-primary);
+    color: var(--ec-text-inverse);
+}

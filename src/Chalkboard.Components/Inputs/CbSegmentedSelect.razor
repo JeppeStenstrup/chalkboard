@@ -1,0 +1,17 @@
+@namespace Chalkboard.Components
+@inherits CbFieldBase
+
+<CbFormGroup Label="@Label" ForId="@Id" Required="@Required" Description="@Description" ErrorMessage="@ErrorMessage" Class="@Class" Style="@Style">
+    <div class="ec-segmented" @attributes="AdditionalAttributes">
+        @foreach (var opt in Options)
+        {
+            var isSelected = string.Equals(Value, opt.Value, StringComparison.OrdinalIgnoreCase);
+            <button type="button"
+                    class="ec-segment-btn @(isSelected ? "active" : "")"
+                    disabled="@Disabled"
+                    @onclick="() => SelectAsync(opt.Value)">
+                @opt.Label
+            </button>
+        }
+    </div>
+</CbFormGroup>

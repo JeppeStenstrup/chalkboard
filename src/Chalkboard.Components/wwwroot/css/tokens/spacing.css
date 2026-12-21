@@ -1,0 +1,14 @@
+:root {
+    --ec-spacing-1: 0.25rem;
+    --ec-spacing-2: 0.5rem;
+    --ec-spacing-3: 0.75rem;
+    --ec-spacing-3-5: 0.875rem;
+    --ec-spacing-4: 1rem;
+    --ec-spacing-5: 1.25rem;
+    --ec-spacing-6: 1.5rem;
+    --ec-spacing-8: 2rem;
+
+    --ec-sidebar-width: 260px;
+    --ec-sidebar-collapsed-width: 68px;
+    --ec-navbar-height: 60px;
+}

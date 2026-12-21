@@ -1,0 +1,13 @@
+@namespace Chalkboard.Components
+@inherits CbFieldBase
+
+<CbFormGroup Label="@Label" ForId="@Id" Required="@Required" Description="@Description" ErrorMessage="@ErrorMessage" Class="@Class" Style="@Style">
+    <textarea id="@Id"
+              rows="@Rows"
+              class="ec-textarea @(HasError ? "is-invalid" : "")"
+              placeholder="@Placeholder"
+              disabled="@Disabled"
+              value="@Value"
+              @oninput="HandleInputAsync"
+              @attributes="AdditionalAttributes"></textarea>
+</CbFormGroup>

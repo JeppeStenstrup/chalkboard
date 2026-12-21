@@ -1,0 +1,20 @@
+.ec-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: var(--ec-radius-full);
+    font-size: var(--ec-font-size-xs);
+    font-weight: var(--ec-font-weight-medium);
+    line-height: 1.3;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.ec-badge-primary { background: var(--ec-primary-subtle); color: var(--ec-primary); border-color: var(--ec-primary-border); }
+.ec-badge-info { background: var(--ec-info-subtle); color: var(--ec-info); border-color: var(--ec-info-border); }
+.ec-badge-success { background: var(--ec-success-subtle); color: var(--ec-success); border-color: var(--ec-success-border); }
+.ec-badge-warning { background: var(--ec-warning-subtle); color: var(--ec-warning-text); border-color: var(--ec-warning-border); }
+.ec-badge-danger { background: var(--ec-danger-subtle); color: var(--ec-danger); border-color: var(--ec-danger-border); }
+.ec-badge-neutral,
+.ec-badge-default { background: var(--ec-neutral-subtle); color: var(--ec-neutral); border-color: var(--ec-neutral-border); }

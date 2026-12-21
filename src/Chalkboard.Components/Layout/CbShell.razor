@@ -1,0 +1,32 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-shell @(SidebarCollapsed ? "sidebar-collapsed" : "") @(MobileSidebarOpen ? "mobile-open" : "") @Class"
+     style="@Style"
+     @attributes="AdditionalAttributes">
+    @if (Sidebar is not null)
+    {
+        <aside class="ec-sidebar">
+            @Sidebar
+        </aside>
+    }
+
+    <div class="ec-main">
+        @if (TopbarLeft is not null || TopbarRight is not null)
+        {
+            <header class="ec-topbar">
+                <div class="ec-topbar-left">
+                    @TopbarLeft
+                </div>
+                <div class="ec-topbar-right">
+                    @TopbarRight
+                </div>
+            </header>
+        }
+        <main class="ec-content">
+            @ChildContent
+        </main>
+    </div>
+
+    @Overlay
+</div>

@@ -1,0 +1,32 @@
+.ec-empty-state {
+    text-align: center;
+    padding: 2.5rem 1.25rem;
+}
+
+.ec-empty-icon {
+    color: var(--ec-text-muted);
+    margin-bottom: var(--ec-spacing-3);
+    display: inline-flex;
+    padding: 0.85rem;
+    border-radius: 50%;
+    background: var(--ec-bg-subtle);
+    border: 1px solid var(--ec-border);
+}
+
+.ec-empty-title {
+    font-size: var(--ec-font-size-xl);
+    margin-bottom: var(--ec-spacing-2);
+}
+
+.ec-empty-desc {
+    color: var(--ec-text-muted);
+    max-width: 520px;
+    margin: 0 auto var(--ec-spacing-4);
+    font-size: var(--ec-font-size-base);
+}
+
+.ec-empty-actions {
+    display: flex;
+    justify-content: center;
+    gap: var(--ec-spacing-2);
+}

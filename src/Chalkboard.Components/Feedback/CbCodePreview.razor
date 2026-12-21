@@ -1,0 +1,38 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+@inject Microsoft.JSInterop.IJSRuntime Js
+
+<div class="ec-code-preview @Class" style="@Style" @attributes="AdditionalAttributes">
+    <div class="ec-code-head">
+        <div class="ec-code-title">
+            @if (!string.IsNullOrWhiteSpace(Method))
+            {
+                <span class="ec-code-method">@Method</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(Endpoint))
+            {
+                <code class="ec-code-endpoint">@Endpoint</code>
+            }
+            @if (!string.IsNullOrWhiteSpace(Title))
+            {
+                <strong class="ec-code-label">@Title</strong>
+            }
+        </div>
+        @if (ShowCopyButton && !string.IsNullOrEmpty(Code))
+        {
+            <button type="button" class="ec-code-copy" @onclick="CopyAsync">
+                @(_copied ? "Copied!" : "Copy JSON")
+            </button>
+        }
+    </div>
+    @if (Headers is { Count: > 0 })
+    {
+        <div class="ec-code-headers">
+            @foreach (var header in Headers)
+            {
+                <div>@header</div>
+            }
+        </div>
+    }
+    <pre class="ec-code-pre">@Code</pre>
+</div>

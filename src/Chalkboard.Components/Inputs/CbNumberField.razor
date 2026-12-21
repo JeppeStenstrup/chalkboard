@@ -1,0 +1,15 @@
+@namespace Chalkboard.Components
+@inherits CbFieldBase
+
+<CbFormGroup Label="@Label" ForId="@Id" Required="@Required" Description="@Description" ErrorMessage="@ErrorMessage" Class="@Class" Style="@Style">
+    <input id="@Id"
+           type="number"
+           class="ec-input @(HasError ? "is-invalid" : "")"
+           min="@Min"
+           max="@Max"
+           placeholder="@Placeholder"
+           disabled="@Disabled"
+           value="@Value"
+           @oninput="HandleInputAsync"
+           @attributes="AdditionalAttributes" />
+</CbFormGroup>

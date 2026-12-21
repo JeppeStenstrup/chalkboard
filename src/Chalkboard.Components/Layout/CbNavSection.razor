@@ -1,0 +1,10 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-nav-section @Class" style="@Style" @attributes="AdditionalAttributes">
+    @if (!string.IsNullOrWhiteSpace(Title))
+    {
+        <div class="ec-nav-header hide-on-collapse">@Title</div>
+    }
+    @ChildContent
+</div>

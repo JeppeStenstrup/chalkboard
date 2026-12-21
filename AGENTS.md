@@ -15,6 +15,7 @@ Keep every component in its designated folder:
 
 - `scraper/`: Periodic Python NBA data worker (`nba_api`) exporting atomic JSON + `manifest.json` into `data/nba/`.
 - `src/Chalkboard.Core/`: Pure domain models, Playbook schema records, and `Result`/`Error` ROP primitives (zero EF Core or ASP.NET dependencies).
+- `src/Chalkboard.Components/`: Shared Blazor Razor Class Library (`Cb*` UI primitives, badges, buttons, cards, inputs, modals, tables, toasts, and CSS design tokens).
 - `src/Chalkboard.Data/`: EF Core SQLite `ChalkboardDbContext`, entity configurations, migrations, scraper JSON ingestion service, and Playbook seeders.
 - `src/Chalkboard.Web/`: Blazor Interactive Server web app (zero-JavaScript inline SVG + CSS transitions).
 

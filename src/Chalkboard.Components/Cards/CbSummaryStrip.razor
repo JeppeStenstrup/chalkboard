@@ -1,0 +1,16 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<section class="ec-summary-strip @Class" style="@Style" @attributes="AdditionalAttributes">
+    @foreach (var item in Items)
+    {
+        <div class="ec-summary-cell">
+            <div class="ec-summary-label">@item.Label</div>
+            <div class="ec-summary-value @GetValueClass(item.Variant)">@item.Value</div>
+            @if (!string.IsNullOrWhiteSpace(item.Meta))
+            {
+                <div class="ec-summary-meta">@item.Meta</div>
+            }
+        </div>
+    }
+</section>

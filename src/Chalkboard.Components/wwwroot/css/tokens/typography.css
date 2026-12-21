@@ -1,0 +1,16 @@
+:root {
+    --ec-font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif;
+    --ec-font-family-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+    --ec-font-size-xs: 0.75rem;
+    --ec-font-size-sm: 0.8125rem;
+    --ec-font-size-base: 0.875rem;
+    --ec-font-size-lg: 1rem;
+    --ec-font-size-xl: 1.25rem;
+    --ec-font-size-2xl: 1.375rem;
+
+    --ec-font-weight-regular: 400;
+    --ec-font-weight-medium: 500;
+    --ec-font-weight-semibold: 600;
+    --ec-font-weight-bold: 700;
+}

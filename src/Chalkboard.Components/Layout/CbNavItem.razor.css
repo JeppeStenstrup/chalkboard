@@ -1,0 +1,41 @@
+.ec-nav-item ::deep .ec-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0.5rem 0.65rem;
+    margin-bottom: 2px;
+    border-radius: var(--ec-radius-md);
+    color: var(--ec-sidebar-text);
+    font-size: var(--ec-font-size-sm);
+    font-weight: var(--ec-font-weight-medium);
+    transition: background-color var(--ec-transition), color var(--ec-transition);
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.ec-nav-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ec-nav-item ::deep .ec-nav-link:hover {
+    background: var(--ec-sidebar-hover);
+    color: var(--ec-text-primary);
+}
+
+.ec-nav-item ::deep .ec-nav-link.active {
+    background: var(--ec-sidebar-active);
+    color: var(--ec-sidebar-active-text);
+    font-weight: var(--ec-font-weight-semibold);
+}
+
+.ec-nav-right {
+    margin-left: auto;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}

@@ -1,0 +1,77 @@
+.ec-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--ec-backdrop);
+    backdrop-filter: blur(2px);
+    display: flex;
+    justify-content: flex-end;
+    z-index: 1000;
+}
+
+.ec-drawer {
+    width: min(560px, 100vw);
+    height: 100vh;
+    background: var(--ec-bg-surface);
+    border-left: 1px solid var(--ec-border);
+    box-shadow: var(--ec-shadow-drawer);
+    display: flex;
+    flex-direction: column;
+}
+
+.ec-drawer-wide {
+    width: min(680px, 100vw);
+}
+
+.ec-drawer-header {
+    padding: var(--ec-spacing-4) var(--ec-spacing-6);
+    border-bottom: 1px solid var(--ec-border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--ec-spacing-3);
+    flex-shrink: 0;
+    background: var(--ec-bg-surface);
+}
+
+.ec-drawer-heading {
+    min-width: 0;
+}
+
+.ec-drawer-title {
+    margin: 0;
+    font-size: var(--ec-font-size-lg);
+    font-weight: var(--ec-font-weight-bold);
+    letter-spacing: -0.01em;
+    color: var(--ec-text-primary);
+}
+
+.ec-drawer-subtitle {
+    margin: 0.2rem 0 0;
+    font-size: var(--ec-font-size-xs);
+    color: var(--ec-text-muted);
+}
+
+.ec-drawer-body {
+    padding: var(--ec-spacing-5) var(--ec-spacing-6) var(--ec-spacing-6);
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--ec-spacing-4);
+}
+
+.ec-drawer-body > ::deep * {
+    flex-shrink: 0;
+}
+
+.ec-drawer-footer {
+    padding: var(--ec-spacing-3-5) var(--ec-spacing-6);
+    border-top: 1px solid var(--ec-border);
+    background: var(--ec-bg-canvas);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ec-spacing-2);
+    flex-shrink: 0;
+}
