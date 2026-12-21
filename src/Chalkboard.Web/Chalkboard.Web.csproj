@@ -4,10 +4,11 @@
     <ProjectReference Include="..\Chalkboard.Core\Chalkboard.Core.csproj" />
     <ProjectReference Include="..\Chalkboard.Data\Chalkboard.Data.csproj" />
     <ProjectReference Include="..\Chalkboard.Components\Chalkboard.Components.csproj" />
+    <ProjectReference Include="..\Chalkboard.ServiceDefaults\Chalkboard.ServiceDefaults.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>

@@ -6,6 +6,8 @@ using Chalkboard.Web.Http;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddServiceDefaults();
+
 // Add services to the container.
 builder.Services.AddChalkboardData(builder.Configuration);
 builder.Services.AddScoped<CbToastService>();
@@ -24,6 +26,8 @@ if (!app.Environment.IsDevelopment())
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
+
+app.MapDefaultEndpoints();
 
 app.MapPost("/api/ingest", (NbaDataIngestionService ingestion, CancellationToken ct) =>
     ingestion.IngestAsync(cancellationToken: ct).ToHttpResultAsync());
