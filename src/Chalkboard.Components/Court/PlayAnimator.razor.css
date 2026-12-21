@@ -1,0 +1,208 @@
+.cb-animator {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+}
+
+/* Smooth 60fps CSS keyframe interpolation (zero JS) */
+.cb-player,
+.cb-ball {
+    transition-property: transform;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    will-change: transform;
+}
+
+.cb-player-offense .cb-player-circle {
+    fill: #0284c7;
+    stroke: #f8fafc;
+    stroke-width: 2.5;
+}
+
+.cb-player-defense .cb-player-circle {
+    fill: #e11d48;
+    stroke: #ffe4e6;
+    stroke-width: 2;
+}
+
+.cb-player-label {
+    fill: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    font-family: system-ui, -apple-system, sans-serif;
+    pointer-events: none;
+}
+
+.cb-player-clickable {
+    cursor: pointer;
+}
+
+.cb-player-clickable:hover .cb-player-circle {
+    stroke: #facc15;
+    stroke-width: 3.5;
+}
+
+.cb-player-highlighted .cb-player-circle {
+    stroke: #4ade80;
+    stroke-width: 4;
+}
+
+/* Basketball */
+.cb-ball-body {
+    fill: #f97316;
+    stroke: #431407;
+    stroke-width: 1.5;
+}
+
+.cb-ball-seam {
+    stroke: #431407;
+    stroke-width: 1;
+    fill: none;
+}
+
+/* Basketball notation primitives */
+.cb-action-cut {
+    stroke: #38bdf8;
+    stroke-width: 2.8;
+    stroke-linecap: round;
+    fill: none;
+}
+
+.cb-action-pass {
+    stroke: #facc15;
+    stroke-width: 2.5;
+    stroke-dasharray: 7 5;
+    stroke-linecap: round;
+    fill: none;
+}
+
+.cb-action-handoff {
+    stroke: #fbbf24;
+    stroke-width: 3;
+    stroke-dasharray: 3 4;
+    stroke-linecap: round;
+    fill: none;
+}
+
+.cb-action-dribble {
+    stroke: #f97316;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+}
+
+.cb-action-screen {
+    stroke: #e2e8f0;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+}
+
+.cb-action-screen-bar {
+    stroke: #f8fafc;
+    stroke-width: 4;
+    stroke-linecap: round;
+}
+
+/* Transport bar */
+.cb-animator-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--ec-radius-md, 10px);
+    background: var(--ec-surface-2, #f8fafc);
+    border: 1px solid var(--ec-border, #e2e8f0);
+}
+
+.cb-transport-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.cb-transport-buttons {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex-wrap: wrap;
+}
+
+.cb-speed-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--ec-surface-1, #ffffff);
+    border: 1px solid var(--ec-border, #e2e8f0);
+}
+
+.cb-speed-btn {
+    border: none;
+    background: transparent;
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.25rem 0.5rem;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.cb-speed-btn.active {
+    background: var(--ec-accent, #0284c7);
+    color: #ffffff;
+}
+
+.cb-step-pills {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex-wrap: wrap;
+}
+
+.cb-step-pill {
+    border: 1px solid var(--ec-border, #cbd5e1);
+    background: var(--ec-surface-1, #ffffff);
+    color: var(--ec-text-muted, #475569);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.cb-step-pill.active {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #f8fafc;
+}
+
+/* Step caption */
+.cb-animator-caption {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--ec-radius-md, 10px);
+    background: #0f172a;
+    color: #f8fafc;
+}
+
+.cb-caption-badge {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.2);
+    color: #7dd3fc;
+}
+
+.cb-caption-text {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.45;
+}

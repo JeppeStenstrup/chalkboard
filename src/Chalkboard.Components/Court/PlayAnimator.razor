@@ -1,0 +1,164 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+@using Chalkboard.Core.Court
+@using Chalkboard.Core.Playbook
+
+<div class="cb-animator @Class">
+    <HalfCourt Theme="@Theme" MarkerPrefix="@_markerPrefix" AriaLabel="@AriaLabel">
+        @if (CurrentFrame is not null)
+        {
+            @if (ShowActions)
+            {
+                <g class="cb-actions-layer">
+                    @foreach (var action in CurrentFrame.Actions)
+                    {
+                        var coords = ResolveActionCoordinates(CurrentFrame, action);
+                        if (coords is null)
+                        {
+                            continue;
+                        }
+
+                        var (x1, y1, x2, y2) = coords.Value;
+                        var actionType = action.Type.ToLowerInvariant();
+
+                        if (actionType == "screen")
+                        {
+                            var trimmed = NbaCourtGeometry.TrimSegment(x1, y1, x2, y2, startInset: 16, endInset: 18);
+                            var bar = NbaCourtGeometry.ComputeScreenBar(trimmed.X1, trimmed.Y1, trimmed.X2, trimmed.Y2, halfWidth: 11);
+                            <line x1="@NbaCourtGeometry.Fmt(trimmed.X1)" y1="@NbaCourtGeometry.Fmt(trimmed.Y1)"
+                                  x2="@NbaCourtGeometry.Fmt(trimmed.X2)" y2="@NbaCourtGeometry.Fmt(trimmed.Y2)"
+                                  class="cb-action-screen" />
+                            <line x1="@NbaCourtGeometry.Fmt(bar.Tx1)" y1="@NbaCourtGeometry.Fmt(bar.Ty1)"
+                                  x2="@NbaCourtGeometry.Fmt(bar.Tx2)" y2="@NbaCourtGeometry.Fmt(bar.Ty2)"
+                                  class="cb-action-screen-bar" />
+                        }
+                        else if (actionType == "dribble")
+                        {
+                            var trimmed = NbaCourtGeometry.TrimSegment(x1, y1, x2, y2, startInset: 18, endInset: 20);
+                            var path = NbaCourtGeometry.BuildDribblePath(trimmed.X1, trimmed.Y1, trimmed.X2, trimmed.Y2);
+                            <path d="@path"
+                                  class="cb-action-dribble"
+                                  marker-end="url(#@($"{_markerPrefix}-arrow-dribble"))" />
+                        }
+                        else if (actionType is "pass" or "handoff")
+                        {
+                            var trimmed = NbaCourtGeometry.TrimSegment(x1, y1, x2, y2, startInset: 18, endInset: 22);
+                            <line x1="@NbaCourtGeometry.Fmt(trimmed.X1)" y1="@NbaCourtGeometry.Fmt(trimmed.Y1)"
+                                  x2="@NbaCourtGeometry.Fmt(trimmed.X2)" y2="@NbaCourtGeometry.Fmt(trimmed.Y2)"
+                                  class="@(actionType == "handoff" ? "cb-action-handoff" : "cb-action-pass")"
+                                  marker-end="url(#@($"{_markerPrefix}-arrow-pass"))" />
+                        }
+                        else
+                        {
+                            var trimmed = NbaCourtGeometry.TrimSegment(x1, y1, x2, y2, startInset: 18, endInset: 20);
+                            <line x1="@NbaCourtGeometry.Fmt(trimmed.X1)" y1="@NbaCourtGeometry.Fmt(trimmed.Y1)"
+                                  x2="@NbaCourtGeometry.Fmt(trimmed.X2)" y2="@NbaCourtGeometry.Fmt(trimmed.Y2)"
+                                  class="cb-action-cut"
+                                  marker-end="url(#@($"{_markerPrefix}-arrow-cut"))" />
+                        }
+                    }
+                </g>
+            }
+
+            @if (ShowDefense)
+            {
+                <g class="cb-defense-layer">
+                    @foreach (var defender in CurrentFrame.Defense)
+                    {
+                        var (sx, sy) = NbaCourtGeometry.ToSvg(defender.X, defender.Y);
+                        var isClickable = OnPlayerClick.HasDelegate;
+                        var isHighlighted = string.Equals(defender.Id, HighlightedPlayerId, StringComparison.OrdinalIgnoreCase);
+                        <g @key="defender.Id"
+                           class="cb-player cb-player-defense @(isClickable ? "cb-player-clickable" : "") @(isHighlighted ? "cb-player-highlighted" : "")"
+                           style="@PlayerTransformStyle(sx, sy)"
+                           @onclick="@(() => HandlePlayerClickAsync(defender.Id))">
+                            <circle cx="0" cy="0" r="15" class="cb-player-circle" />
+                            <text x="0" y="1" text-anchor="middle" dominant-baseline="central" class="cb-player-label">@defender.Label</text>
+                        </g>
+                    }
+                </g>
+            }
+
+            <g class="cb-offense-layer">
+                @foreach (var player in CurrentFrame.Offense)
+                {
+                    var (sx, sy) = NbaCourtGeometry.ToSvg(player.X, player.Y);
+                    var isClickable = OnPlayerClick.HasDelegate;
+                    var isHighlighted = string.Equals(player.Id, HighlightedPlayerId, StringComparison.OrdinalIgnoreCase);
+                    <g @key="player.Id"
+                       class="cb-player cb-player-offense @(isClickable ? "cb-player-clickable" : "") @(isHighlighted ? "cb-player-highlighted" : "")"
+                       style="@PlayerTransformStyle(sx, sy)"
+                       @onclick="@(() => HandlePlayerClickAsync(player.Id))">
+                        <circle cx="0" cy="0" r="16" class="cb-player-circle" />
+                        <text x="0" y="1" text-anchor="middle" dominant-baseline="central" class="cb-player-label">@player.Label</text>
+                    </g>
+                }
+            </g>
+
+            @if (ResolveBallPosition(CurrentFrame) is var (bx, by))
+            {
+                <g @key="@("basketball")"
+                   class="cb-ball"
+                   style="@PlayerTransformStyle(bx, by)">
+                    <circle cx="0" cy="0" r="7.5" class="cb-ball-body" />
+                    <path d="M -7 0 L 7 0 M 0 -7 L 0 7" class="cb-ball-seam" />
+                </g>
+            }
+        }
+    </HalfCourt>
+
+    @if (ShowControls && Keyframes.Count > 0)
+    {
+        <div class="cb-animator-controls">
+            <div class="cb-transport-row">
+                <div class="cb-transport-buttons">
+                    <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@TogglePlayAsync">
+                        @(_isPlaying ? "Pause" : "Play")
+                    </CbButton>
+                    <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" Disabled="@(_currentStep <= 0)" OnClick="@PreviousStepAsync">
+                        Prev
+                    </CbButton>
+                    <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" Disabled="@(_currentStep >= Keyframes.Count - 1)" OnClick="@NextStepAsync">
+                        Next
+                    </CbButton>
+                    <CbButton Variant="CbVariant.Ghost" Size="CbSize.Sm" OnClick="@RestartAsync">
+                        Restart
+                    </CbButton>
+                </div>
+
+                <div class="cb-speed-group" aria-label="Playback speed">
+                    @foreach (var speed in SpeedOptions)
+                    {
+                        var isSelected = Math.Abs(_playbackSpeed - speed) < 0.01;
+                        <button type="button"
+                                class="cb-speed-btn @(isSelected ? "active" : "")"
+                                @onclick="@(() => SetSpeed(speed))">
+                            @(speed)x
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="cb-step-pills" role="tablist" aria-label="Play keyframes">
+                @for (var i = 0; i < Keyframes.Count; i++)
+                {
+                    var index = i;
+                    var active = index == _currentStep;
+                    <button type="button"
+                            class="cb-step-pill @(active ? "active" : "")"
+                            @onclick="@(() => GoToStepAsync(index))">
+                        Step @(index + 1)
+                    </button>
+                }
+            </div>
+        </div>
+    }
+
+    @if (!HideCaptions && CurrentFrame is not null && !string.IsNullOrWhiteSpace(CurrentFrame.Caption))
+    {
+        <div class="cb-animator-caption">
+            <span class="cb-caption-badge">Step @(_currentStep + 1) / @Keyframes.Count</span>
+            <p class="cb-caption-text">@CurrentFrame.Caption</p>
+        </div>
+    }
+</div>
