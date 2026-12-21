@@ -1,4 +1,5 @@
 using Chalkboard.Data;
+using Chalkboard.Data.Ingestion;
 using Chalkboard.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,15 +11,26 @@ builder.Services.AddRazorComponents()
 
 var app = builder.Build();
 
+await app.Services.InitializeChalkboardDatabaseAsync();
+
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
+
+app.MapPost("/api/ingest", async (NbaDataIngestionService ingestion, CancellationToken ct) =>
+{
+    var result = await ingestion.IngestAsync(cancellationToken: ct);
+    return result.Match(
+        onSuccess: summary => Results.Ok(summary),
+        onFailure: error => error.Code.EndsWith("NotFound", StringComparison.Ordinal)
+            ? Results.NotFound(error)
+            : Results.BadRequest(error));
+});
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
