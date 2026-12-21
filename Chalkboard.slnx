@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Chalkboard.AppHost/Chalkboard.AppHost.csproj" />
     <Project Path="src/Chalkboard.Components/Chalkboard.Components.csproj" />
     <Project Path="src/Chalkboard.Core/Chalkboard.Core.csproj" />
     <Project Path="src/Chalkboard.Data/Chalkboard.Data.csproj" />
+    <Project Path="src/Chalkboard.ServiceDefaults/Chalkboard.ServiceDefaults.csproj" />
     <Project Path="src/Chalkboard.Web/Chalkboard.Web.csproj" />
   </Folder>
 </Solution>
