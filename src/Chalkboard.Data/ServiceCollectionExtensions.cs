@@ -1,3 +1,4 @@
+using Chalkboard.Data.Ingestion;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,9 +14,36 @@ public static class ServiceCollectionExtensions
         var connectionString = configuration.GetConnectionString("Chalkboard")
             ?? "Data Source=chalkboard.db";
 
+        var ingestionOptions = new IngestionOptions
+        {
+            ScraperDataDir = configuration[$"{IngestionOptions.SectionName}:ScraperDataDir"]
+                ?? "../../data/nba",
+            IngestOnStartup = bool.TryParse(
+                configuration[$"{IngestionOptions.SectionName}:IngestOnStartup"],
+                out var ingestOnStartup) && ingestOnStartup
+        };
+
+        services.AddSingleton(ingestionOptions);
         services.AddDbContext<ChalkboardDbContext>(options =>
             options.UseSqlite(connectionString));
+        services.AddScoped<NbaDataIngestionService>();
 
         return services;
+    }
+
+    public static async Task InitializeChalkboardDatabaseAsync(
+        this IServiceProvider services,
+        CancellationToken cancellationToken = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ChalkboardDbContext>();
+        await dbContext.Database.MigrateAsync(cancellationToken);
+
+        var options = scope.ServiceProvider.GetRequiredService<IngestionOptions>();
+        if (options.IngestOnStartup)
+        {
+            var ingestion = scope.ServiceProvider.GetRequiredService<NbaDataIngestionService>();
+            await ingestion.IngestAsync(cancellationToken: cancellationToken);
+        }
     }
 }
