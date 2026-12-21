@@ -1,0 +1,193 @@
+using Chalkboard.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Chalkboard.Data.Configurations;
+
+internal sealed class TeamConfiguration : IEntityTypeConfiguration<TeamEntity>
+{
+    public void Configure(EntityTypeBuilder<TeamEntity> builder)
+    {
+        builder.ToTable("Teams");
+        builder.HasKey(x => x.TeamId);
+        builder.Property(x => x.TeamId).ValueGeneratedNever();
+        builder.Property(x => x.Abbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.FullName).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.Nickname).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.City).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.State).HasMaxLength(64).IsRequired();
+        builder.HasIndex(x => x.Abbreviation).IsUnique();
+    }
+}
+
+internal sealed class PlayerConfiguration : IEntityTypeConfiguration<PlayerEntity>
+{
+    public void Configure(EntityTypeBuilder<PlayerEntity> builder)
+    {
+        builder.ToTable("Players");
+        builder.HasKey(x => x.PlayerId);
+        builder.Property(x => x.PlayerId).ValueGeneratedNever();
+        builder.Property(x => x.FullName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8);
+        builder.Property(x => x.FromYear).HasMaxLength(8);
+        builder.Property(x => x.ToYear).HasMaxLength(8);
+        builder.HasIndex(x => x.TeamId);
+    }
+}
+
+internal sealed class ShotConfiguration : IEntityTypeConfiguration<ShotEntity>
+{
+    public void Configure(EntityTypeBuilder<ShotEntity> builder)
+    {
+        builder.ToTable("Shots");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameId).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameDate).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.PlayerName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.ActionType).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.ShotType).HasMaxLength(40).IsRequired();
+        builder.Property(x => x.ShotZoneBasic).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.ShotZoneArea).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.ShotZoneRange).HasMaxLength(64).IsRequired();
+        builder.HasIndex(x => new { x.GameId, x.GameEventId }).IsUnique();
+        builder.HasIndex(x => new { x.Season, x.TeamId });
+        builder.HasIndex(x => new { x.Season, x.PlayerId });
+    }
+}
+
+internal sealed class PlayTypeStatConfiguration : IEntityTypeConfiguration<PlayTypeStatEntity>
+{
+    public void Configure(EntityTypeBuilder<PlayTypeStatEntity> builder)
+    {
+        builder.ToTable("PlayTypeStats");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.SeasonType).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.EntityType).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.TeamName).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.PlayerName).HasMaxLength(120);
+        builder.Property(x => x.PlayType).HasMaxLength(40).IsRequired();
+        builder.Property(x => x.TypeGrouping).HasMaxLength(24).IsRequired();
+        builder.HasIndex(x => new { x.Season, x.EntityType, x.TeamAbbreviation, x.PlayType });
+    }
+}
+
+internal sealed class GameConfiguration : IEntityTypeConfiguration<GameEntity>
+{
+    public void Configure(EntityTypeBuilder<GameEntity> builder)
+    {
+        builder.ToTable("Games");
+        builder.HasKey(x => x.GameId);
+        builder.Property(x => x.GameId).HasMaxLength(16);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.SeasonType).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.GameDate).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.HomeTeamAbbreviation).HasMaxLength(8);
+        builder.Property(x => x.AwayTeamAbbreviation).HasMaxLength(8);
+        builder.HasIndex(x => x.GameDate);
+    }
+}
+
+internal sealed class PlayByPlayEventConfiguration : IEntityTypeConfiguration<PlayByPlayEventEntity>
+{
+    public void Configure(EntityTypeBuilder<PlayByPlayEventEntity> builder)
+    {
+        builder.ToTable("PlayByPlayEvents");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.GameId).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.Clock).HasMaxLength(24).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8);
+        builder.Property(x => x.PlayerName).HasMaxLength(120);
+        builder.Property(x => x.ActionType).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.SubType).HasMaxLength(64);
+        builder.Property(x => x.Description).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.ShotResult).HasMaxLength(24);
+        builder.HasIndex(x => new { x.GameId, x.ActionNumber }).IsUnique();
+        builder.HasIndex(x => new { x.GameId, x.IsClutch });
+        builder.HasOne(x => x.Game)
+            .WithMany(g => g.Events)
+            .HasForeignKey(x => x.GameId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class PlayDefinitionConfiguration : IEntityTypeConfiguration<PlayDefinitionEntity>
+{
+    public void Configure(EntityTypeBuilder<PlayDefinitionEntity> builder)
+    {
+        builder.ToTable("PlayDefinitions");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Slug).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.Name).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.Category).HasMaxLength(48).IsRequired();
+        builder.Property(x => x.Difficulty).HasMaxLength(24).IsRequired();
+        builder.Property(x => x.Summary).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.SynergyPlayType).HasMaxLength(40);
+        builder.Property(x => x.DefinitionJson).IsRequired();
+        builder.HasIndex(x => x.Slug).IsUnique();
+        builder.HasIndex(x => x.SynergyPlayType);
+    }
+}
+
+internal sealed class QuizAttemptConfiguration : IEntityTypeConfiguration<QuizAttemptEntity>
+{
+    public void Configure(EntityTypeBuilder<QuizAttemptEntity> builder)
+    {
+        builder.ToTable("QuizAttempts");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.QuizMode).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.SelectedAnswer).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.CorrectAnswer).HasMaxLength(120).IsRequired();
+        builder.HasIndex(x => new { x.PlayDefinitionId, x.AttemptedUtc });
+        builder.HasOne(x => x.PlayDefinition)
+            .WithMany(p => p.QuizAttempts)
+            .HasForeignKey(x => x.PlayDefinitionId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class PlayMasteryConfiguration : IEntityTypeConfiguration<PlayMasteryEntity>
+{
+    public void Configure(EntityTypeBuilder<PlayMasteryEntity> builder)
+    {
+        builder.ToTable("PlayMasteries");
+        builder.HasKey(x => x.PlayDefinitionId);
+        builder.HasIndex(x => x.NextReviewUtc);
+        builder.HasOne(x => x.PlayDefinition)
+            .WithOne(p => p.Mastery)
+            .HasForeignKey<PlayMasteryEntity>(x => x.PlayDefinitionId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class PossessionTagConfiguration : IEntityTypeConfiguration<PossessionTagEntity>
+{
+    public void Configure(EntityTypeBuilder<PossessionTagEntity> builder)
+    {
+        builder.ToTable("PossessionTags");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.GameId).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.TagLabel).HasMaxLength(80).IsRequired();
+        builder.Property(x => x.Notes).HasMaxLength(1000).IsRequired();
+        builder.HasIndex(x => new { x.GameId, x.ActionNumber });
+        builder.HasOne(x => x.PlayDefinition)
+            .WithMany()
+            .HasForeignKey(x => x.PlayDefinitionId)
+            .OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class IngestedFileConfiguration : IEntityTypeConfiguration<IngestedFileEntity>
+{
+    public void Configure(EntityTypeBuilder<IngestedFileEntity> builder)
+    {
+        builder.ToTable("IngestedFiles");
+        builder.HasKey(x => x.RelativePath);
+        builder.Property(x => x.RelativePath).HasMaxLength(260);
+        builder.Property(x => x.Dataset).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+    }
+}
