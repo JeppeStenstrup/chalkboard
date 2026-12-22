@@ -59,14 +59,14 @@ else if (_games is not null)
                 <div class="cb-season-pills">
                     <button type="button"
                             class="cb-season-pill @(_knicksOnly ? "active" : "")"
-                            @onclick="@(() => _knicksOnly = !_knicksOnly)">
+                            @onclick="ToggleFavoriteOnlyAsync">
                         @Preferences.DefaultTeamAbbreviation Only
                     </button>
                     @foreach (var s in _seasons)
                     {
                         <button type="button"
                                 class="cb-season-pill @(_selectedSeason == s ? "active" : "")"
-                                @onclick="@(() => _selectedSeason = s)">
+                                @onclick="@(() => SelectSeasonAsync(s))">
                             @s
                         </button>
                     }
@@ -308,6 +308,8 @@ else if (_games is not null)
 
 @code {
     [Parameter] public string? GameIdSlug { get; set; }
+    [SupplyParameterFromQuery(Name = "season")] public string? SeasonQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "fav")] public bool? FavQuery { get; set; }
 
     private IReadOnlyList<GameListItemDto>? _games;
     private List<string> _seasons = ["All"];
@@ -349,6 +351,7 @@ else if (_games is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        ApplyQueryParameters();
         await LoadGamesAsync();
         _isInitialized = true;
     }
@@ -360,12 +363,27 @@ else if (_games is not null)
             return;
         }
 
+        ApplyQueryParameters();
+
         if (!string.IsNullOrWhiteSpace(GameIdSlug)
             && !string.Equals(_selectedGameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)
             && _games.Any(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)))
         {
             _selectedGameId = GameIdSlug;
             await LoadOverviewAsync(_selectedGameId);
+        }
+    }
+
+    private void ApplyQueryParameters()
+    {
+        if (FavQuery.HasValue)
+        {
+            _knicksOnly = FavQuery.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(SeasonQuery))
+        {
+            _selectedSeason = SeasonQuery.Trim();
         }
     }
 
@@ -382,11 +400,19 @@ else if (_games is not null)
         _games = games;
         _seasons = ["All", .. games.Select(g => g.Season).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(s => s)];
 
+        if (!_seasons.Any(s => string.Equals(s, _selectedSeason, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedSeason = "All";
+        }
+
+        var visible = FilteredGames.ToList();
         if (games.Count > 0)
         {
             var initial = (!string.IsNullOrWhiteSpace(GameIdSlug)
                     ? games.FirstOrDefault(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
                     : null)
+                ?? visible.FirstOrDefault(IsFocusGame)
+                ?? visible.FirstOrDefault()
                 ?? games.FirstOrDefault(IsFocusGame)
                 ?? games[0];
 
@@ -412,12 +438,54 @@ else if (_games is not null)
     {
         _selectedGameId = gameId;
         await LoadOverviewAsync(gameId);
+        SyncUrl(replace: false);
+    }
 
-        var target = $"/games/{gameId}";
+    private async Task ToggleFavoriteOnlyAsync()
+    {
+        _knicksOnly = !_knicksOnly;
+        await EnsureSelectedGameVisibleAsync();
+        SyncUrl(replace: true);
+    }
+
+    private async Task SelectSeasonAsync(string season)
+    {
+        _selectedSeason = season;
+        await EnsureSelectedGameVisibleAsync();
+        SyncUrl(replace: true);
+    }
+
+    private async Task EnsureSelectedGameVisibleAsync()
+    {
+        var visible = FilteredGames.ToList();
+        if (visible.Count > 0 && !visible.Any(g => string.Equals(g.GameId, _selectedGameId, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedGameId = visible[0].GameId;
+            await LoadOverviewAsync(_selectedGameId);
+        }
+    }
+
+    private void SyncUrl(bool replace)
+    {
+        var path = !string.IsNullOrWhiteSpace(_selectedGameId)
+            ? $"/games/{_selectedGameId}"
+            : "/games";
+
+        var qs = new List<string>();
+        if (_knicksOnly)
+        {
+            qs.Add("fav=true");
+        }
+        if (!string.Equals(_selectedSeason, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            qs.Add($"season={Uri.EscapeDataString(_selectedSeason)}");
+        }
+
+        var target = qs.Count > 0 ? $"{path}?{string.Join("&", qs)}" : path;
         var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
         if (!string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
         {
-            Navigation.NavigateTo(target);
+            Navigation.NavigateTo(target, replace: replace);
         }
     }
 
