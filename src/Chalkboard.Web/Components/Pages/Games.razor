@@ -12,19 +12,43 @@
 <PageTitle>Games Overview — Chalkboard</PageTitle>
 
 <CbPageHeader Title="Games Overview"
-              Subtitle="Concluded-game highlights, Plays / Total execution rates, team-vs-team middle-out stat graphs, and direct Film Study jump links.">
+              Subtitle="Concluded-game breakdowns, upcoming schedule previews, Plays / Total execution rates, and direct Film Study links.">
     <Badges>
         @if (_games is not null && _games.Count > 0)
         {
-            <CbBadge Variant="CbVariant.Info">@_games.Count Concluded Games</CbBadge>
+            <CbBadge Variant="CbVariant.Info">@_games.Count Concluded</CbBadge>
         }
-        @if (_overview is not null)
+        @if (_upcomingGames is not null && _upcomingGames.Count > 0)
+        {
+            <CbBadge Variant="CbVariant.Info">@_upcomingGames.Count Upcoming</CbBadge>
+        }
+        @if (!_isUpcomingView && _overview is not null)
         {
             <CbBadge Variant="CbVariant.Success">@_overview.Game.Season</CbBadge>
         }
+        else if (_isUpcomingView && _upcomingPreview is not null)
+        {
+            <CbBadge Variant="CbVariant.Success">@_upcomingPreview.Game.Season</CbBadge>
+        }
     </Badges>
     <Actions>
-        @if (_overview is not null)
+        <div class="cb-view-toggle" role="tablist" aria-label="Games view">
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(!_isUpcomingView)"
+                    class="cb-view-pill @(!_isUpcomingView ? "active" : "")"
+                    @onclick="@(() => SwitchViewAsync(false))">
+                Concluded
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@_isUpcomingView"
+                    class="cb-view-pill @(_isUpcomingView ? "active" : "")"
+                    @onclick="@(() => SwitchViewAsync(true))">
+                Upcoming@(_upcomingGames is not null && _upcomingGames.Count > 0 ? $" ({_upcomingGames.Count})" : "")
+            </button>
+        </div>
+        @if (!_isUpcomingView && _overview is not null)
         {
             <CbButton Href="@($"/film-study/{_overview.Game.GameId}")" Variant="CbVariant.Primary" Size="CbSize.Sm">
                 Open in Film Study ↗
@@ -38,6 +62,272 @@
     <CbCallout Variant="CbVariant.Danger" Title="Games Overview error">
         @_errorMessage
     </CbCallout>
+}
+else if (_isUpcomingView)
+{
+    @if (_upcomingGames is not null && _upcomingGames.Count == 0)
+    {
+        <CbEmptyState Title="No upcoming games scheduled yet"
+                      Description="Run the schedule scraper job (--jobs schedule) and ingest data/nba/ to see upcoming matchups and pre-game previews.">
+            <Actions>
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+                    @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")
+                </CbButton>
+            </Actions>
+        </CbEmptyState>
+    }
+    else if (_upcomingGames is not null)
+    {
+        <div class="cb-games-layout">
+            <!-- Left scrollable rail: Upcoming Games -->
+            <aside class="cb-games-rail" aria-label="Upcoming NBA games">
+                <div class="cb-rail-filters">
+                    <div class="cb-season-pills">
+                        <button type="button"
+                                class="cb-season-pill @(_knicksOnly ? "active" : "")"
+                                @onclick="ToggleFavoriteOnlyAsync">
+                            @Preferences.DefaultTeamAbbreviation Only
+                        </button>
+                    </div>
+                </div>
+
+                <div class="cb-games-list">
+                    @foreach (var u in FilteredUpcomingGames)
+                    {
+                        var isCurrent = string.Equals(_selectedUpcomingGameId, u.GameId, StringComparison.OrdinalIgnoreCase);
+                        var isFav = IsFocusUpcomingGame(u);
+                        <button type="button"
+                                class="cb-game-card-btn @(isCurrent ? "active" : "") @(isFav ? "is-nyk" : "")"
+                                @onclick="@(() => SelectUpcomingGameAsync(u.GameId))">
+                            <div class="cb-game-card-top">
+                                <span class="cb-game-card-score">
+                                    @u.AwayTeamAbbreviation @@ @u.HomeTeamAbbreviation
+                                </span>
+                                <span class="cb-game-card-season">@u.GameDate</span>
+                            </div>
+                            <div class="cb-game-card-sub">
+                                <span>@u.StatusText</span>
+                                @if (!string.IsNullOrWhiteSpace(u.Broadcaster))
+                                {
+                                    <span>• @u.Broadcaster</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(u.ArenaCity))
+                                {
+                                    <span>• @u.ArenaCity</span>
+                                }
+                            </div>
+                        </button>
+                    }
+                </div>
+            </aside>
+
+            <!-- Main Pre-Game Matchup Preview Stage -->
+            @if (_upcomingPreview is not null)
+            {
+                var ug = _upcomingPreview.Game;
+                var awayTeam = _upcomingPreview.AwayTeam;
+                var homeTeam = _upcomingPreview.HomeTeam;
+                <section class="cb-game-stage">
+                    <!-- Pre-Game Matchup Banner -->
+                    <CbCard Class="cb-scoreboard-card">
+                        <CbCardBody>
+                            <div class="cb-scoreboard">
+                                <div class="cb-sb-team @(IsFocusTeam(ug.AwayTeamAbbreviation) ? "is-nyk" : "")">
+                                    <span class="cb-sb-tag">Away</span>
+                                    <a class="cb-sb-abbr cb-bref-link" href="@($"/teams/{ug.AwayTeamAbbreviation.ToLowerInvariant()}")" title="View @ug.AwayTeamAbbreviation roster">@ug.AwayTeamAbbreviation</a>
+                                    @if (awayTeam is not null)
+                                    {
+                                        <span class="cb-sb-record">@awayTeam.Wins-@awayTeam.Losses</span>
+                                    }
+                                </div>
+
+                                <div class="cb-sb-center">
+                                    <CbBadge Variant="CbVariant.Info">Upcoming Preview</CbBadge>
+                                    <span class="cb-sb-date">@ug.GameDate • @ug.StatusText</span>
+                                    @if (!string.IsNullOrWhiteSpace(ug.ArenaName) || !string.IsNullOrWhiteSpace(ug.ArenaCity))
+                                    {
+                                        <span class="cb-sb-meta">@string.Join(", ", new[] { ug.ArenaName, ug.ArenaCity }.Where(s => !string.IsNullOrWhiteSpace(s)))</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(ug.Broadcaster))
+                                    {
+                                        <span class="cb-sb-meta">TV: @ug.Broadcaster</span>
+                                    }
+                                </div>
+
+                                <div class="cb-sb-team @(IsFocusTeam(ug.HomeTeamAbbreviation) ? "is-nyk" : "")">
+                                    <span class="cb-sb-tag">Home</span>
+                                    <a class="cb-sb-abbr cb-bref-link" href="@($"/teams/{ug.HomeTeamAbbreviation.ToLowerInvariant()}")" title="View @ug.HomeTeamAbbreviation roster">@ug.HomeTeamAbbreviation</a>
+                                    @if (homeTeam is not null)
+                                    {
+                                        <span class="cb-sb-record">@homeTeam.Wins-@homeTeam.Losses</span>
+                                    }
+                                </div>
+                            </div>
+                        </CbCardBody>
+                    </CbCard>
+
+                    <!-- Season-to-Date Team-vs-Team Middle-Out Comparison -->
+                    @if (_upcomingPreview.SeasonMiddleOutStats.Count > 0)
+                    {
+                        <CbCard>
+                            <CbCardHeader Title="Season-to-Date Team Comparison">
+                                <Actions>
+                                    <CbBadge Variant="CbVariant.Info">@ug.AwayTeamAbbreviation vs @ug.HomeTeamAbbreviation</CbBadge>
+                                </Actions>
+                            </CbCardHeader>
+                            <CbCardBody>
+                                <div class="cb-mo-header">
+                                    <a class="cb-mo-team-left cb-bref-link @(IsFocusTeam(ug.AwayTeamAbbreviation) ? "is-nyk" : "")" href="@($"/teams/{ug.AwayTeamAbbreviation.ToLowerInvariant()}")">@ug.AwayTeamAbbreviation (Away)</a>
+                                    <span class="cb-mo-center-label">Stat</span>
+                                    <a class="cb-mo-team-right cb-bref-link @(IsFocusTeam(ug.HomeTeamAbbreviation) ? "is-nyk" : "")" href="@($"/teams/{ug.HomeTeamAbbreviation.ToLowerInvariant()}")">@ug.HomeTeamAbbreviation (Home)</a>
+                                </div>
+
+                                <div class="cb-mo-rows">
+                                    @foreach (var row in _upcomingPreview.SeasonMiddleOutStats)
+                                    {
+                                        var awayClass = row.AwayLeads
+                                            ? (IsFocusTeam(ug.AwayTeamAbbreviation) ? "is-nyk-lead" : "is-lead")
+                                            : "is-trail";
+                                        var homeClass = row.HomeLeads
+                                            ? (IsFocusTeam(ug.HomeTeamAbbreviation) ? "is-nyk-lead" : "is-lead")
+                                            : "is-trail";
+                                        <div class="cb-mo-row">
+                                            <div class="cb-mo-side cb-mo-left">
+                                                <div class="cb-mo-track cb-mo-track-left">
+                                                    <div class="cb-mo-bar @awayClass"
+                                                         style="width: @($"{row.AwayBarPct:0.#}%")"></div>
+                                                </div>
+                                                <span class="cb-mo-val cb-mo-val-left @(row.AwayLeads ? "is-strong" : "")">@row.AwayDisplay</span>
+                                            </div>
+
+                                            <div class="cb-mo-stat-label">
+                                                <CbAbbr Term="@row.Label" />
+                                            </div>
+
+                                            <div class="cb-mo-side cb-mo-right">
+                                                <span class="cb-mo-val cb-mo-val-right @(row.HomeLeads ? "is-strong" : "")">@row.HomeDisplay</span>
+                                                <div class="cb-mo-track cb-mo-track-right">
+                                                    <div class="cb-mo-bar @homeClass"
+                                                         style="width: @($"{row.HomeBarPct:0.#}%")"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </CbCardBody>
+                        </CbCard>
+                    }
+
+                    <!-- Lower Grid: Key Players to Watch + Earlier Season Meetings -->
+                    <div class="cb-game-lower-grid">
+                        <CbCard>
+                            <CbCardHeader Title="Key Players to Watch" />
+                            <CbCardBody>
+                                <div class="cb-key-players-grid">
+                                    <div class="cb-key-col">
+                                        <div class="cb-key-col-hdr @(IsFocusTeam(ug.AwayTeamAbbreviation) ? "is-nyk" : "")">
+                                            <a class="cb-bref-link" href="@($"/teams/{ug.AwayTeamAbbreviation.ToLowerInvariant()}")">@ug.AwayTeamAbbreviation Leaders</a>
+                                        </div>
+                                        @if (_upcomingPreview.AwayKeyPlayers.Count == 0)
+                                        {
+                                            <p class="cb-muted">No player stats available.</p>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var p in _upcomingPreview.AwayKeyPlayers)
+                                            {
+                                                var isStar = Preferences.FavoritePlayerIds.Contains(p.PlayerId);
+                                                <div class="cb-perf-row @(IsFocusTeam(ug.AwayTeamAbbreviation) || isStar ? "is-nyk" : "")">
+                                                    <div class="cb-perf-top">
+                                                        <a class="cb-bref-link"
+                                                           href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
+                                                           target="_blank"
+                                                           rel="noopener noreferrer"
+                                                           title="Open @p.PlayerName on Basketball-Reference">
+                                                            <strong>@(isStar ? "★ " : "")@p.PlayerName</strong>
+                                                        </a>
+                                                        <span class="cb-perf-gmsc">@p.Pts.ToString("0.0") <CbAbbr Term="PPG" /></span>
+                                                    </div>
+                                                    <div class="cb-perf-line">
+                                                        <CbRichStatText Text="@($"{p.Reb:0.0} REB • {p.Ast:0.0} AST • TS {(p.TsPct.HasValue ? $"{p.TsPct.Value * 100.0:0.0}%" : "—")}")" />
+                                                    </div>
+                                                </div>
+                                            }
+                                        }
+                                    </div>
+
+                                    <div class="cb-key-col">
+                                        <div class="cb-key-col-hdr @(IsFocusTeam(ug.HomeTeamAbbreviation) ? "is-nyk" : "")">
+                                            <a class="cb-bref-link" href="@($"/teams/{ug.HomeTeamAbbreviation.ToLowerInvariant()}")">@ug.HomeTeamAbbreviation Leaders</a>
+                                        </div>
+                                        @if (_upcomingPreview.HomeKeyPlayers.Count == 0)
+                                        {
+                                            <p class="cb-muted">No player stats available.</p>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var p in _upcomingPreview.HomeKeyPlayers)
+                                            {
+                                                var isStar = Preferences.FavoritePlayerIds.Contains(p.PlayerId);
+                                                <div class="cb-perf-row @(IsFocusTeam(ug.HomeTeamAbbreviation) || isStar ? "is-nyk" : "")">
+                                                    <div class="cb-perf-top">
+                                                        <a class="cb-bref-link"
+                                                           href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
+                                                           target="_blank"
+                                                           rel="noopener noreferrer"
+                                                           title="Open @p.PlayerName on Basketball-Reference">
+                                                            <strong>@(isStar ? "★ " : "")@p.PlayerName</strong>
+                                                        </a>
+                                                        <span class="cb-perf-gmsc">@p.Pts.ToString("0.0") <CbAbbr Term="PPG" /></span>
+                                                    </div>
+                                                    <div class="cb-perf-line">
+                                                        <CbRichStatText Text="@($"{p.Reb:0.0} REB • {p.Ast:0.0} AST • TS {(p.TsPct.HasValue ? $"{p.TsPct.Value * 100.0:0.0}%" : "—")}")" />
+                                                    </div>
+                                                </div>
+                                            }
+                                        }
+                                    </div>
+                                </div>
+                            </CbCardBody>
+                        </CbCard>
+
+                        <CbCard>
+                            <CbCardHeader Title="Earlier Meetings This Season" />
+                            <CbCardBody>
+                                @if (_upcomingPreview.PriorMeetings.Count == 0)
+                                {
+                                    <p class="cb-muted">
+                                        First meeting of the @ug.Season season between @ug.AwayTeamAbbreviation and @ug.HomeTeamAbbreviation.
+                                    </p>
+                                }
+                                else
+                                {
+                                    <div class="cb-highlights-list">
+                                        @foreach (var m in _upcomingPreview.PriorMeetings)
+                                        {
+                                            <div class="cb-hl-item">
+                                                <div class="cb-hl-top">
+                                                    <span class="cb-hl-title">@m.AwayTeamAbbreviation @m.AwayScore @@ @m.HomeTeamAbbreviation @m.HomeScore</span>
+                                                    <span class="cb-muted">@m.GameDate</span>
+                                                </div>
+                                                <div class="cb-prior-links">
+                                                    <a class="cb-inline-link" href="@($"/games/{m.GameId}")">Game Overview ↗</a>
+                                                    @if (m.EventCount > 0)
+                                                    {
+                                                        <a class="cb-inline-link" href="@($"/film-study/{m.GameId}")">Film Study (@m.EventCount events) ↗</a>
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </CbCardBody>
+                        </CbCard>
+                    </div>
+                </section>
+            }
+        </div>
+    }
 }
 else if (_games is not null && _games.Count == 0)
 {
@@ -381,21 +671,37 @@ else if (_games is not null)
 
 @code {
     [Parameter] public string? GameIdSlug { get; set; }
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
     [SupplyParameterFromQuery(Name = "season")] public string? SeasonQuery { get; set; }
     [SupplyParameterFromQuery(Name = "fav")] public bool? FavQuery { get; set; }
     [SupplyParameterFromQuery(Name = "pbp")] public bool? PbpQuery { get; set; }
 
     private IReadOnlyList<GameListItemDto>? _games;
+    private IReadOnlyList<UpcomingGameDto>? _upcomingGames;
     private List<string> _seasons = ["All"];
     private string _selectedSeason = "All";
+    private bool _isUpcomingView;
     private bool _knicksOnly;
     private bool _pbpOnly;
     private string? _selectedGameId;
+    private string? _selectedUpcomingGameId;
     private GameOverviewResult? _overview;
+    private UpcomingMatchupPreviewResult? _upcomingPreview;
     private string _playTeamScope = "h2h";
     private bool _isInitialized;
     private bool _isIngesting;
     private string? _errorMessage;
+
+    private IEnumerable<UpcomingGameDto> FilteredUpcomingGames
+    {
+        get
+        {
+            if (_upcomingGames is null) return [];
+            return _knicksOnly
+                ? _upcomingGames.Where(IsFocusUpcomingGame)
+                : _upcomingGames;
+        }
+    }
 
     private IEnumerable<GameListItemDto> FilteredGames
     {
@@ -467,24 +773,47 @@ else if (_games is not null)
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!_isInitialized || _games is null || _games.Count == 0)
+        if (!_isInitialized)
         {
             return;
         }
 
         ApplyQueryParameters();
 
-        if (!string.IsNullOrWhiteSpace(GameIdSlug)
-            && !string.Equals(_selectedGameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)
-            && _games.Any(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)))
+        if (!string.IsNullOrWhiteSpace(GameIdSlug))
         {
-            _selectedGameId = GameIdSlug;
-            await LoadOverviewAsync(_selectedGameId);
+            if (_upcomingGames is not null
+                && _upcomingGames.Any(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)))
+            {
+                _isUpcomingView = true;
+                if (!string.Equals(_selectedUpcomingGameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedUpcomingGameId = GameIdSlug;
+                    await LoadUpcomingPreviewAsync(_selectedUpcomingGameId);
+                }
+                return;
+            }
+
+            if (_games is not null
+                && _games.Any(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)))
+            {
+                _isUpcomingView = false;
+                if (!string.Equals(_selectedGameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedGameId = GameIdSlug;
+                    await LoadOverviewAsync(_selectedGameId);
+                }
+            }
         }
     }
 
     private void ApplyQueryParameters()
     {
+        if (!string.IsNullOrWhiteSpace(ViewQuery))
+        {
+            _isUpcomingView = string.Equals(ViewQuery.Trim(), "upcoming", StringComparison.OrdinalIgnoreCase);
+        }
+
         if (FavQuery.HasValue)
         {
             _knicksOnly = FavQuery.Value;
@@ -519,6 +848,16 @@ else if (_games is not null)
             _selectedSeason = "All";
         }
 
+        var upcomingRes = await GameOverviewService.GetUpcomingGamesAsync();
+        _upcomingGames = upcomingRes.TryGetValue(out var upcoming) ? upcoming : [];
+
+        if (!string.IsNullOrWhiteSpace(GameIdSlug)
+            && !games.Any(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
+            && _upcomingGames.Any(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)))
+        {
+            _isUpcomingView = true;
+        }
+
         var visible = FilteredGames.ToList();
         if (games.Count > 0)
         {
@@ -531,7 +870,28 @@ else if (_games is not null)
                 ?? games[0];
 
             _selectedGameId = initial.GameId;
-            await LoadOverviewAsync(_selectedGameId);
+            if (!_isUpcomingView)
+            {
+                await LoadOverviewAsync(_selectedGameId);
+            }
+        }
+
+        var visibleUpcoming = FilteredUpcomingGames.ToList();
+        if (_upcomingGames.Count > 0)
+        {
+            var initialUpcoming = (!string.IsNullOrWhiteSpace(GameIdSlug)
+                    ? _upcomingGames.FirstOrDefault(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
+                    : null)
+                ?? visibleUpcoming.FirstOrDefault(IsFocusUpcomingGame)
+                ?? visibleUpcoming.FirstOrDefault()
+                ?? _upcomingGames.FirstOrDefault(IsFocusUpcomingGame)
+                ?? _upcomingGames[0];
+
+            _selectedUpcomingGameId = initialUpcoming.GameId;
+            if (_isUpcomingView)
+            {
+                await LoadUpcomingPreviewAsync(_selectedUpcomingGameId);
+            }
         }
     }
 
@@ -548,6 +908,46 @@ else if (_games is not null)
         _playTeamScope = "h2h";
     }
 
+    private async Task LoadUpcomingPreviewAsync(string gameId)
+    {
+        var res = await GameOverviewService.GetUpcomingMatchupPreviewAsync(gameId);
+        if (!res.TryGetValue(out var preview))
+        {
+            _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to load upcoming matchup preview.";
+            return;
+        }
+
+        _upcomingPreview = preview;
+    }
+
+    private async Task SwitchViewAsync(bool upcoming)
+    {
+        if (_isUpcomingView == upcoming)
+        {
+            return;
+        }
+
+        _isUpcomingView = upcoming;
+        if (_isUpcomingView)
+        {
+            await EnsureSelectedUpcomingVisibleAsync();
+            if (_upcomingPreview is null && !string.IsNullOrWhiteSpace(_selectedUpcomingGameId))
+            {
+                await LoadUpcomingPreviewAsync(_selectedUpcomingGameId);
+            }
+        }
+        else
+        {
+            await EnsureSelectedGameVisibleAsync();
+            if (_overview is null && !string.IsNullOrWhiteSpace(_selectedGameId))
+            {
+                await LoadOverviewAsync(_selectedGameId);
+            }
+        }
+
+        SyncUrl(replace: false);
+    }
+
     private async Task SelectGameAsync(string gameId)
     {
         _selectedGameId = gameId;
@@ -555,10 +955,24 @@ else if (_games is not null)
         SyncUrl(replace: false);
     }
 
+    private async Task SelectUpcomingGameAsync(string gameId)
+    {
+        _selectedUpcomingGameId = gameId;
+        await LoadUpcomingPreviewAsync(gameId);
+        SyncUrl(replace: false);
+    }
+
     private async Task ToggleFavoriteOnlyAsync()
     {
         _knicksOnly = !_knicksOnly;
-        await EnsureSelectedGameVisibleAsync();
+        if (_isUpcomingView)
+        {
+            await EnsureSelectedUpcomingVisibleAsync();
+        }
+        else
+        {
+            await EnsureSelectedGameVisibleAsync();
+        }
         SyncUrl(replace: true);
     }
 
@@ -586,22 +1000,37 @@ else if (_games is not null)
         }
     }
 
+    private async Task EnsureSelectedUpcomingVisibleAsync()
+    {
+        var visible = FilteredUpcomingGames.ToList();
+        if (visible.Count > 0 && !visible.Any(g => string.Equals(g.GameId, _selectedUpcomingGameId, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedUpcomingGameId = visible[0].GameId;
+            await LoadUpcomingPreviewAsync(_selectedUpcomingGameId);
+        }
+    }
+
     private void SyncUrl(bool replace)
     {
-        var path = !string.IsNullOrWhiteSpace(_selectedGameId)
-            ? $"/games/{_selectedGameId}"
+        var activeId = _isUpcomingView ? _selectedUpcomingGameId : _selectedGameId;
+        var path = !string.IsNullOrWhiteSpace(activeId)
+            ? $"/games/{activeId}"
             : "/games";
 
         var qs = new List<string>();
+        if (_isUpcomingView)
+        {
+            qs.Add("view=upcoming");
+        }
         if (_knicksOnly)
         {
             qs.Add("fav=true");
         }
-        if (_pbpOnly)
+        if (!_isUpcomingView && _pbpOnly)
         {
             qs.Add("pbp=true");
         }
-        if (!string.Equals(_selectedSeason, "All", StringComparison.OrdinalIgnoreCase))
+        if (!_isUpcomingView && !string.Equals(_selectedSeason, "All", StringComparison.OrdinalIgnoreCase))
         {
             qs.Add($"season={Uri.EscapeDataString(_selectedSeason)}");
         }
@@ -639,5 +1068,8 @@ else if (_games is not null)
         string.Equals(abbr, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
 
     private bool IsFocusGame(GameListItemDto g) =>
+        IsFocusTeam(g.HomeTeamAbbreviation) || IsFocusTeam(g.AwayTeamAbbreviation);
+
+    private bool IsFocusUpcomingGame(UpcomingGameDto g) =>
         IsFocusTeam(g.HomeTeamAbbreviation) || IsFocusTeam(g.AwayTeamAbbreviation);
 }
