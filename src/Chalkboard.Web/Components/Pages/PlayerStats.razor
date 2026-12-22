@@ -1,0 +1,564 @@
+@page "/stats"
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nba
+@inject PlayerStatsService PlayerStatsService
+@inject NbaDataIngestionService IngestionService
+@inject ChalkboardPreferences Preferences
+
+<PageTitle>Player Stats DataGrid — Chalkboard</PageTitle>
+
+<CbPageHeader Title="NBA Player Stats DataGrid"
+              Subtitle="Sort, filter, and slice every NBA player's traditional, shooting, advanced, clutch, and bio stats.">
+    <Badges>
+        @if (_options is not null && !string.IsNullOrWhiteSpace(_options.Season))
+        {
+            <CbBadge Variant="CbVariant.Info">@_options.Season</CbBadge>
+        }
+        @if (_result is not null && _result.MatchingCount > 0)
+        {
+            <CbBadge Variant="CbVariant.Success">@_result.MatchingCount Players</CbBadge>
+            @if (_result.MatchingKnicksCount > 0)
+            {
+                <CbBadge Variant="CbVariant.Warning">@_result.MatchingKnicksCount NYK</CbBadge>
+            }
+        }
+    </Badges>
+    <Actions>
+        <div class="cb-quick-team-toggle">
+            <CbButton Variant="@(IsKnicksSelected ? CbVariant.Primary : CbVariant.Default)"
+                      Size="CbSize.Sm"
+                      OnClick="@SelectKnicksAsync">
+                Knicks (@Preferences.DefaultTeamAbbreviation)
+            </CbButton>
+            <CbButton Variant="@(string.IsNullOrWhiteSpace(_selectedTeam) ? CbVariant.Primary : CbVariant.Default)"
+                      Size="CbSize.Sm"
+                      OnClick="@SelectAllTeamsAsync">
+                All NBA
+            </CbButton>
+        </div>
+    </Actions>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Player stats error">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_options is not null && _options.TotalPlayers == 0)
+{
+    <CbEmptyState Title="No player stats ingested yet"
+                  Description="Run the scraper's player_stats job and click Ingest to load league-wide player season stats and game logs into SQLite.">
+        <Actions>
+            <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+                @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")
+            </CbButton>
+        </Actions>
+    </CbEmptyState>
+}
+else if (_options is not null)
+{
+    <section class="cb-stats-filters cb-no-print">
+        <div class="cb-stats-filter-row">
+            <label class="cb-filter-field">
+                <span>Team</span>
+                <select class="cb-native-select" value="@(_selectedTeam ?? "")" @onchange="OnTeamChangedAsync">
+                    <option value="">All NBA (@_options.TotalPlayers)</option>
+                    @foreach (var team in _options.Teams)
+                    {
+                        <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation — @team.PlayerCount)</option>
+                    }
+                </select>
+            </label>
+
+            <label class="cb-filter-field cb-filter-grow">
+                <span>Search Player / College / Country</span>
+                <input type="text"
+                       class="cb-native-input"
+                       placeholder="e.g. Brunson, Villanova, France, Undrafted..."
+                       value="@_searchTerm"
+                       @oninput="OnSearchInputAsync" />
+            </label>
+
+            <label class="cb-filter-field cb-filter-sm">
+                <span>Min GP</span>
+                <input type="number"
+                       class="cb-native-input"
+                       min="0"
+                       max="82"
+                       value="@_minGp"
+                       @onchange="OnMinGpChangedAsync" />
+            </label>
+
+            <label class="cb-filter-field cb-filter-sm">
+                <span>Min MPG</span>
+                <input type="number"
+                       class="cb-native-input"
+                       min="0"
+                       max="48"
+                       step="1"
+                       value="@_minMinutes"
+                       @onchange="OnMinMinutesChangedAsync" />
+            </label>
+        </div>
+
+        <div class="cb-rule-builder">
+            <span class="cb-rule-heading">Add Stat Filter</span>
+            <select class="cb-native-select cb-rule-select" @bind="_newRuleStat">
+                @foreach (var field in StatFieldCatalog.SeasonFields)
+                {
+                    <option value="@field.Key">@field.Label (@field.Group)</option>
+                }
+            </select>
+            <select class="cb-native-select cb-rule-op" @bind="_newRuleOp">
+                <option value="@StatComparisonOperator.GreaterThanOrEqual">&gt;=</option>
+                <option value="@StatComparisonOperator.LessThanOrEqual">&lt;=</option>
+                <option value="@StatComparisonOperator.Equal">=</option>
+            </select>
+            <input type="number"
+                   class="cb-native-input cb-rule-val"
+                   step="0.5"
+                   @bind="_newRuleValue" />
+            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@AddRuleAsync">
+                + Add
+            </CbButton>
+
+            <div class="cb-rule-presets">
+                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("pts", 20))">20+ PPG</button>
+                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("fg3_pct", 40))">40%+ 3P</button>
+                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("ts_pct", 60))">60%+ TS</button>
+                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("dd2", 10))">10+ DD2</button>
+                @if (_rules.Count > 0 || !string.IsNullOrWhiteSpace(_searchTerm) || _minGp > 0 || _minMinutes > 0)
+                {
+                    <button type="button" class="cb-preset-chip is-reset" @onclick="ResetFiltersAsync">Clear All</button>
+                }
+            </div>
+        </div>
+
+        @if (_rules.Count > 0)
+        {
+            <div class="cb-active-rules">
+                @for (var i = 0; i < _rules.Count; i++)
+                {
+                    var index = i;
+                    var rule = _rules[index];
+                    <span class="cb-rule-pill">
+                        @StatFieldCatalog.GetLabel(rule.StatKey) @rule.OperatorSymbol @rule.Value.ToString("0.##")
+                        <button type="button" class="cb-rule-remove" @onclick="@(() => RemoveRuleAsync(index))" aria-label="Remove filter">×</button>
+                    </span>
+                }
+            </div>
+        }
+    </section>
+
+    @if (_result is not null)
+    {
+        <div class="cb-stats-strip">
+            <CbSummaryStrip Items="@SummaryItems" />
+        </div>
+
+        <div class="cb-column-tabs cb-no-print">
+            @foreach (var tab in ColumnTabs)
+            {
+                <button type="button"
+                        class="cb-col-tab @(_columnView == tab.Key ? "active" : "")"
+                        @onclick="@(() => _columnView = tab.Key)">
+                    @tab.Label
+                </button>
+            }
+        </div>
+
+        <CbTable TItem="PlayerSeasonStatDto"
+                 Items="@VisiblePlayers"
+                 Card="true"
+                 Compact="true"
+                 StickyFirstColumn="true"
+                 RowClass="@GetRowClass"
+                 EmptyText="No players match your current filters.">
+            <HeaderTemplate>
+                <CbSortableHeader Label="Player" ColumnKey="player" Numeric="false" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                <CbSortableHeader Label="Team" ColumnKey="team" Numeric="false" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                <CbSortableHeader Label="GP" ColumnKey="gp" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                <CbSortableHeader Label="MIN" ColumnKey="min" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+
+                @if (_columnView == "traditional")
+                {
+                    <CbSortableHeader Label="PTS" ColumnKey="pts" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="REB" ColumnKey="reb" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="AST" ColumnKey="ast" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="STL" ColumnKey="stl" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="BLK" ColumnKey="blk" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="TOV" ColumnKey="tov" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="+/-" ColumnKey="plus_minus" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="DD2" ColumnKey="dd2" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="TD3" ColumnKey="td3" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                }
+                else if (_columnView == "shooting")
+                {
+                    <CbSortableHeader Label="PTS" ColumnKey="pts" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="FGM" ColumnKey="fgm" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="FGA" ColumnKey="fga" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="FG%" ColumnKey="fg_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="3PM" ColumnKey="fg3m" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="3PA" ColumnKey="fg3a" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="3P%" ColumnKey="fg3_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="FT%" ColumnKey="ft_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="eFG%" ColumnKey="efg_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="TS%" ColumnKey="ts_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                }
+                else if (_columnView == "advanced")
+                {
+                    <CbSortableHeader Label="OffRtg" ColumnKey="off_rating" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="DefRtg" ColumnKey="def_rating" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="NetRtg" ColumnKey="net_rating" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="USG%" ColumnKey="usg_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="TS%" ColumnKey="ts_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="AST%" ColumnKey="ast_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="AST/TO" ColumnKey="ast_to" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="REB%" ColumnKey="reb_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="PIE%" ColumnKey="pie" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                }
+                else if (_columnView == "clutch")
+                {
+                    <CbSortableHeader Label="PTS" ColumnKey="pts" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="Clutch GP" ColumnKey="clutch_gp" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="Clutch PTS" ColumnKey="clutch_pts" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="Clutch FG%" ColumnKey="clutch_fg_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="Clutch 3P%" ColumnKey="clutch_fg3_pct" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <CbSortableHeader Label="Clutch +/-" ColumnKey="clutch_plus_minus" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                }
+                else
+                {
+                    <CbSortableHeader Label="Age" ColumnKey="age" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <th>Height</th>
+                    <th>Weight</th>
+                    <CbSortableHeader Label="College" ColumnKey="college" Numeric="false" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                    <th>Country</th>
+                    <th>Draft</th>
+                }
+            </HeaderTemplate>
+
+            <RowTemplate Context="p">
+                <td class="cb-player-cell">
+                    <strong>@p.PlayerName</strong>
+                </td>
+                <td>
+                    <span class="cb-team-chip @(IsKnicks(p) ? "is-nyk" : "")">@p.TeamAbbreviation</span>
+                </td>
+                <td class="ec-num">@p.GamesPlayed</td>
+                <td class="ec-num">@p.MinutesPerGame.ToString("0.0")</td>
+
+                @if (_columnView == "traditional")
+                {
+                    <td class="ec-num cb-stat-strong">@p.Pts.ToString("0.0")</td>
+                    <td class="ec-num">@p.Reb.ToString("0.0")</td>
+                    <td class="ec-num">@p.Ast.ToString("0.0")</td>
+                    <td class="ec-num">@p.Stl.ToString("0.0")</td>
+                    <td class="ec-num">@p.Blk.ToString("0.0")</td>
+                    <td class="ec-num">@p.Tov.ToString("0.0")</td>
+                    <td class="ec-num @(p.PlusMinus >= 0 ? "cb-pos" : "cb-neg")">@FormatSigned(p.PlusMinus)</td>
+                    <td class="ec-num">@p.DoubleDoubles</td>
+                    <td class="ec-num">@p.TripleDoubles</td>
+                }
+                else if (_columnView == "shooting")
+                {
+                    <td class="ec-num cb-stat-strong">@p.Pts.ToString("0.0")</td>
+                    <td class="ec-num">@p.Fgm.ToString("0.0")</td>
+                    <td class="ec-num">@p.Fga.ToString("0.0")</td>
+                    <td class="ec-num">@FormatPct(p.FgPct)</td>
+                    <td class="ec-num">@p.Fg3m.ToString("0.0")</td>
+                    <td class="ec-num">@p.Fg3a.ToString("0.0")</td>
+                    <td class="ec-num">@FormatPct(p.Fg3Pct)</td>
+                    <td class="ec-num">@FormatPct(p.FtPct)</td>
+                    <td class="ec-num">@FormatPct(p.EfgPct)</td>
+                    <td class="ec-num cb-stat-strong">@FormatPct(p.TsPct)</td>
+                }
+                else if (_columnView == "advanced")
+                {
+                    <td class="ec-num">@FormatNum(p.OffRating)</td>
+                    <td class="ec-num">@FormatNum(p.DefRating)</td>
+                    <td class="ec-num @((p.NetRating ?? 0) >= 0 ? "cb-pos" : "cb-neg")">@FormatSignedNullable(p.NetRating)</td>
+                    <td class="ec-num">@FormatPct(p.UsgPct)</td>
+                    <td class="ec-num">@FormatPct(p.TsPct)</td>
+                    <td class="ec-num">@FormatPct(p.AstPct)</td>
+                    <td class="ec-num">@FormatNum(p.AstToRatio, "0.00")</td>
+                    <td class="ec-num">@FormatPct(p.RebPct)</td>
+                    <td class="ec-num cb-stat-strong">@FormatPct(p.Pie)</td>
+                }
+                else if (_columnView == "clutch")
+                {
+                    <td class="ec-num">@p.Pts.ToString("0.0")</td>
+                    <td class="ec-num">@(p.ClutchGp?.ToString() ?? "—")</td>
+                    <td class="ec-num cb-stat-strong">@FormatNum(p.ClutchPts)</td>
+                    <td class="ec-num">@FormatPct(p.ClutchFgPct)</td>
+                    <td class="ec-num">@FormatPct(p.ClutchFg3Pct)</td>
+                    <td class="ec-num @((p.ClutchPlusMinus ?? 0) >= 0 ? "cb-pos" : "cb-neg")">@FormatSignedNullable(p.ClutchPlusMinus)</td>
+                }
+                else
+                {
+                    <td class="ec-num">@(p.Age.HasValue ? p.Age.Value.ToString("0") : "—")</td>
+                    <td>@(p.Height ?? "—")</td>
+                    <td>@(p.Weight is not null ? $"{p.Weight} lb" : "—")</td>
+                    <td>@(p.College ?? "—")</td>
+                    <td>@(p.Country ?? "—")</td>
+                    <td>@FormatDraft(p)</td>
+                }
+            </RowTemplate>
+
+            <Footer>
+                <span>Showing @VisiblePlayers.Count of @_result.MatchingCount matching players (@_result.TotalLeaguePlayers total in league)</span>
+                @if (_result.MatchingCount > _displayLimit)
+                {
+                    <div class="cb-pager-actions cb-no-print">
+                        <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" OnClick="@(() => _displayLimit += 50)">
+                            Load 50 More
+                        </CbButton>
+                        <CbButton Variant="CbVariant.Ghost" Size="CbSize.Sm" OnClick="@(() => _displayLimit = _result.MatchingCount)">
+                            Show All (@_result.MatchingCount)
+                        </CbButton>
+                    </div>
+                }
+            </Footer>
+        </CbTable>
+    }
+}
+
+@code {
+    private static readonly (string Key, string Label)[] ColumnTabs =
+    [
+        ("traditional", "Traditional"),
+        ("shooting", "Shooting & Efficiency"),
+        ("advanced", "Advanced"),
+        ("clutch", "Clutch"),
+        ("bio", "Bio & Draft")
+    ];
+
+    private PlayerStatsFilterOptions? _options;
+    private PlayerStatsQueryResult? _result;
+    private string? _selectedTeam;
+    private string _searchTerm = string.Empty;
+    private int _minGp;
+    private double _minMinutes;
+    private string _columnView = "traditional";
+    private string _sortBy = "pts";
+    private bool _sortDescending = true;
+    private int _displayLimit = 50;
+
+    private readonly List<NumericStatRule> _rules = [];
+    private string _newRuleStat = "pts";
+    private StatComparisonOperator _newRuleOp = StatComparisonOperator.GreaterThanOrEqual;
+    private double _newRuleValue = 20;
+
+    private bool _appliedDefaultTeam;
+    private bool _isIngesting;
+    private string? _errorMessage;
+
+    private bool IsKnicksSelected => string.Equals(_selectedTeam, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+
+    private IReadOnlyList<PlayerSeasonStatDto> VisiblePlayers => _result is null
+        ? []
+        : _result.Players.Take(_displayLimit).ToList();
+
+    private IReadOnlyList<CbSummaryItem> SummaryItems => _result is null
+        ? []
+        :
+        [
+            new("Matching Players", _result.MatchingCount.ToString("N0"), $"of {_result.TotalLeaguePlayers} in league", CbVariant.Primary),
+            new("Knicks Matched", _result.MatchingKnicksCount.ToString("N0"), Preferences.DefaultTeamAbbreviation, _result.MatchingKnicksCount > 0 ? CbVariant.Warning : CbVariant.Default),
+            new("Avg PPG", _result.AveragePts.ToString("0.0"), "filtered cohort", CbVariant.Default),
+            new("Avg TS%", $"{_result.AverageTsPct:0.0}%", "true shooting", _result.AverageTsPct >= 58 ? CbVariant.Success : CbVariant.Default)
+        ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOptionsAndStatsAsync();
+    }
+
+    private async Task LoadOptionsAndStatsAsync()
+    {
+        _errorMessage = null;
+        var optResult = await PlayerStatsService.GetFilterOptionsAsync();
+        if (!optResult.TryGetValue(out var options))
+        {
+            _errorMessage = optResult.TryGetError(out var err) ? err.Description : "Failed to load player stats options.";
+            return;
+        }
+
+        _options = options;
+
+        if (!_appliedDefaultTeam && options.Teams.Count > 0)
+        {
+            _appliedDefaultTeam = true;
+            var hasDefault = options.Teams.Any(t =>
+                string.Equals(t.Abbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase));
+            if (hasDefault)
+            {
+                _selectedTeam = Preferences.DefaultTeamAbbreviation;
+            }
+        }
+
+        await QueryAsync();
+    }
+
+    private async Task QueryAsync()
+    {
+        var queryResult = await PlayerStatsService.QuerySeasonStatsAsync(new PlayerStatsQuery(
+            TeamAbbreviation: _selectedTeam,
+            SearchTerm: _searchTerm,
+            MinGamesPlayed: _minGp > 0 ? _minGp : null,
+            MinMinutesPerGame: _minMinutes > 0 ? _minMinutes : null,
+            NumericRules: _rules,
+            SortBy: _sortBy,
+            SortDescending: _sortDescending));
+
+        if (!queryResult.TryGetValue(out var res))
+        {
+            _errorMessage = queryResult.TryGetError(out var err) ? err.Description : "Failed to query player stats.";
+            return;
+        }
+
+        _result = res;
+    }
+
+    private async Task SelectKnicksAsync()
+    {
+        _selectedTeam = Preferences.DefaultTeamAbbreviation;
+        _displayLimit = 50;
+        await QueryAsync();
+    }
+
+    private async Task SelectAllTeamsAsync()
+    {
+        _selectedTeam = null;
+        _displayLimit = 50;
+        await QueryAsync();
+    }
+
+    private async Task OnTeamChangedAsync(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString();
+        _selectedTeam = string.IsNullOrWhiteSpace(val) ? null : val;
+        _displayLimit = 50;
+        await QueryAsync();
+    }
+
+    private async Task OnSearchInputAsync(ChangeEventArgs e)
+    {
+        _searchTerm = e.Value?.ToString() ?? string.Empty;
+        _displayLimit = 50;
+        await QueryAsync();
+    }
+
+    private async Task OnMinGpChangedAsync(ChangeEventArgs e)
+    {
+        _minGp = int.TryParse(e.Value?.ToString(), out var v) ? Math.Max(0, v) : 0;
+        _displayLimit = 50;
+        await QueryAsync();
+    }
+
+    private async Task OnMinMinutesChangedAsync(ChangeEventArgs e)
+    {
+        _minMinutes = double.TryParse(e.Value?.ToString(), out var v) ? Math.Max(0, v) : 0;
+        _displayLimit = 50;
+        await QueryAsync();
+    }
+
+    private async Task AddRuleAsync()
+    {
+        _rules.Add(new NumericStatRule(_newRuleStat, _newRuleOp, _newRuleValue));
+        _displayLimit = 50;
+        await QueryAsync();
+    }
+
+    private async Task ApplyPresetAsync(string statKey, double threshold)
+    {
+        _rules.RemoveAll(r => string.Equals(r.StatKey, statKey, StringComparison.OrdinalIgnoreCase));
+        _rules.Add(new NumericStatRule(statKey, StatComparisonOperator.GreaterThanOrEqual, threshold));
+        _displayLimit = 50;
+        await QueryAsync();
+    }
+
+    private async Task RemoveRuleAsync(int index)
+    {
+        if (index >= 0 && index < _rules.Count)
+        {
+            _rules.RemoveAt(index);
+            await QueryAsync();
+        }
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        _rules.Clear();
+        _searchTerm = string.Empty;
+        _minGp = 0;
+        _minMinutes = 0;
+        _displayLimit = 50;
+        await QueryAsync();
+    }
+
+    private async Task ToggleSortAsync(string columnKey)
+    {
+        if (string.Equals(_sortBy, columnKey, StringComparison.OrdinalIgnoreCase))
+        {
+            _sortDescending = !_sortDescending;
+        }
+        else
+        {
+            _sortBy = columnKey;
+            _sortDescending = columnKey is not ("player" or "team" or "college");
+        }
+
+        await QueryAsync();
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _errorMessage = null;
+        try
+        {
+            var res = await IngestionService.IngestAsync();
+            if (!res.TryGetValue(out _))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Ingestion failed.";
+                return;
+            }
+
+            await LoadOptionsAndStatsAsync();
+        }
+        finally
+        {
+            _isIngesting = false;
+        }
+    }
+
+    private bool IsKnicks(PlayerSeasonStatDto p) =>
+        string.Equals(p.TeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+
+    private string? GetRowClass(PlayerSeasonStatDto p) => IsKnicks(p) ? "ec-row-nyk" : null;
+
+    private static string FormatPct(double? ratio) => ratio.HasValue ? $"{ratio.Value * 100.0:0.0}%" : "—";
+    private static string FormatNum(double? val, string fmt = "0.0") => val.HasValue ? val.Value.ToString(fmt) : "—";
+    private static string FormatSigned(double val) => val > 0 ? $"+{val:0.0}" : $"{val:0.0}";
+    private static string FormatSignedNullable(double? val) => val.HasValue ? FormatSigned(val.Value) : "—";
+
+    private static string FormatDraft(PlayerSeasonStatDto p)
+    {
+        if (p.IsUndrafted)
+        {
+            return "Undrafted";
+        }
+
+        if (string.IsNullOrWhiteSpace(p.DraftYear))
+        {
+            return "—";
+        }
+
+        return !string.IsNullOrWhiteSpace(p.DraftRound) && !string.IsNullOrWhiteSpace(p.DraftNumber)
+            ? $"{p.DraftYear} R{p.DraftRound} #{p.DraftNumber}"
+            : p.DraftYear;
+    }
+}
