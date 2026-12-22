@@ -1,0 +1,414 @@
+@page "/fun-stats"
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nba
+@inject PlayerStatsService PlayerStatsService
+@inject NbaDataIngestionService IngestionService
+@inject ChalkboardPreferences Preferences
+
+<PageTitle>Fun Stats &amp; Records Lab — Chalkboard</PageTitle>
+
+<CbPageHeader Title="Fun Stats &amp; Records Lab"
+              Subtitle="Knicks spotlights, 50/40/90 &amp; all-around clubs, Sombor doubles, cardio games, streaks, and custom stat queries.">
+    <Badges>
+        @if (_report is not null && !string.IsNullOrWhiteSpace(_report.Season))
+        {
+            <CbBadge Variant="CbVariant.Info">@_report.Season</CbBadge>
+        }
+        <CbBadge Variant="CbVariant.Warning">@Preferences.DefaultTeamAbbreviation Focus</CbBadge>
+        @if (_allLogs.Count > 0)
+        {
+            <CbBadge Variant="CbVariant.Success">@_allLogs.Count.ToString("N0") Game Logs</CbBadge>
+        }
+    </Badges>
+    <Actions>
+        <div class="cb-fun-scope cb-no-print">
+            <CbButton Variant="@(!_focusOnly ? CbVariant.Primary : CbVariant.Default)"
+                      Size="CbSize.Sm"
+                      OnClick="@(() => SetScope(false))">
+                All NBA (@Preferences.DefaultTeamAbbreviation Highlighted)
+            </CbButton>
+            <CbButton Variant="@(_focusOnly ? CbVariant.Primary : CbVariant.Default)"
+                      Size="CbSize.Sm"
+                      OnClick="@(() => SetScope(true))">
+                @Preferences.DefaultTeamAbbreviation Only
+            </CbButton>
+        </div>
+    </Actions>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Fun Stats Lab error">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_isLoaded && _allPlayers.Count == 0 && _allLogs.Count == 0)
+{
+    <CbEmptyState Title="No player stats ingested yet"
+                  Description="Run the scraper's player_stats job and ingest the datasets to unlock Fun Stats, Knicks records, and the Custom Stat Finder.">
+        <Actions>
+            <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+                @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")
+            </CbButton>
+        </Actions>
+    </CbEmptyState>
+}
+else if (_report is not null)
+{
+    <div class="cb-fun-tabs cb-no-print" role="tablist">
+        @foreach (var tab in Tabs)
+        {
+            <button type="button"
+                    class="cb-fun-tab @(_activeTab == tab.Key ? "active" : "")"
+                    @onclick="@(() => _activeTab = tab.Key)">
+                @tab.Label
+            </button>
+        }
+    </div>
+
+    @if (_activeTab == "finder")
+    {
+        <section class="cb-finder-panel cb-no-print">
+            <div class="cb-finder-top">
+                <div class="cb-finder-mode-group">
+                    <button type="button"
+                            class="cb-mode-pill @(_finderMode == "season" ? "active" : "")"
+                            @onclick="@(() => SwitchFinderMode("season"))">
+                        Season Averages
+                    </button>
+                    <button type="button"
+                            class="cb-mode-pill @(_finderMode == "gamelog" ? "active" : "")"
+                            @onclick="@(() => SwitchFinderMode("gamelog"))">
+                        Single-Game Box Scores
+                    </button>
+                </div>
+
+                <div class="cb-finder-presets">
+                    <span class="cb-preset-label">Try a fun query:</span>
+                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetFloorGeneral">25+ PTS &amp; 7+ AST &amp; &le;2.5 TOV</button>
+                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetStretchBig">20+ PTS &amp; 10+ REB &amp; 40%+ 3P</button>
+                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetZeroTovGame">30+ PTS &amp; 0 TOV Game</button>
+                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetStocksGame">5+ Stocks &amp; 20+ PTS Game</button>
+                </div>
+            </div>
+
+            <div class="cb-finder-builder">
+                <select class="cb-native-select" @bind="_newStatKey">
+                    @foreach (var field in ActiveFinderFields)
+                    {
+                        <option value="@field.Key">@field.Label (@field.Group)</option>
+                    }
+                </select>
+                <select class="cb-native-select cb-op-select" @bind="_newStatOp">
+                    <option value="@StatComparisonOperator.GreaterThanOrEqual">&gt;=</option>
+                    <option value="@StatComparisonOperator.LessThanOrEqual">&lt;=</option>
+                    <option value="@StatComparisonOperator.Equal">=</option>
+                </select>
+                <input type="number" class="cb-native-input cb-val-input" step="0.5" @bind="_newStatValue" />
+                <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@AddFinderRule">
+                    + Add Criterion
+                </CbButton>
+                @if (_finderRules.Count > 0)
+                {
+                    <CbButton Variant="CbVariant.Ghost" Size="CbSize.Sm" OnClick="@ClearFinderRules">
+                        Clear
+                    </CbButton>
+                }
+            </div>
+
+            @if (_finderRules.Count > 0)
+            {
+                <div class="cb-finder-pills">
+                    @for (var i = 0; i < _finderRules.Count; i++)
+                    {
+                        var idx = i;
+                        var rule = _finderRules[idx];
+                        <span class="cb-rule-pill">
+                            @StatFieldCatalog.GetLabel(rule.StatKey) @rule.OperatorSymbol @rule.Value.ToString("0.##")
+                            <button type="button" class="cb-rule-remove" @onclick="@(() => RemoveFinderRule(idx))" aria-label="Remove">×</button>
+                        </span>
+                    }
+                </div>
+            }
+        </section>
+
+        @if (_finderResult is not null)
+        {
+            <div class="cb-finder-headline">
+                <CbCallout Variant="@(_finderResult.FocusTeamMatches > 0 ? CbVariant.Info : CbVariant.Default)"
+                           Title="Stat Finder Headline">
+                    <strong>@_finderResult.Headline</strong>
+                </CbCallout>
+            </div>
+
+            <CbTable TItem="FunStatRow"
+                     Items="@_finderResult.Rows"
+                     Card="true"
+                     Compact="true"
+                     RowClass="@(r => r.IsFocusTeam ? "ec-row-nyk" : null)"
+                     EmptyText="No players or games match those criteria. Try loosening one threshold.">
+                <HeaderTemplate>
+                    <th>Player</th>
+                    <th>Team</th>
+                    <th>Headline Stat</th>
+                    <th>Box Line</th>
+                    <th>Context</th>
+                </HeaderTemplate>
+                <RowTemplate Context="row">
+                    <td><strong>@row.PlayerName</strong></td>
+                    <td><span class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")">@row.TeamAbbreviation</span></td>
+                    <td class="cb-metric-strong">@row.PrimaryMetric</td>
+                    <td>@row.StatLine</td>
+                    <td class="cb-muted">@(row.Context ?? "—")</td>
+                </RowTemplate>
+            </CbTable>
+        }
+    }
+    else
+    {
+        <div class="cb-boards-grid">
+            @foreach (var board in ActiveBoards)
+            {
+                <CbCard Class="cb-board-card">
+                    <CbCardHeader Title="@board.Title">
+                        <Actions>
+                            <CbBadge Variant="@(board.Category == "Knicks Corner" ? CbVariant.Warning : CbVariant.Info)">
+                                @board.BadgeText
+                            </CbBadge>
+                        </Actions>
+                    </CbCardHeader>
+                    <CbCardBody>
+                        <p class="cb-board-sub">@board.Subtitle</p>
+
+                        @if (board.Rows.Count == 0)
+                        {
+                            <p class="cb-muted">No qualifying entries in the current dataset.</p>
+                        }
+                        else
+                        {
+                            <div class="cb-board-list">
+                                @for (var i = 0; i < board.Rows.Count; i++)
+                                {
+                                    var row = board.Rows[i];
+                                    <div class="cb-board-row @(row.IsFocusTeam ? "is-focus" : "")">
+                                        <span class="cb-board-rank">@(i + 1)</span>
+                                        <div class="cb-board-main">
+                                            <div class="cb-board-row-top">
+                                                <span class="cb-board-player">@row.PlayerName</span>
+                                                <span class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")">@row.TeamAbbreviation</span>
+                                                <span class="cb-board-metric">@row.PrimaryMetric</span>
+                                            </div>
+                                            <div class="cb-board-line">@row.StatLine</div>
+                                            @if (!string.IsNullOrWhiteSpace(row.Context))
+                                            {
+                                                <div class="cb-board-ctx">@row.Context</div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </CbCardBody>
+                </CbCard>
+            }
+        </div>
+    }
+}
+
+@code {
+    private static readonly (string Key, string Label)[] Tabs =
+    [
+        ("knicks", "Knicks Corner"),
+        ("clubs", "Season Clubs"),
+        ("oddities", "Single-Game Oddities"),
+        ("streaks", "Streaks & Trends"),
+        ("finder", "Custom Stat Finder"),
+        ("all", "All Boards")
+    ];
+
+    private IReadOnlyList<PlayerSeasonStatDto> _allPlayers = [];
+    private IReadOnlyList<PlayerGameLogDto> _allLogs = [];
+    private FunStatsReport? _report;
+    private string _activeTab = "knicks";
+    private bool _focusOnly;
+    private bool _isLoaded;
+    private bool _isIngesting;
+    private string? _errorMessage;
+
+    // Custom Stat Finder state
+    private string _finderMode = "season";
+    private readonly List<NumericStatRule> _finderRules = [];
+    private string _newStatKey = "pts";
+    private StatComparisonOperator _newStatOp = StatComparisonOperator.GreaterThanOrEqual;
+    private double _newStatValue = 25;
+    private CustomStatFinderResult? _finderResult;
+
+    private IReadOnlyList<StatFieldDefinition> ActiveFinderFields =>
+        _finderMode == "season" ? StatFieldCatalog.SeasonFields : StatFieldCatalog.GameLogFields;
+
+    private IEnumerable<FunStatBoard> ActiveBoards => _report is null
+        ? []
+        : _activeTab switch
+        {
+            "knicks" => _report.KnicksCorner,
+            "clubs" => _report.SeasonClubs,
+            "oddities" => _report.SingleGameOddities,
+            "streaks" => _report.StreaksAndTrends,
+            "all" => _report.KnicksCorner
+                .Concat(_report.SeasonClubs)
+                .Concat(_report.SingleGameOddities)
+                .Concat(_report.StreaksAndTrends),
+            _ => _report.KnicksCorner
+        };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _errorMessage = null;
+        var playersRes = await PlayerStatsService.GetAllSeasonStatsAsync();
+        if (!playersRes.TryGetValue(out var players))
+        {
+            _errorMessage = playersRes.TryGetError(out var err) ? err.Description : "Failed to load player stats.";
+            return;
+        }
+
+        var logsRes = await PlayerStatsService.GetAllGameLogsAsync();
+        if (!logsRes.TryGetValue(out var logs))
+        {
+            _errorMessage = logsRes.TryGetError(out var err) ? err.Description : "Failed to load player game logs.";
+            return;
+        }
+
+        _allPlayers = players;
+        _allLogs = logs;
+        _isLoaded = true;
+        RebuildReport();
+
+        if (_finderRules.Count == 0)
+        {
+            _finderRules.Add(new NumericStatRule("pts", StatComparisonOperator.GreaterThanOrEqual, 25));
+            _finderRules.Add(new NumericStatRule("ast", StatComparisonOperator.GreaterThanOrEqual, 6));
+        }
+
+        RunCustomFinder();
+    }
+
+    private void RebuildReport()
+    {
+        _report = FunStatsEngine.BuildReport(
+            _allPlayers,
+            _allLogs,
+            focusTeam: Preferences.DefaultTeamAbbreviation,
+            focusTeamOnly: _focusOnly);
+    }
+
+    private void SetScope(bool focusOnly)
+    {
+        _focusOnly = focusOnly;
+        RebuildReport();
+        RunCustomFinder();
+    }
+
+    private void SwitchFinderMode(string mode)
+    {
+        _finderMode = mode;
+        _finderRules.Clear();
+        _newStatKey = ActiveFinderFields[0].Key;
+        _newStatValue = mode == "season" ? 20 : 30;
+        RunCustomFinder();
+    }
+
+    private void AddFinderRule()
+    {
+        _finderRules.Add(new NumericStatRule(_newStatKey, _newStatOp, _newStatValue));
+        RunCustomFinder();
+    }
+
+    private void RemoveFinderRule(int index)
+    {
+        if (index >= 0 && index < _finderRules.Count)
+        {
+            _finderRules.RemoveAt(index);
+            RunCustomFinder();
+        }
+    }
+
+    private void ClearFinderRules()
+    {
+        _finderRules.Clear();
+        RunCustomFinder();
+    }
+
+    private void ApplyFinderPresetFloorGeneral()
+    {
+        _finderMode = "season";
+        _finderRules.Clear();
+        _finderRules.Add(new NumericStatRule("pts", StatComparisonOperator.GreaterThanOrEqual, 25));
+        _finderRules.Add(new NumericStatRule("ast", StatComparisonOperator.GreaterThanOrEqual, 7));
+        _finderRules.Add(new NumericStatRule("tov", StatComparisonOperator.LessThanOrEqual, 2.5));
+        RunCustomFinder();
+    }
+
+    private void ApplyFinderPresetStretchBig()
+    {
+        _finderMode = "season";
+        _finderRules.Clear();
+        _finderRules.Add(new NumericStatRule("pts", StatComparisonOperator.GreaterThanOrEqual, 20));
+        _finderRules.Add(new NumericStatRule("reb", StatComparisonOperator.GreaterThanOrEqual, 10));
+        _finderRules.Add(new NumericStatRule("fg3_pct", StatComparisonOperator.GreaterThanOrEqual, 40));
+        RunCustomFinder();
+    }
+
+    private void ApplyFinderPresetZeroTovGame()
+    {
+        _finderMode = "gamelog";
+        _finderRules.Clear();
+        _finderRules.Add(new NumericStatRule("pts", StatComparisonOperator.GreaterThanOrEqual, 30));
+        _finderRules.Add(new NumericStatRule("tov", StatComparisonOperator.Equal, 0));
+        RunCustomFinder();
+    }
+
+    private void ApplyFinderPresetStocksGame()
+    {
+        _finderMode = "gamelog";
+        _finderRules.Clear();
+        _finderRules.Add(new NumericStatRule("pts", StatComparisonOperator.GreaterThanOrEqual, 20));
+        _finderRules.Add(new NumericStatRule("stocks", StatComparisonOperator.GreaterThanOrEqual, 5));
+        RunCustomFinder();
+    }
+
+    private void RunCustomFinder()
+    {
+        var teamFilter = _focusOnly ? Preferences.DefaultTeamAbbreviation : null;
+        _finderResult = _finderMode == "season"
+            ? FunStatsEngine.EvaluateCustomSeasonFinder(_allPlayers, _finderRules, teamFilter, Preferences.DefaultTeamAbbreviation)
+            : FunStatsEngine.EvaluateCustomGameLogFinder(_allLogs, _finderRules, teamFilter, Preferences.DefaultTeamAbbreviation);
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _errorMessage = null;
+        try
+        {
+            var res = await IngestionService.IngestAsync();
+            if (!res.TryGetValue(out _))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Ingestion failed.";
+                return;
+            }
+
+            await LoadDataAsync();
+        }
+        finally
+        {
+            _isIngesting = false;
+        }
+    }
+}
