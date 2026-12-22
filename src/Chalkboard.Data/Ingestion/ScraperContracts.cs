@@ -228,3 +228,21 @@ internal sealed record PlayerGameLogRecord(
     [property: JsonPropertyName("pf")] int Pf,
     [property: JsonPropertyName("pts")] int Pts,
     [property: JsonPropertyName("plus_minus")] int PlusMinus);
+
+internal sealed record ScheduleFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("games")] List<ScheduledGameRecord> Games);
+
+internal sealed record ScheduledGameRecord(
+    [property: JsonPropertyName("game_id")] string GameId,
+    [property: JsonPropertyName("game_date")] string GameDate,
+    [property: JsonPropertyName("game_time_utc")] string? GameTimeUtc,
+    [property: JsonPropertyName("game_status")] int GameStatus,
+    [property: JsonPropertyName("status_text")] string StatusText,
+    [property: JsonPropertyName("home_team_id")] int? HomeTeamId,
+    [property: JsonPropertyName("home_team_abbreviation")] string HomeTeamAbbreviation,
+    [property: JsonPropertyName("away_team_id")] int? AwayTeamId,
+    [property: JsonPropertyName("away_team_abbreviation")] string AwayTeamAbbreviation,
+    [property: JsonPropertyName("arena_name")] string? ArenaName,
+    [property: JsonPropertyName("arena_city")] string? ArenaCity,
+    [property: JsonPropertyName("broadcaster")] string? Broadcaster);

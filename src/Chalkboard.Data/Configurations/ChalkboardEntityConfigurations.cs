@@ -246,3 +246,23 @@ internal sealed class UserSettingsConfiguration : IEntityTypeConfiguration<UserS
         builder.Property(x => x.FavoritePlayerIdsJson).HasMaxLength(4000).IsRequired();
     }
 }
+
+internal sealed class ScheduledGameConfiguration : IEntityTypeConfiguration<ScheduledGameEntity>
+{
+    public void Configure(EntityTypeBuilder<ScheduledGameEntity> builder)
+    {
+        builder.ToTable("ScheduledGames");
+        builder.HasKey(x => x.GameId);
+        builder.Property(x => x.GameId).HasMaxLength(16);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameDate).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameTimeUtc).HasMaxLength(32);
+        builder.Property(x => x.StatusText).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.HomeTeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.AwayTeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.ArenaName).HasMaxLength(120);
+        builder.Property(x => x.ArenaCity).HasMaxLength(80);
+        builder.Property(x => x.Broadcaster).HasMaxLength(64);
+        builder.HasIndex(x => new { x.Season, x.GameStatus, x.GameDate });
+    }
+}
