@@ -1,0 +1,170 @@
+@using System.Globalization
+@using Chalkboard.Core.Nba
+
+<div class="cb-sf-card">
+    <div class="cb-sf-head">
+        <div>
+            <span class="cb-sf-eyebrow">Game Flow &amp; Leverage</span>
+            <h4 class="cb-sf-title">Score-Flow River (<CbAbbr Term="@AwayTeam" /> @AwayScore @@ <CbAbbr Term="@HomeTeam" /> @HomeScore)</h4>
+        </div>
+
+        <div class="cb-sf-legend">
+            <span class="cb-sf-leg"><i class="is-home"></i> <CbAbbr Term="@HomeTeam" /> Lead</span>
+            <span class="cb-sf-leg"><i class="is-away"></i> <CbAbbr Term="@AwayTeam" /> Lead</span>
+            @if (River.Timeouts.Count > 0)
+            {
+                <span class="cb-sf-leg"><i class="is-to"></i> Timeouts (@River.Timeouts.Count)</span>
+            }
+            @if (River.Challenges.Count > 0)
+            {
+                <span class="cb-sf-leg"><i class="is-ch"></i> Challenges (@River.Challenges.Count)</span>
+            }
+        </div>
+    </div>
+
+    @if (River.Points.Count < 2)
+    {
+        <p class="cb-sf-empty">Play-by-play score timeline not available for this game.</p>
+    }
+    else
+    {
+        var totalSec = Math.Max(1.0, River.TotalGameSeconds);
+        var maxMargin = Math.Max(8, River.MaxAbsMargin);
+        const double xLeft = 28.0;
+        const double xRight = 624.0;
+        const double plotW = xRight - xLeft;
+        const double zeroY = 86.0;
+        const double halfH = 64.0;
+
+        double MapX(double sec) => xLeft + Math.Clamp(sec / totalSec, 0.0, 1.0) * plotW;
+        double MapY(int margin) => zeroY - (margin / (double)maxMargin) * halfH;
+
+        var polyPts = string.Join(" ", River.Points.Select(p => $"{Fmt(MapX(p.ElapsedSeconds))},{Fmt(MapY(p.HomeMargin))}"));
+        var areaPts = $"{Fmt(xLeft)},{Fmt(zeroY)} {polyPts} {Fmt(xRight)},{Fmt(zeroY)}";
+
+        <svg class="cb-sf-svg" viewBox="0 0 640 176" role="img" aria-label="Score margin river across quarters">
+            <defs>
+                <clipPath id="@_homeClipId">
+                    <rect x="@Fmt(xLeft)" y="16" width="@Fmt(plotW)" height="@Fmt(zeroY - 16)" />
+                </clipPath>
+                <clipPath id="@_awayClipId">
+                    <rect x="@Fmt(xLeft)" y="@Fmt(zeroY)" width="@Fmt(plotW)" height="@Fmt(156 - zeroY)" />
+                </clipPath>
+            </defs>
+
+            <!-- Clutch Window Shading -->
+            @if (River.ClutchStartSec.HasValue && River.ClutchEndSec.HasValue && River.ClutchEndSec > River.ClutchStartSec)
+            {
+                var cx1 = MapX(River.ClutchStartSec.Value);
+                var cx2 = MapX(River.ClutchEndSec.Value);
+                <rect x="@Fmt(cx1)" y="16" width="@Fmt(Math.Max(4, cx2 - cx1))" height="140" class="cb-sf-clutch-bg" />
+            }
+
+            <!-- Quarter Dividers & Labels -->
+            @for (var p = 1; p <= River.MaxPeriod; p++)
+            {
+                var pStart = p <= 4 ? (p - 1) * 720.0 : 2880.0 + (p - 5) * 300.0;
+                var pEnd = p <= 4 ? p * 720.0 : 2880.0 + (p - 4) * 300.0;
+                var px1 = MapX(pStart);
+                var px2 = MapX(pEnd);
+                var pMid = (px1 + px2) / 2.0;
+                var pLabel = p <= 4 ? $"Q{p}" : $"OT{p - 4}";
+                <g>
+                    @if (p > 1)
+                    {
+                        <line x1="@Fmt(px1)" y1="16" x2="@Fmt(px1)" y2="156" class="cb-sf-qline" />
+                    }
+                    <text x="@Fmt(pMid)" y="12" text-anchor="middle" class="cb-sf-qlabel">@pLabel</text>
+                </g>
+            }
+
+            <!-- Zero Margin Baseline -->
+            <line x1="@Fmt(xLeft)" y1="@Fmt(zeroY)" x2="@Fmt(xRight)" y2="@Fmt(zeroY)" class="cb-sf-zero" />
+            <text x="4" y="28" class="cb-sf-axis-lbl is-home">@HomeTeam +@maxMargin</text>
+            <text x="4" y="90" class="cb-sf-axis-lbl">0</text>
+            <text x="4" y="152" class="cb-sf-axis-lbl is-away">@AwayTeam +@maxMargin</text>
+
+            <!-- Shaded Area Fills -->
+            <polygon points="@areaPts" clip-path="url(#@_homeClipId)" class="cb-sf-area-home" />
+            <polygon points="@areaPts" clip-path="url(#@_awayClipId)" class="cb-sf-area-away" />
+
+            <!-- Score Margin Line -->
+            <polyline points="@polyPts" class="cb-sf-line" />
+
+            <!-- Top Scoring Runs -->
+            @foreach (var run in River.Runs)
+            {
+                var rx1 = MapX(run.StartElapsedSec);
+                var rx2 = MapX(run.EndElapsedSec);
+                var rMid = (rx1 + rx2) / 2.0;
+                var ry = run.IsHome ? 24.0 : 148.0;
+                <g class="cb-sf-run">
+                    <title>Scoring Run: @run.Label</title>
+                    <line x1="@Fmt(rx1)" y1="@Fmt(ry)" x2="@Fmt(rx2)" y2="@Fmt(ry)" class="cb-sf-run-bar @(run.IsHome ? "is-home" : "is-away")" />
+                    <rect x="@Fmt(rMid - 28)" y="@Fmt(ry - 8)" width="56" height="14" rx="4" class="cb-sf-run-pill @(run.IsHome ? "is-home" : "is-away")" />
+                    <text x="@Fmt(rMid)" y="@Fmt(ry + 2)" text-anchor="middle" class="cb-sf-run-txt">@run.Label</text>
+                </g>
+            }
+
+            <!-- Timeout Pins (clickable for ATO breakdown) -->
+            @for (var i = 0; i < River.Timeouts.Count; i++)
+            {
+                var idx = i;
+                var to = River.Timeouts[i];
+                var tx = MapX(to.ElapsedSeconds);
+                var isSel = _selectedTimeoutIdx == idx;
+                <g class="cb-sf-pin @(isSel ? "is-selected" : "") @(to.StoppedOpponentRun ? "is-stopper" : "")"
+                   @onclick="@(() => _selectedTimeoutIdx = idx)">
+                    <title>@($"{(to.Period <= 4 ? $"Q{to.Period}" : $"OT{to.Period - 4}")} {to.ClockDisplay} • {to.TeamAbbreviation ?? "Team"} Timeout • {to.AtoOutcomeLabel}")</title>
+                    <circle cx="@Fmt(tx)" cy="@Fmt(zeroY)" r="@(isSel ? "5.2" : "3.6")" class="cb-sf-to-dot" />
+                </g>
+            }
+
+            <!-- Coach's Challenge Diamonds -->
+            @foreach (var ch in River.Challenges)
+            {
+                var cx = MapX(ch.ElapsedSeconds);
+                <g class="cb-sf-ch">
+                    <title>@($"Q{ch.Period} {ch.ClockDisplay} • {ch.Label}")</title>
+                    <polygon points="@($"{Fmt(cx)},{Fmt(zeroY - 12)} {Fmt(cx + 4.5)},{Fmt(zeroY - 7.5)} {Fmt(cx)},{Fmt(zeroY - 3)} {Fmt(cx - 4.5)},{Fmt(zeroY - 7.5)}")"
+                             class="cb-sf-ch-diamond @(ch.Overturned ? "is-overturned" : "is-stands")" />
+                </g>
+            }
+        </svg>
+
+        <div class="cb-sf-foot">
+            @if (_selectedTimeoutIdx.HasValue && _selectedTimeoutIdx.Value < River.Timeouts.Count)
+            {
+                var sel = River.Timeouts[_selectedTimeoutIdx.Value];
+                var qTerm = sel.Period <= 4 ? $"Q{sel.Period}" : "OT";
+                <span class="cb-sf-ato-detail">
+                    <strong>@if (!string.IsNullOrWhiteSpace(sel.TeamAbbreviation)){<CbAbbr Term="@sel.TeamAbbreviation" />}else{<span>Team</span>} Timeout</strong> (<CbAbbr Term="@qTerm" Label="@(sel.Period <= 4 ? $"Q{sel.Period}" : $"OT{sel.Period - 4}")" /> @sel.ClockDisplay)
+                    @if (sel.StoppedOpponentRun)
+                    {
+                        <span class="cb-sf-stop-badge">Stopped Run</span>
+                    }
+                    <span>→ <strong><CbRichStatText Text="@sel.AtoOutcomeLabel" /></strong></span>
+                </span>
+            }
+            else if (River.Timeouts.Count > 0)
+            {
+                var atoPts = River.Timeouts.Sum(t => t.AtoPointsScored);
+                <span class="cb-sf-ato-muted">Click any timeout dot on the baseline for <CbAbbr Term="ATO" /> efficiency (@River.Timeouts.Count timeouts, @atoPts total <CbAbbr Term="ATO" /> <CbAbbr Term="PTS" Label="pts" />).</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ScoreFlowRiverDto River { get; set; } = default!;
+    [Parameter] public string AwayTeam { get; set; } = string.Empty;
+    [Parameter] public string HomeTeam { get; set; } = string.Empty;
+    [Parameter] public int AwayScore { get; set; }
+    [Parameter] public int HomeScore { get; set; }
+
+    private readonly string _homeClipId = $"sf-home-{Guid.NewGuid():N}";
+    private readonly string _awayClipId = $"sf-away-{Guid.NewGuid():N}";
+    private int? _selectedTimeoutIdx;
+
+    private static string Fmt(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}

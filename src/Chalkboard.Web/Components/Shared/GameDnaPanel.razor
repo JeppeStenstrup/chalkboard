@@ -1,0 +1,29 @@
+@using Chalkboard.Core.Nba
+
+<section class="cb-gdna-panel" aria-label="Game DNA Visual Storyboard">
+    <ScoreFlowRiverCard River="@GameDna.ScoreFlow"
+                        AwayTeam="@GameDna.AwayTeam"
+                        HomeTeam="@GameDna.HomeTeam"
+                        AwayScore="@GameDna.AwayScore"
+                        HomeScore="@GameDna.HomeScore" />
+
+    <div class="cb-gdna-grid">
+        <div class="cb-gdna-left">
+            <RotationGanttCard Rotations="@GameDna.Rotations"
+                               AwayTeam="@GameDna.AwayTeam"
+                               HomeTeam="@GameDna.HomeTeam" />
+        </div>
+
+        <div class="cb-gdna-right">
+            <ProcessLuckCard ProcessLuck="@GameDna.ProcessLuck" />
+
+            <AssistWebCard AssistWeb="@GameDna.AssistWeb"
+                           AwayTeam="@GameDna.AwayTeam"
+                           HomeTeam="@GameDna.HomeTeam" />
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GameDnaDto GameDna { get; set; } = default!;
+}

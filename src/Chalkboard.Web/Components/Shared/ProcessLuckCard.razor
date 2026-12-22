@@ -1,0 +1,71 @@
+@using Chalkboard.Core.Nba
+
+<div class="cb-pl-card">
+    <div class="cb-pl-head">
+        <div>
+            <span class="cb-pl-eyebrow">Shot Quality vs. Shot Making</span>
+            <h4 class="cb-pl-title">Process vs. Luck Meter</h4>
+        </div>
+        <span class="cb-pl-badge @GetBadgeClass(ProcessLuck.VerdictBadge)">@ProcessLuck.VerdictBadge</span>
+    </div>
+
+    @{
+        var maxPts = Math.Max(80.0, Math.Max(
+            Math.Max(ProcessLuck.Away.ActualFgPts, ProcessLuck.Away.ExpectedFgPts),
+            Math.Max(ProcessLuck.Home.ActualFgPts, ProcessLuck.Home.ExpectedFgPts)));
+    }
+
+    <div class="cb-pl-teams">
+        @RenderTeamRow(ProcessLuck.Away, maxPts)
+        @RenderTeamRow(ProcessLuck.Home, maxPts)
+    </div>
+
+    <p class="cb-pl-verdict"><CbRichStatText Text="@ProcessLuck.VerdictDetail" /></p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProcessLuckSummaryDto ProcessLuck { get; set; } = default!;
+
+    private static string GetBadgeClass(string badge) => badge switch
+    {
+        "Won on Process" => "is-process",
+        "Hot Shooting" => "is-hot",
+        "Stole One" => "is-stole",
+        _ => "is-even"
+    };
+
+    private RenderFragment RenderTeamRow(TeamProcessLuckDto t, double maxPts) => __builder =>
+    {
+        var actPct = Math.Clamp(t.ActualFgPts / maxPts * 100.0, 4, 100);
+        var expPct = Math.Clamp(t.ExpectedFgPts / maxPts * 100.0, 4, 100);
+        var deltaStr = t.ShotMakingPtsDelta >= 0 ? $"+{t.ShotMakingPtsDelta:0.0}" : $"{t.ShotMakingPtsDelta:0.0}";
+        <div class="cb-pl-team-block">
+            <div class="cb-pl-team-top">
+                <span class="cb-pl-team-abbr"><CbAbbr Term="@t.TeamAbbreviation" /></span>
+                <span class="cb-pl-efg ec-mono">
+                    <CbAbbr Term="eFG%" Label="eFG" /> <strong>@t.ActualEfgPct.ToString("0.0")%</strong> vs <CbAbbr Term="xEFG%" Label="xEFG" /> @t.ExpectedEfgPct.ToString("0.0")%
+                </span>
+                <span class="cb-pl-delta ec-mono @(t.ShotMakingPtsDelta >= 0 ? "is-pos" : "is-neg")">
+                    @deltaStr <CbAbbr Term="PTS" Label="pts" />
+                </span>
+            </div>
+
+            <div class="cb-pl-bars">
+                <div class="cb-pl-bar-row">
+                    <span class="cb-pl-lbl"><CbAbbr Term="xFG" /></span>
+                    <div class="cb-pl-track">
+                        <div class="cb-pl-fill is-exp" style="width: @($"{expPct:0.#}%")"></div>
+                    </div>
+                    <span class="cb-pl-val ec-mono">@t.ExpectedFgPts.ToString("0.0")</span>
+                </div>
+                <div class="cb-pl-bar-row">
+                    <span class="cb-pl-lbl">Actual</span>
+                    <div class="cb-pl-track">
+                        <div class="cb-pl-fill is-act" style="width: @($"{actPct:0.#}%")"></div>
+                    </div>
+                    <span class="cb-pl-val ec-mono">@t.ActualFgPts</span>
+                </div>
+            </div>
+        </div>
+    };
+}

@@ -1,0 +1,114 @@
+@using System.Globalization
+@using Chalkboard.Core.Court
+@using Chalkboard.Core.Nba
+@using Chalkboard.Components
+
+<div class="cb-aw-card">
+    <div class="cb-aw-head">
+        <div>
+            <span class="cb-aw-eyebrow">Playmaking Connections</span>
+            <h4 class="cb-aw-title">Assist-Web Mini-Court (@AssistedPct% <CbAbbr Term="AST" />)</h4>
+        </div>
+
+        <div class="cb-aw-flip" role="tablist" aria-label="Assist web team">
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(!_showHome)"
+                    class="cb-aw-flip-btn @(!_showHome ? "active" : "")"
+                    @onclick="@(() => _showHome = false)">
+                <CbAbbr Term="@AwayTeam" />
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@_showHome"
+                    class="cb-aw-flip-btn @(_showHome ? "active" : "")"
+                    @onclick="@(() => _showHome = true)">
+                <CbAbbr Term="@HomeTeam" />
+            </button>
+        </div>
+    </div>
+
+    @if (ActiveDuos.Count == 0 && ActiveShots.Count == 0)
+    {
+        <p class="cb-aw-empty">No assisted field-goal connections parsed for this team.</p>
+    }
+    else
+    {
+        <div class="cb-aw-court-wrap">
+            <HalfCourt Theme="CourtTheme.Chalkboard" MarkerPrefix="assist" AriaLabel="@($"{ActiveTeam} assist web court")">
+                @foreach (var shot in ActiveShots)
+                {
+                    var (sx, sy) = NbaCourtGeometry.ToSvg(shot.LocX, shot.LocY);
+                    <circle cx="@Fmt(sx)" cy="@Fmt(sy)" r="3.4"
+                            class="cb-aw-dot @(shot.IsThree ? "is-three" : "is-two")">
+                        <title>@shot.PasserName → @shot.ScorerName (@(shot.IsThree ? "3PT" : "2PT"))</title>
+                    </circle>
+                }
+
+                @for (var i = 0; i < ActiveDuos.Count; i++)
+                {
+                    var d = ActiveDuos[i];
+                    var (tx, ty) = NbaCourtGeometry.ToSvg(d.AvgX, d.AvgY);
+                    // Anchor passer hubs cleanly across the top-of-key / slot arc
+                    var hubX = 110.0 + i * 80.0;
+                    var hubY = 448.0;
+                    var strokeW = Math.Clamp(1.4 + d.Count * 0.55, 1.8, 5.5);
+                    <g class="cb-aw-arc-group">
+                        <title>@d.PasserName → @d.ScorerName: @d.Count AST (@d.ThreePtCount 3PT, @d.RimCount Rim)</title>
+                        <path d="@($"M {Fmt(hubX)} {Fmt(hubY)} Q 270 300 {Fmt(tx)} {Fmt(ty)}")"
+                              class="cb-aw-arc"
+                              style="stroke-width: @Fmt(strokeW);" />
+                        <circle cx="@Fmt(tx)" cy="@Fmt(ty)" r="5.5" class="cb-aw-target" />
+                    </g>
+                }
+            </HalfCourt>
+        </div>
+
+        <div class="cb-aw-duos">
+            @foreach (var d in ActiveDuos)
+            {
+                <div class="cb-aw-duo-row">
+                    <span class="cb-aw-duo-names">
+                        <strong>@d.PasserName</strong> → <strong>@d.ScorerName</strong>
+                    </span>
+                    <span class="cb-aw-duo-meta ec-mono">
+                        <span class="cb-aw-cnt">@d.Count <CbAbbr Term="AST" /></span>
+                        @if (d.ThreePtCount > 0)
+                        {
+                            <span>• @d.ThreePtCount <CbAbbr Term="3PT" /></span>
+                        }
+                        @if (d.RimCount > 0)
+                        {
+                            <span>• @d.RimCount Rim</span>
+                        }
+                    </span>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AssistWebDto AssistWeb { get; set; } = default!;
+    [Parameter] public string AwayTeam { get; set; } = string.Empty;
+    [Parameter] public string HomeTeam { get; set; } = string.Empty;
+
+    private bool _showHome = true;
+
+    private string ActiveTeam => _showHome ? HomeTeam : AwayTeam;
+    private IReadOnlyList<AssistDuoDto> ActiveDuos => _showHome ? AssistWeb.HomeDuos : AssistWeb.AwayDuos;
+    private IReadOnlyList<AssistedShotPointDto> ActiveShots =>
+        AssistWeb.Shots.Where(s => string.Equals(s.TeamAbbreviation, ActiveTeam, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private string AssistedPct
+    {
+        get
+        {
+            var ast = _showHome ? AssistWeb.HomeAssistedMakes : AssistWeb.AwayAssistedMakes;
+            var tot = _showHome ? AssistWeb.HomeTotalMakes : AssistWeb.AwayTotalMakes;
+            return tot > 0 ? Math.Round(ast * 100.0 / tot, 0).ToString("0") : "0";
+        }
+    }
+
+    private static string Fmt(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}

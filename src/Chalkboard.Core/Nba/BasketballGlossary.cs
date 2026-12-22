@@ -137,7 +137,7 @@ public static partial class BasketballGlossary
         ["MEM"] = "Memphis Grizzlies",
         ["MIA"] = "Miami Heat",
         ["MIL"] = "Milwaukee Bucks",
-        ["MIN"] = "Minnesota Timberwolves",
+        ["MIN"] = "Minutes Played (or Minnesota Timberwolves in team context).",
         ["NOP"] = "New Orleans Pelicans",
         ["OKC"] = "Oklahoma City Thunder",
         ["ORL"] = "Orlando Magic",

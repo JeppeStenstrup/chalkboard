@@ -1,0 +1,122 @@
+.cb-aw-card {
+    background: var(--ec-bg-surface, #ffffff);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: var(--ec-radius-lg, 12px);
+    padding: 0.75rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.cb-aw-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.cb-aw-eyebrow {
+    display: block;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-aw-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.cb-aw-flip {
+    display: inline-flex;
+    background: var(--ec-bg-subtle, #f1f5f9);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.cb-aw-flip-btn {
+    border: none;
+    background: transparent;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.18rem 0.5rem;
+    border-radius: 5px;
+    color: var(--ec-text-muted, #475569);
+    cursor: pointer;
+}
+
+.cb-aw-flip-btn.active {
+    background: #0f172a;
+    color: #f8fafc;
+}
+
+.cb-aw-court-wrap {
+    max-width: 340px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+.cb-aw-dot.is-three {
+    fill: #38bdf8;
+    fill-opacity: 0.75;
+}
+
+.cb-aw-dot.is-two {
+    fill: #fb923c;
+    fill-opacity: 0.75;
+}
+
+.cb-aw-arc {
+    fill: none;
+    stroke: #facc15;
+    stroke-opacity: 0.65;
+    stroke-linecap: round;
+}
+
+.cb-aw-target {
+    fill: #facc15;
+    stroke: #0f172a;
+    stroke-width: 1.4;
+}
+
+.cb-aw-duos {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.cb-aw-duo-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.72rem;
+    background: var(--ec-bg-subtle, #f8fafc);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 6px;
+    padding: 0.26rem 0.5rem;
+}
+
+.cb-aw-duo-meta {
+    display: inline-flex;
+    gap: 0.3rem;
+    font-size: 0.68rem;
+    color: var(--ec-text-muted, #475569);
+}
+
+.cb-aw-cnt {
+    font-weight: 800;
+    color: #0369a1;
+}
+
+.cb-aw-empty {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+}

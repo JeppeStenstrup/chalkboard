@@ -58,6 +58,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<MatchupBlueprintService>();
         services.AddScoped<GameOverviewService>();
         services.AddScoped<GamePrepService>();
+        services.AddScoped<DailyHubService>();
         services.AddScoped<UserSettingsService>();
 
         return services;

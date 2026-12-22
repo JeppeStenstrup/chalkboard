@@ -4,24 +4,27 @@
     <Sidebar>
         <div class="cb-brand">
             <span class="cb-brand-title">Chalkboard</span>
-            <span class="cb-brand-sub">NBA Play Study Lab</span>
+            <span class="cb-brand-sub">NBA Visual Intelligence</span>
         </div>
 
-        <CbNavSection Title="Learn">
-            <CbNavItem Href="/" Match="NavLinkMatch.All">Overview</CbNavItem>
-            <CbNavItem Href="/playbook">Playbook Sandbox</CbNavItem>
-            <CbNavItem Href="/quizzes">Play Quizzes</CbNavItem>
-        </CbNavSection>
-
-        <CbNavSection Title="NBA Data">
+        <CbNavSection Title="Daily">
+            <CbNavItem Href="/" Match="NavLinkMatch.All">Today</CbNavItem>
             <CbNavItem Href="/game-prep">Game Prep</CbNavItem>
             <CbNavItem Href="/games">Games</CbNavItem>
+        </CbNavSection>
+
+        <CbNavSection Title="Analytics">
             <CbNavItem Href="/teams" Match="NavLinkMatch.All">Teams</CbNavItem>
             <CbNavItem Href="/teams/all">Players</CbNavItem>
-            <CbNavItem Href="/fun-stats">Fun Stats Lab</CbNavItem>
             <CbNavItem Href="/shots">Shot Charts</CbNavItem>
+            <CbNavItem Href="/fun-stats">Fun Stats Lab</CbNavItem>
             <CbNavItem Href="/play-types">Play-Type Pairing</CbNavItem>
             <CbNavItem Href="/film-study">Film Study</CbNavItem>
+        </CbNavSection>
+
+        <CbNavSection Title="Study">
+            <CbNavItem Href="/playbook">Playbook Sandbox</CbNavItem>
+            <CbNavItem Href="/quizzes">Play Quizzes</CbNavItem>
         </CbNavSection>
 
         <CbNavSection Title="Preferences">
@@ -30,12 +33,12 @@
     </Sidebar>
 
     <TopbarLeft>
-        <span class="cb-topbar-title">NBA Active Learning</span>
+        <span class="cb-topbar-title">Daily Loop • NBA Analytics</span>
     </TopbarLeft>
 
     <TopbarRight>
-        <CbButton Href="/playbook" Variant="CbVariant.Primary" Size="CbSize.Sm">
-            Open Sandbox
+        <CbButton Href="/game-prep" Variant="CbVariant.Primary" Size="CbSize.Sm">
+            Game Prep
         </CbButton>
     </TopbarRight>
 
