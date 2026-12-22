@@ -61,6 +61,7 @@ public sealed class NbaDataIngestionService(
                 "pbp" => await IngestPbpAsync(fullPath, manifest.Season, cancellationToken),
                 "player_season_stats" => await IngestPlayerSeasonStatsAsync(fullPath, cancellationToken),
                 "player_game_logs" => await IngestPlayerGameLogsAsync(fullPath, cancellationToken),
+                "schedule" => await IngestScheduleAsync(fullPath, cancellationToken),
                 _ => Result.Success(0)
             };
 
@@ -520,16 +521,61 @@ public sealed class NbaDataIngestionService(
         return Result.Success(entities.Count);
     }
 
+    private async Task<Result<int>> IngestScheduleAsync(
+        string filePath,
+        CancellationToken cancellationToken)
+    {
+        var read = await ReadJsonAsync<ScheduleFile>(filePath, cancellationToken);
+        if (!read.TryGetValue(out var file))
+            return Result.Failure<int>(read.TryGetError(out var err)
+                ? err
+                : Error.Failure("Ingestion.Schedule", "Failed to read schedule."));
+
+        await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await dbContext.ScheduledGames
+            .Where(x => x.Season == file.Season)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var entities = file.Games
+            .GroupBy(g => g.GameId)
+            .Select(g => g.First())
+            .Select(g => new ScheduledGameEntity
+            {
+                GameId = g.GameId,
+                Season = file.Season,
+                GameDate = g.GameDate,
+                GameTimeUtc = g.GameTimeUtc,
+                GameStatus = g.GameStatus,
+                StatusText = g.StatusText,
+                HomeTeamId = g.HomeTeamId,
+                HomeTeamAbbreviation = g.HomeTeamAbbreviation,
+                AwayTeamId = g.AwayTeamId,
+                AwayTeamAbbreviation = g.AwayTeamAbbreviation,
+                ArenaName = g.ArenaName,
+                ArenaCity = g.ArenaCity,
+                Broadcaster = g.Broadcaster
+            })
+            .ToList();
+
+        await dbContext.ScheduledGames.AddRangeAsync(entities, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+
+        return Result.Success(entities.Count);
+    }
+
     private static int GetDatasetPriority(string dataset) => dataset switch
     {
         "teams" => 1,
         "players" => 2,
         "games" => 3,
-        "play_types" => 4,
-        "player_season_stats" => 5,
-        "shots" => 6,
-        "pbp" => 7,
-        "player_game_logs" => 8,
+        "schedule" => 4,
+        "play_types" => 5,
+        "player_season_stats" => 6,
+        "shots" => 7,
+        "pbp" => 8,
+        "player_game_logs" => 9,
         _ => 99
     };
 

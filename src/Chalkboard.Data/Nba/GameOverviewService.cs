@@ -19,7 +19,31 @@ public sealed record GameOverviewResult(
     GameListItemDto Game,
     GameBreakdownResult Breakdown);
 
-public sealed class GameOverviewService(ChalkboardDbContext dbContext)
+public sealed record UpcomingGameDto(
+    string GameId,
+    string Season,
+    string GameDate,
+    string? GameTimeUtc,
+    string StatusText,
+    string AwayTeamAbbreviation,
+    string HomeTeamAbbreviation,
+    string? ArenaName,
+    string? ArenaCity,
+    string? Broadcaster);
+
+public sealed record UpcomingMatchupPreviewResult(
+    UpcomingGameDto Game,
+    TeamSeasonStatDto? AwayTeam,
+    TeamSeasonStatDto? HomeTeam,
+    IReadOnlyList<MiddleOutStatRow> SeasonMiddleOutStats,
+    IReadOnlyList<PlayerSeasonStatDto> AwayKeyPlayers,
+    IReadOnlyList<PlayerSeasonStatDto> HomeKeyPlayers,
+    IReadOnlyList<GameListItemDto> PriorMeetings);
+
+public sealed class GameOverviewService(
+    ChalkboardDbContext dbContext,
+    TeamStatsService teamStatsService,
+    PlayerStatsService playerStatsService)
 {
     public async Task<Result<IReadOnlyList<GameListItemDto>>> GetGamesAsync(
         CancellationToken cancellationToken = default)
@@ -192,5 +216,134 @@ public sealed class GameOverviewService(ChalkboardDbContext dbContext)
             ClutchEventCount: pbpInputs.Count(e => e.IsClutch));
 
         return Result.Success(new GameOverviewResult(summary, breakdown));
+    }
+
+    public async Task<Result<IReadOnlyList<UpcomingGameDto>>> GetUpcomingGamesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var today = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd");
+        var scheduled = await dbContext.ScheduledGames
+            .AsNoTracking()
+            .Where(g => g.GameStatus == 1 && string.Compare(g.GameDate, today, StringComparison.Ordinal) >= 0)
+            .OrderBy(g => g.GameTimeUtc ?? g.GameDate)
+            .ThenBy(g => g.GameId)
+            .ToListAsync(cancellationToken);
+
+        var list = scheduled
+            .Select(g => new UpcomingGameDto(
+                GameId: g.GameId,
+                Season: g.Season,
+                GameDate: g.GameDate,
+                GameTimeUtc: g.GameTimeUtc,
+                StatusText: g.StatusText,
+                AwayTeamAbbreviation: g.AwayTeamAbbreviation,
+                HomeTeamAbbreviation: g.HomeTeamAbbreviation,
+                ArenaName: g.ArenaName,
+                ArenaCity: g.ArenaCity,
+                Broadcaster: g.Broadcaster))
+            .ToList();
+
+        return Result.Success<IReadOnlyList<UpcomingGameDto>>(list);
+    }
+
+    public async Task<Result<UpcomingMatchupPreviewResult>> GetUpcomingMatchupPreviewAsync(
+        string gameId,
+        CancellationToken cancellationToken = default)
+    {
+        var scheduled = await dbContext.ScheduledGames
+            .AsNoTracking()
+            .FirstOrDefaultAsync(g => g.GameId == gameId, cancellationToken);
+
+        if (scheduled is null)
+        {
+            return Result.Failure<UpcomingMatchupPreviewResult>(
+                Error.NotFound("Games.ScheduleNotFound", $"Scheduled game '{gameId}' was not found."));
+        }
+
+        var teamStatsRes = await teamStatsService.QueryTeamStatsAsync(new TeamStatsQuery(), cancellationToken);
+        var teamStats = teamStatsRes.TryGetValue(out var ts) ? ts.Teams : [];
+
+        var awayTeam = teamStats.FirstOrDefault(t =>
+            string.Equals(t.Abbreviation, scheduled.AwayTeamAbbreviation, StringComparison.OrdinalIgnoreCase));
+        var homeTeam = teamStats.FirstOrDefault(t =>
+            string.Equals(t.Abbreviation, scheduled.HomeTeamAbbreviation, StringComparison.OrdinalIgnoreCase));
+
+        var middleOut = BuildSeasonMiddleOut(awayTeam, homeTeam);
+
+        var awayPlayersRes = await playerStatsService.QuerySeasonStatsAsync(
+            new PlayerStatsQuery(TeamAbbreviation: scheduled.AwayTeamAbbreviation, SortBy: "pts", SortDescending: true),
+            cancellationToken);
+        var homePlayersRes = await playerStatsService.QuerySeasonStatsAsync(
+            new PlayerStatsQuery(TeamAbbreviation: scheduled.HomeTeamAbbreviation, SortBy: "pts", SortDescending: true),
+            cancellationToken);
+
+        var awayKey = awayPlayersRes.TryGetValue(out var ap) ? ap.Players.Take(4).ToList() : [];
+        var homeKey = homePlayersRes.TryGetValue(out var hp) ? hp.Players.Take(4).ToList() : [];
+
+        var allConcludedRes = await GetGamesAsync(cancellationToken);
+        var priorMeetings = allConcludedRes.TryGetValue(out var concluded)
+            ? concluded
+                .Where(g =>
+                    string.Equals(g.Season, scheduled.Season, StringComparison.OrdinalIgnoreCase)
+                    && ((string.Equals(g.HomeTeamAbbreviation, scheduled.HomeTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
+                         && string.Equals(g.AwayTeamAbbreviation, scheduled.AwayTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+                        || (string.Equals(g.HomeTeamAbbreviation, scheduled.AwayTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(g.AwayTeamAbbreviation, scheduled.HomeTeamAbbreviation, StringComparison.OrdinalIgnoreCase))))
+                .ToList()
+            : [];
+
+        var dto = new UpcomingGameDto(
+            GameId: scheduled.GameId,
+            Season: scheduled.Season,
+            GameDate: scheduled.GameDate,
+            GameTimeUtc: scheduled.GameTimeUtc,
+            StatusText: scheduled.StatusText,
+            AwayTeamAbbreviation: scheduled.AwayTeamAbbreviation,
+            HomeTeamAbbreviation: scheduled.HomeTeamAbbreviation,
+            ArenaName: scheduled.ArenaName,
+            ArenaCity: scheduled.ArenaCity,
+            Broadcaster: scheduled.Broadcaster);
+
+        return Result.Success(new UpcomingMatchupPreviewResult(
+            Game: dto,
+            AwayTeam: awayTeam,
+            HomeTeam: homeTeam,
+            SeasonMiddleOutStats: middleOut,
+            AwayKeyPlayers: awayKey,
+            HomeKeyPlayers: homeKey,
+            PriorMeetings: priorMeetings));
+    }
+
+    private static IReadOnlyList<MiddleOutStatRow> BuildSeasonMiddleOut(
+        TeamSeasonStatDto? away,
+        TeamSeasonStatDto? home)
+    {
+        if (away is null || home is null)
+        {
+            return [];
+        }
+
+        static MiddleOutStatRow Row(string key, double a, double h, string ad, string hd, bool lowerBetter = false)
+        {
+            var max = Math.Max(Math.Abs(a), Math.Abs(h));
+            var aPct = max > 0 ? Math.Round(Math.Clamp(Math.Max(0, a) / max * 100.0, a > 0 ? 6 : 0, 100), 1) : 0;
+            var hPct = max > 0 ? Math.Round(Math.Clamp(Math.Max(0, h) / max * 100.0, h > 0 ? 6 : 0, 100), 1) : 0;
+            return new MiddleOutStatRow(key, key, a, h, ad, hd, aPct, hPct, lowerBetter);
+        }
+
+        return
+        [
+            Row("W%", away.WinPct, home.WinPct, $"{away.WinPct:0.0}% ({away.Wins}-{away.Losses})", $"{home.WinPct:0.0}% ({home.Wins}-{home.Losses})"),
+            Row("PTS", away.PtsPerGame, home.PtsPerGame, $"{away.PtsPerGame:0.0}", $"{home.PtsPerGame:0.0}"),
+            Row("OPP PTS", away.OppPtsPerGame ?? 0, home.OppPtsPerGame ?? 0, away.OppPtsPerGame.HasValue ? $"{away.OppPtsPerGame:0.0}" : "—", home.OppPtsPerGame.HasValue ? $"{home.OppPtsPerGame:0.0}" : "—", lowerBetter: true),
+            Row("FG%", away.FgPct, home.FgPct, $"{away.FgPct:0.0}%", $"{home.FgPct:0.0}%"),
+            Row("3P%", away.Fg3Pct, home.Fg3Pct, $"{away.Fg3Pct:0.0}%", $"{home.Fg3Pct:0.0}%"),
+            Row("TS%", away.TsPct, home.TsPct, $"{away.TsPct:0.0}%", $"{home.TsPct:0.0}%"),
+            Row("REB", away.RebPerGame, home.RebPerGame, $"{away.RebPerGame:0.0}", $"{home.RebPerGame:0.0}"),
+            Row("AST", away.AstPerGame, home.AstPerGame, $"{away.AstPerGame:0.0}", $"{home.AstPerGame:0.0}"),
+            Row("STL", away.StlPerGame, home.StlPerGame, $"{away.StlPerGame:0.0}", $"{home.StlPerGame:0.0}"),
+            Row("BLK", away.BlkPerGame, home.BlkPerGame, $"{away.BlkPerGame:0.0}", $"{home.BlkPerGame:0.0}"),
+            Row("TOV", away.TovPerGame, home.TovPerGame, $"{away.TovPerGame:0.0}", $"{home.TovPerGame:0.0}", lowerBetter: true)
+        ];
     }
 }

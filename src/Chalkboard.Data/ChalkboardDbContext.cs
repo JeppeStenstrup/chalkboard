@@ -14,6 +14,7 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<PlayByPlayEventEntity> PlayByPlayEvents => Set<PlayByPlayEventEntity>();
     public DbSet<PlayerSeasonStatEntity> PlayerSeasonStats => Set<PlayerSeasonStatEntity>();
     public DbSet<PlayerGameLogEntity> PlayerGameLogs => Set<PlayerGameLogEntity>();
+    public DbSet<ScheduledGameEntity> ScheduledGames => Set<ScheduledGameEntity>();
     public DbSet<PlayDefinitionEntity> PlayDefinitions => Set<PlayDefinitionEntity>();
     public DbSet<QuizAttemptEntity> QuizAttempts => Set<QuizAttemptEntity>();
     public DbSet<PlayMasteryEntity> PlayMasteries => Set<PlayMasteryEntity>();

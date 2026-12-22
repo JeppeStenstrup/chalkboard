@@ -211,3 +211,20 @@ public sealed class PlayerGameLogEntity
     public int Pts { get; set; }
     public int PlusMinus { get; set; }
 }
+
+public sealed class ScheduledGameEntity
+{
+    public string GameId { get; set; } = string.Empty;
+    public string Season { get; set; } = string.Empty;
+    public string GameDate { get; set; } = string.Empty;
+    public string? GameTimeUtc { get; set; }
+    public int GameStatus { get; set; }
+    public string StatusText { get; set; } = string.Empty;
+    public int? HomeTeamId { get; set; }
+    public string HomeTeamAbbreviation { get; set; } = string.Empty;
+    public int? AwayTeamId { get; set; }
+    public string AwayTeamAbbreviation { get; set; } = string.Empty;
+    public string? ArenaName { get; set; }
+    public string? ArenaCity { get; set; }
+    public string? Broadcaster { get; set; }
+}

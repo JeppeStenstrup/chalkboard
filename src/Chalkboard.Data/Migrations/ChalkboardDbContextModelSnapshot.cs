@@ -15,7 +15,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222202754_AddUserSettings";
+    public override string LastMigrationId => "20261222212001_AddScheduledGames";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -787,6 +787,69 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PlayDefinitionId", "AttemptedUtc");
 
                 b.ToTable("QuizAttempts");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.ScheduledGameEntity", b =>
+            {
+                b.Property<string>("GameId")
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ArenaCity")
+                    .HasMaxLength(80)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ArenaName")
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("AwayTeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("AwayTeamId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Broadcaster")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("GameDate")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("GameStatus")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("GameTimeUtc")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("HomeTeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("HomeTeamId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("StatusText")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("GameId");
+
+                b.HasIndex("Season", "GameStatus", "GameDate");
+
+                b.ToTable("ScheduledGames");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.ShotEntity", b =>
