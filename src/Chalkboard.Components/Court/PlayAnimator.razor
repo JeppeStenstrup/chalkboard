@@ -85,8 +85,9 @@
                     var (sx, sy) = NbaCourtGeometry.ToSvg(player.X, player.Y);
                     var isClickable = OnPlayerClick.HasDelegate;
                     var isHighlighted = string.Equals(player.Id, HighlightedPlayerId, StringComparison.OrdinalIgnoreCase);
+                    var isWrong = string.Equals(player.Id, WrongPlayerId, StringComparison.OrdinalIgnoreCase);
                     <g @key="player.Id"
-                       class="cb-player cb-player-offense @(isClickable ? "cb-player-clickable" : "") @(isHighlighted ? "cb-player-highlighted" : "")"
+                       class="cb-player cb-player-offense @(isClickable ? "cb-player-clickable" : "") @(isHighlighted ? "cb-player-highlighted" : "") @(isWrong ? "cb-player-wrong" : "")"
                        style="@PlayerTransformStyle(sx, sy)"
                        @onclick="@(() => HandlePlayerClickAsync(player.Id))">
                         <circle cx="0" cy="0" r="16" class="cb-player-circle" />

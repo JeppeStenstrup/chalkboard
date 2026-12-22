@@ -46,6 +46,11 @@
     stroke-width: 4;
 }
 
+.cb-player-wrong .cb-player-circle {
+    stroke: #f87171;
+    stroke-width: 4;
+}
+
 /* Basketball */
 .cb-ball-body {
     fill: #f97316;

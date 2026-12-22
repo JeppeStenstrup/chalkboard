@@ -1,15 +1,17 @@
 @page "/quizzes"
+@page "/quizzes/{Mode}"
 @using Chalkboard.Core.Playbook
 @using Chalkboard.Core.Quizzes
 @using Chalkboard.Data.Playbook
 @inject PlaybookService PlaybookService
+@inject NavigationManager Navigation
 
 <PageTitle>Play Recognition Quizzes — Chalkboard</PageTitle>
 
 <CbPageHeader Title="Play Recognition Quizzes"
-              Subtitle="Watch unlabelled animated sequences on the half-court and test your basketball IQ.">
+              Subtitle="Test your recognition on animated actions, live passing reads, and pick-and-roll defensive coverages.">
     <Badges>
-        <CbBadge Variant="CbVariant.Info">Identify the Action</CbBadge>
+        <CbBadge Variant="CbVariant.Info">@GetModeDisplayName(_activeMode)</CbBadge>
         @if (_answeredCount > 0)
         {
             <CbBadge Variant="CbVariant.Success">@_correctCount / @_answeredCount Correct</CbBadge>
@@ -21,6 +23,24 @@
         </CbButton>
     </Actions>
 </CbPageHeader>
+
+<div class="cb-mode-bar" role="tablist" aria-label="Quiz mode">
+    <button type="button"
+            class="cb-mode-pill @(_activeMode == QuizModes.IdentifyAction ? "active" : "")"
+            @onclick="@(() => SwitchMode(QuizModes.IdentifyAction))">
+        Identify the Action
+    </button>
+    <button type="button"
+            class="cb-mode-pill @(_activeMode == QuizModes.MakeTheRead ? "active" : "")"
+            @onclick="@(() => SwitchMode(QuizModes.MakeTheRead))">
+        Make the Read
+    </button>
+    <button type="button"
+            class="cb-mode-pill @(_activeMode == QuizModes.ReadCoverage ? "active" : "")"
+            @onclick="@(() => SwitchMode(QuizModes.ReadCoverage))">
+        Read the Coverage
+    </button>
+</div>
 
 @if (_errorMessage is not null)
 {
@@ -38,9 +58,13 @@ else
     <div class="cb-quiz-grid">
         <section class="cb-quiz-court">
             <CbCard>
-                <CbCardHeader Title="@(_isAnswered ? _currentQuestion.Play.Name : "Mystery Action")">
+                <CbCardHeader Title="@GetCourtCardTitle()">
                     <Actions>
                         <div class="cb-quiz-court-actions">
+                            @if (_currentQuestion.IsCourtClickTarget && !_isAnswered)
+                            {
+                                <CbBadge Variant="CbVariant.Warning">Click Open Teammate</CbBadge>
+                            }
                             <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" OnClick="@ReplayAnimation">
                                 Replay
                             </CbButton>
@@ -55,14 +79,17 @@ else
 
                 <CbCardBody>
                     <PlayAnimator @key="_animationKey"
-                                  Keyframes="@_currentQuestion.Keyframes"
+                                  Keyframes="@ActiveKeyframes"
                                   Theme="@_theme"
                                   ShowDefense="true"
-                                  ShowActions="@_isAnswered"
+                                  ShowActions="@(_isAnswered || _activeMode == QuizModes.MakeTheRead)"
                                   ShowControls="false"
                                   HideCaptions="@(!_isAnswered)"
                                   AutoPlay="true"
-                                  Loop="true"
+                                  Loop="@(!_currentQuestion.IsCourtClickTarget || _isAnswered)"
+                                  HighlightedPlayerId="@GetHighlightedPlayerId()"
+                                  WrongPlayerId="@GetWrongPlayerId()"
+                                  OnPlayerClick="@(_currentQuestion.IsCourtClickTarget && !_isAnswered ? EventCallback.Factory.Create<string>(this, HandleCourtPlayerClick) : default)"
                                   AriaLabel="Animated NBA play quiz sequence" />
                 </CbCardBody>
             </CbCard>
@@ -70,7 +97,7 @@ else
 
         <aside class="cb-quiz-panel">
             <CbCard>
-                <CbCardHeader Title="Identify the Action">
+                <CbCardHeader Title="@GetModeDisplayName(_activeMode)">
                     <Actions>
                         @if (_streak > 0)
                         {
@@ -86,7 +113,7 @@ else
                         <p class="cb-quiz-subprompt">@_currentQuestion.SubPrompt</p>
                     }
 
-                    <div class="cb-quiz-options" role="radiogroup" aria-label="Play choices">
+                    <div class="cb-quiz-options" role="radiogroup" aria-label="Quiz choices">
                         @foreach (var option in _currentQuestion.Options)
                         {
                             var optionClass = GetOptionCssClass(option.Value);
@@ -139,10 +166,13 @@ else
 }
 
 @code {
+    [Parameter] public string? Mode { get; set; }
+
     [SupplyParameterFromQuery(Name = "play")]
     public string? PlaySlug { get; set; }
 
     private IReadOnlyList<PlaybookPlay> _allPlays = [];
+    private string _activeMode = QuizModes.IdentifyAction;
     private QuizQuestion? _currentQuestion;
     private string? _selectedAnswer;
     private bool _isAnswered;
@@ -152,8 +182,16 @@ else
     private int _streak;
     private int _animationKey;
     private string? _lastSlug;
+    private string? _lastCoverage;
     private CourtTheme _theme = CourtTheme.Chalkboard;
     private string? _errorMessage;
+
+    private IReadOnlyList<PlayKeyframe> ActiveKeyframes =>
+        _currentQuestion is null
+            ? []
+            : _isAnswered && _currentQuestion.RevealKeyframes is { Count: > 0 }
+                ? _currentQuestion.RevealKeyframes
+                : _currentQuestion.Keyframes;
 
     protected override async Task OnInitializedAsync()
     {
@@ -167,6 +205,8 @@ else
         }
 
         _allPlays = plays;
+        _activeMode = NormalizeMode(Mode);
+
         PlaybookPlay? initialTarget = null;
         if (!string.IsNullOrWhiteSpace(PlaySlug))
         {
@@ -177,10 +217,39 @@ else
         LoadQuestion(initialTarget);
     }
 
+    protected override void OnParametersSet()
+    {
+        if (_allPlays.Count == 0)
+        {
+            return;
+        }
+
+        var normalized = NormalizeMode(Mode);
+        if (!string.Equals(normalized, _activeMode, StringComparison.OrdinalIgnoreCase))
+        {
+            _activeMode = normalized;
+            LoadQuestion();
+        }
+    }
+
+    private void SwitchMode(string mode)
+    {
+        if (string.Equals(_activeMode, mode, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _activeMode = mode;
+        Navigation.NavigateTo($"/quizzes/{mode}", replace: true);
+        LoadQuestion();
+    }
+
     private void LoadQuestion(PlaybookPlay? explicitTarget = null)
     {
+        _errorMessage = null;
+
         var target = explicitTarget;
-        if (target is null && _allPlays.Count > 1 && _lastSlug is not null)
+        if (target is null && _allPlays.Count > 1 && _lastSlug is not null && _activeMode != QuizModes.ReadCoverage)
         {
             var candidates = _allPlays
                 .Where(p => !string.Equals(p.Slug, _lastSlug, StringComparison.OrdinalIgnoreCase))
@@ -188,7 +257,13 @@ else
             target = candidates[Random.Shared.Next(candidates.Count)];
         }
 
-        var questionResult = QuizGenerator.CreateIdentifyActionQuestion(_allPlays, target);
+        var questionResult = _activeMode switch
+        {
+            QuizModes.MakeTheRead => QuizGenerator.CreateMakeTheReadQuestion(_allPlays, target),
+            QuizModes.ReadCoverage => QuizGenerator.CreateReadCoverageQuestion(_allPlays, _lastCoverage),
+            _ => QuizGenerator.CreateIdentifyActionQuestion(_allPlays, target)
+        };
+
         if (!questionResult.TryGetValue(out var question))
         {
             _errorMessage = questionResult.TryGetError(out var err)
@@ -199,10 +274,27 @@ else
 
         _currentQuestion = question;
         _lastSlug = question.Play.Slug;
+        _lastCoverage = question.CoverageName;
         _selectedAnswer = null;
         _isAnswered = false;
         _isCorrect = false;
         _animationKey++;
+    }
+
+    private void HandleCourtPlayerClick(string playerId)
+    {
+        if (_isAnswered || _currentQuestion is null || !_currentQuestion.IsCourtClickTarget)
+        {
+            return;
+        }
+
+        // Ignore clicks on defenders or the current ball holder
+        if (!_currentQuestion.Options.Any(o => string.Equals(o.Value, playerId, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        SubmitAnswer(playerId);
     }
 
     private void SubmitAnswer(string value)
@@ -226,6 +318,11 @@ else
         {
             _streak = 0;
         }
+
+        if (_currentQuestion.RevealKeyframes is { Count: > 0 })
+        {
+            _animationKey++;
+        }
     }
 
     private void NextQuestion() => LoadQuestion();
@@ -238,6 +335,40 @@ else
             ? CourtTheme.Hardwood
             : CourtTheme.Chalkboard;
     }
+
+    private string GetCourtCardTitle()
+    {
+        if (_currentQuestion is null)
+        {
+            return "Quiz Court";
+        }
+
+        if (_activeMode == QuizModes.MakeTheRead)
+        {
+            return _isAnswered
+                ? $"{_currentQuestion.Play.Name} — Read: {_currentQuestion.CorrectLabel}"
+                : $"{_currentQuestion.Play.Name} — Make the Read";
+        }
+
+        if (_activeMode == QuizModes.ReadCoverage)
+        {
+            return _isAnswered
+                ? $"{_currentQuestion.Play.Name} ({_currentQuestion.CoverageName})"
+                : "Ball-Screen Coverage";
+        }
+
+        return _isAnswered ? _currentQuestion.Play.Name : "Mystery Action";
+    }
+
+    private string? GetHighlightedPlayerId() =>
+        _isAnswered && _currentQuestion?.IsCourtClickTarget == true
+            ? _currentQuestion.CorrectValue
+            : null;
+
+    private string? GetWrongPlayerId() =>
+        _isAnswered && !_isCorrect && _currentQuestion?.IsCourtClickTarget == true
+            ? _selectedAnswer
+            : null;
 
     private string GetOptionCssClass(string optionValue)
     {
@@ -258,4 +389,18 @@ else
 
         return "is-dimmed";
     }
+
+    private static string NormalizeMode(string? mode) => mode?.ToLowerInvariant() switch
+    {
+        QuizModes.MakeTheRead => QuizModes.MakeTheRead,
+        QuizModes.ReadCoverage => QuizModes.ReadCoverage,
+        _ => QuizModes.IdentifyAction
+    };
+
+    private static string GetModeDisplayName(string mode) => mode switch
+    {
+        QuizModes.MakeTheRead => "Make the Read",
+        QuizModes.ReadCoverage => "Read the Coverage",
+        _ => "Identify the Action"
+    };
 }

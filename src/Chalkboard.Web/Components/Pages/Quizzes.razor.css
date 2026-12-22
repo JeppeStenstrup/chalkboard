@@ -1,3 +1,29 @@
+.cb-mode-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin: 1rem 0 0;
+}
+
+.cb-mode-pill {
+    border: 1px solid var(--ec-border, #cbd5e1);
+    background: var(--ec-surface-1, #ffffff);
+    color: var(--ec-text-muted, #475569);
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 0.4rem 0.95rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.cb-mode-pill.active {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #f8fafc;
+}
+
 .cb-quiz-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.95fr);
