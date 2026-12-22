@@ -45,7 +45,7 @@ public static partial class PlayByPlayPlayMatcher
         }
 
         // 3. Cutting finishes
-        if (lower.Contains("cutting") || lower.Contains("backdoor") || lower.Contains("finger roll"))
+        if (lower.Contains("cutting") || lower.Contains("backdoor"))
         {
             return new PlayMatchSuggestion("five-out-split-cut", "Auto-Matched", "Off-ball cut to the rim → 5-Out Split Cut");
         }

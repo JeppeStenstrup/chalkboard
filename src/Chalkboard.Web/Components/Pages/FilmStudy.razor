@@ -257,17 +257,36 @@ else if (_activeTab == "pbp")
                                 {
                                     @if (ActiveVisualizedPlay is not null)
                                     {
-                                        <div class="cb-vis-match-bar">
-                                            <CbBadge Variant="@(IsTaggedPlayVisualized ? CbVariant.Success : CbVariant.Info)">
-                                                @(IsTaggedPlayVisualized ? "Tagged Playbook Set" : "Auto-Matched Play")
-                                            </CbBadge>
-                                            <span class="cb-vis-reason">@ActiveVisualizedReason</span>
+                                        <div class="cb-vis-play-banner">
+                                            <div class="cb-vis-play-header">
+                                                <div class="cb-vis-play-title-group">
+                                                    <strong class="cb-vis-play-name">@ActiveVisualizedPlay.Name</strong>
+                                                    <CbBadge Variant="CbVariant.Neutral">@ActiveVisualizedPlay.Category</CbBadge>
+                                                    <CbBadge Variant="@(IsTaggedPlayVisualized ? CbVariant.Success : CbVariant.Info)">
+                                                        @(IsTaggedPlayVisualized ? "Tagged Set" : "Auto-Matched")
+                                                    </CbBadge>
+                                                </div>
+                                                <a class="cb-inline-link" href="@($"/playbook/{ActiveVisualizedPlay.Slug}")">
+                                                    Open in Sandbox ↗
+                                                </a>
+                                            </div>
+                                            <p class="cb-vis-play-summary">@ActiveVisualizedPlay.Summary</p>
+                                            <div class="cb-vis-play-meta">
+                                                <span><strong>Why matched:</strong> @ActiveVisualizedReason</span>
+                                            </div>
                                         </div>
 
                                         <PlayAnimator @key="ActiveVisualizedPlay.Slug"
                                                       Keyframes="@ActiveVisualizedPlay.Keyframes"
                                                       AriaLabel="@ActiveVisualizedPlay.Name"
                                                       Theme="CourtTheme.Chalkboard" />
+
+                                        @if (!string.IsNullOrWhiteSpace(ActiveVisualizedPlay.PrimaryRead))
+                                        {
+                                            <div class="cb-vis-read-box">
+                                                <strong>Primary Read:</strong> @ActiveVisualizedPlay.PrimaryRead
+                                            </div>
+                                        }
                                     }
                                     else
                                     {
