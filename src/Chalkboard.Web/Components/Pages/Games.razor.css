@@ -631,3 +631,78 @@
     color: var(--ec-text-muted, #64748b);
     font-size: 0.84rem;
 }
+
+/* Concluded / Upcoming view toggle */
+.cb-view-toggle {
+    display: inline-flex;
+    padding: 0.18rem;
+    border-radius: 999px;
+    background: var(--ec-bg-canvas, #f1f5f9);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    gap: 0.18rem;
+}
+
+.cb-view-pill {
+    border: none;
+    background: transparent;
+    color: var(--ec-text-muted, #475569);
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+.cb-view-pill.active {
+    background: #0f172a;
+    color: #f8fafc;
+}
+
+.cb-sb-record {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--ec-text-muted, #475569);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Upcoming Key Players to Watch two-column layout */
+.cb-key-players-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+@media (max-width: 720px) {
+    .cb-key-players-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.cb-key-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.cb-key-col-hdr {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ec-text-muted, #64748b);
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid var(--ec-border, #e2e8f0);
+}
+
+.cb-key-col-hdr.is-nyk {
+    color: #006bb6;
+}
+
+.cb-prior-links {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+}
