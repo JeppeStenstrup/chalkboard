@@ -191,3 +191,46 @@ internal sealed class IngestedFileConfiguration : IEntityTypeConfiguration<Inges
         builder.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
     }
 }
+
+internal sealed class PlayerSeasonStatConfiguration : IEntityTypeConfiguration<PlayerSeasonStatEntity>
+{
+    public void Configure(EntityTypeBuilder<PlayerSeasonStatEntity> builder)
+    {
+        builder.ToTable("PlayerSeasonStats");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.SeasonType).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.PlayerName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.Height).HasMaxLength(16);
+        builder.Property(x => x.Weight).HasMaxLength(16);
+        builder.Property(x => x.College).HasMaxLength(100);
+        builder.Property(x => x.Country).HasMaxLength(64);
+        builder.Property(x => x.DraftYear).HasMaxLength(16);
+        builder.Property(x => x.DraftRound).HasMaxLength(16);
+        builder.Property(x => x.DraftNumber).HasMaxLength(16);
+        builder.HasIndex(x => new { x.Season, x.SeasonType, x.PlayerId }).IsUnique();
+        builder.HasIndex(x => new { x.Season, x.TeamAbbreviation });
+    }
+}
+
+internal sealed class PlayerGameLogConfiguration : IEntityTypeConfiguration<PlayerGameLogEntity>
+{
+    public void Configure(EntityTypeBuilder<PlayerGameLogEntity> builder)
+    {
+        builder.ToTable("PlayerGameLogs");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.SeasonType).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.GameId).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameDate).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.Matchup).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.WinLoss).HasMaxLength(4);
+        builder.Property(x => x.PlayerName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.HasIndex(x => new { x.GameId, x.PlayerId }).IsUnique();
+        builder.HasIndex(x => new { x.Season, x.TeamAbbreviation });
+        builder.HasIndex(x => new { x.Season, x.PlayerId });
+        builder.HasIndex(x => new { x.Season, x.GameDate });
+    }
+}
