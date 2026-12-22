@@ -8,6 +8,7 @@ import time
 from .config import ScraperConfig
 from .fetchers import (
     fetch_games_and_pbp,
+    fetch_injuries,
     fetch_player_stats,
     fetch_playtypes,
     fetch_schedule,
@@ -52,6 +53,8 @@ def run_once(config: ScraperConfig) -> None:
             fetch_player_stats(config, requester, manifest)
         if "schedule" in config.jobs:
             fetch_schedule(config, requester, manifest)
+        if "injuries" in config.jobs:
+            fetch_injuries(config, requester, manifest)
     finally:
         # Always persist whatever progress completed so partial runs are resumable.
         sync_state.save(state_path)
