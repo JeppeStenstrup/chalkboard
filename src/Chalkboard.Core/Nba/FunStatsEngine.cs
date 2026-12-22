@@ -293,7 +293,7 @@ public static class FunStatsEngine
                 PlayerName: x.PlayerName,
                 TeamAbbreviation: x.TeamAbbreviation,
                 PrimaryMetric: $"{x.Count}× 40m+",
-                StatLine: $"High {x.MaxMin:0.0} MIN • {x.AvgPts:0.1} PPG in 40m+ games",
+                StatLine: $"High {x.MaxMin:0.0} MIN • {x.AvgPts:0.0} PPG in 40m+ games",
                 Context: "Ironman Watch",
                 IsFocusTeam: string.Equals(x.TeamAbbreviation, focusTeam, StringComparison.OrdinalIgnoreCase)))
             .ToList();
@@ -317,7 +317,7 @@ public static class FunStatsEngine
                 .Select(p => new FunStatRow(
                     PlayerName: p.PlayerName,
                     TeamAbbreviation: p.TeamAbbreviation,
-                    PrimaryMetric: $"{p.MinutesPerGame:0.1} MPG",
+                    PrimaryMetric: $"{p.MinutesPerGame:0.0} MPG",
                     StatLine: $"{p.TotalMinutes:N0} total min in {p.GamesPlayed} GP • {p.Pts:0.0} PPG",
                     Context: "MPG Leader",
                     IsFocusTeam: string.Equals(p.TeamAbbreviation, focusTeam, StringComparison.OrdinalIgnoreCase)))
@@ -435,7 +435,7 @@ public static class FunStatsEngine
             .Select(p => new FunStatRow(
                 PlayerName: p.PlayerName,
                 TeamAbbreviation: p.TeamAbbreviation,
-                PrimaryMetric: $"{p.ClutchPts:0.1} Clutch PPG",
+                PrimaryMetric: $"{p.ClutchPts:0.0} Clutch PPG",
                 StatLine: $"Clutch FG {FormatPct(p.ClutchFgPct)} • 3P {FormatPct(p.ClutchFg3Pct)} • +/- {FormatSignedNullable(p.ClutchPlusMinus)}",
                 Context: $"{p.ClutchGp} Clutch GP",
                 IsFocusTeam: IsFocus(p)))
@@ -459,7 +459,7 @@ public static class FunStatsEngine
                 PlayerName: p.PlayerName,
                 TeamAbbreviation: p.TeamAbbreviation,
                 PrimaryMetric: $"{p.FtaPerFga:0.00} FTA/FGA",
-                StatLine: $"{p.Pts:0.0} PPG on just {p.Fta:0.1} FTA/g • eFG {FormatPct(p.EfgPct)}",
+                StatLine: $"{p.Pts:0.0} PPG on just {p.Fta:0.0} FTA/g • eFG {FormatPct(p.EfgPct)}",
                 Context: "Pure Buckets",
                 IsFocusTeam: IsFocus(p)))
             .ToList();
@@ -479,8 +479,8 @@ public static class FunStatsEngine
             .Select(p => new FunStatRow(
                 PlayerName: p.PlayerName,
                 TeamAbbreviation: p.TeamAbbreviation,
-                PrimaryMetric: $"{p.Stocks:0.1} STOCKS",
-                StatLine: $"{p.Stl:0.1} STL + {p.Blk:0.1} BLK • DefRtg {FormatNum(p.DefRating)}",
+                PrimaryMetric: $"{p.Stocks:0.0} STOCKS",
+                StatLine: $"{p.Stl:0.0} STL + {p.Blk:0.0} BLK • DefRtg {FormatNum(p.DefRating)}",
                 Context: $"{p.MinutesPerGame:0.0} MPG",
                 IsFocusTeam: IsFocus(p)))
             .ToList();
@@ -524,7 +524,7 @@ public static class FunStatsEngine
                 PlayerName: p.PlayerName,
                 TeamAbbreviation: p.TeamAbbreviation,
                 PrimaryMetric: $"{p.AstToRatio:0.00} AST/TO",
-                StatLine: $"{p.Ast:0.1} AST vs {p.Tov:0.1} TOV • {p.Pts:0.0} PPG",
+                StatLine: $"{p.Ast:0.0} AST vs {p.Tov:0.0} TOV • {p.Pts:0.0} PPG",
                 Context: $"{p.GamesPlayed} GP",
                 IsFocusTeam: IsFocus(p)))
             .ToList();
@@ -562,7 +562,7 @@ public static class FunStatsEngine
             .Select(l => new FunStatRow(
                 PlayerName: l.PlayerName,
                 TeamAbbreviation: l.TeamAbbreviation,
-                PrimaryMetric: $"{l.GameScore:0.1} GmSc",
+                PrimaryMetric: $"{l.GameScore:0.0} GmSc",
                 StatLine: $"{l.Pts} PTS • {l.Reb} REB • {l.Ast} AST • {l.Fgm}/{l.Fga} FG",
                 Context: $"{l.GameDate} • {l.Matchup} ({l.WinLoss ?? "—"})",
                 IsFocusTeam: IsFocus(l)))
@@ -821,8 +821,8 @@ public static class FunStatsEngine
             .Select(x => new FunStatRow(
                 PlayerName: x.Player.PlayerName,
                 TeamAbbreviation: x.Player.TeamAbbreviation,
-                PrimaryMetric: $"+{x.Delta:0.1} PPG",
-                StatLine: $"Last 5: {x.Last5Pts:0.1} PPG vs Season: {x.Player.Pts:0.1} PPG",
+                PrimaryMetric: $"+{x.Delta:0.0} PPG",
+                StatLine: $"Last 5: {x.Last5Pts:0.0} PPG vs Season: {x.Player.Pts:0.0} PPG",
                 Context: "Heating Up",
                 IsFocusTeam: IsFocus(x.Player.TeamAbbreviation)))
             .ToList();
@@ -842,8 +842,8 @@ public static class FunStatsEngine
             .Select(x => new FunStatRow(
                 PlayerName: x.Player.PlayerName,
                 TeamAbbreviation: x.Player.TeamAbbreviation,
-                PrimaryMetric: $"{x.Delta:0.1} PPG",
-                StatLine: $"Last 5: {x.Last5Pts:0.1} PPG vs Season: {x.Player.Pts:0.1} PPG",
+                PrimaryMetric: $"{x.Delta:0.0} PPG",
+                StatLine: $"Last 5: {x.Last5Pts:0.0} PPG vs Season: {x.Player.Pts:0.0} PPG",
                 Context: "Cooling Down",
                 IsFocusTeam: IsFocus(x.Player.TeamAbbreviation)))
             .ToList();
@@ -904,5 +904,5 @@ public static class FunStatsEngine
     private static string FormatPct(double? ratio) => ratio.HasValue ? $"{ratio.Value * 100.0:0.0}%" : "—";
     private static string FormatNum(double? val) => val.HasValue ? val.Value.ToString("0.0") : "—";
     private static string FormatSignedInt(int val) => val > 0 ? $"+{val}" : val.ToString();
-    private static string FormatSignedNullable(double? val) => val.HasValue ? (val.Value > 0 ? $"+{val.Value:0.1}" : $"{val.Value:0.1}") : "—";
+    private static string FormatSignedNullable(double? val) => val.HasValue ? (val.Value > 0 ? $"+{val.Value:0.0}" : $"{val.Value:0.0}") : "—";
 }

@@ -288,7 +288,7 @@ else if (_games is not null)
                                                         <strong>@p.PlayerName</strong>
                                                     </a>
                                                     <span class="cb-team-chip @(IsFocusTeam(p.TeamAbbreviation) ? "is-nyk" : "")">@p.TeamAbbreviation</span>
-                                                    <span class="cb-perf-gmsc">@p.GameScore.ToString("0.1") <CbAbbr Term="GmSc" /></span>
+                                                    <span class="cb-perf-gmsc">@p.GameScore.ToString("0.0") <CbAbbr Term="GmSc" /></span>
                                                 </div>
                                                 <div class="cb-perf-line">
                                                     <CbRichStatText Text="@($"{p.Pts} PTS • {p.Reb} REB • {p.Ast} AST • {p.Stl} STL • {p.Blk} BLK • {(p.PlusMinus >= 0 ? "+" : "")}{p.PlusMinus} +/-")" />
