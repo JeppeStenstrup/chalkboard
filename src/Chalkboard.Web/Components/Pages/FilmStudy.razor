@@ -160,7 +160,12 @@ else if (_activeTab == "pbp")
                                                 <div class="cb-pbp-badges">
                                                     @if (!string.IsNullOrWhiteSpace(ev.TeamAbbreviation))
                                                     {
-                                                        <CbBadge Variant="CbVariant.Neutral">@ev.TeamAbbreviation</CbBadge>
+                                                        <a class="cb-bref-link"
+                                                           href="@($"/teams/{ev.TeamAbbreviation.ToLowerInvariant()}")"
+                                                           @onclick:stopPropagation="true"
+                                                           title="View @ev.TeamAbbreviation roster">
+                                                            <CbBadge Variant="CbVariant.Neutral">@ev.TeamAbbreviation</CbBadge>
+                                                        </a>
                                                     }
                                                     @if (ev.IsClutch)
                                                     {
@@ -208,8 +213,15 @@ else if (_activeTab == "pbp")
                                             @PlayByPlayPlayMatcher.FormatInGameTimestamp(_selectedEvent.Period, _selectedEvent.FormattedClock)
                                         </span>
                                         <span class="cb-ts-score">
-                                            @_timeline.Game.AwayTeamAbbreviation @_selectedEvent.ScoreAway – @_selectedEvent.ScoreHome @_timeline.Game.HomeTeamAbbreviation
+                                            <a class="cb-bref-link" href="@($"/teams/{_timeline.Game.AwayTeamAbbreviation.ToLowerInvariant()}")">@_timeline.Game.AwayTeamAbbreviation</a>
+                                            @_selectedEvent.ScoreAway – @_selectedEvent.ScoreHome
+                                            <a class="cb-bref-link" href="@($"/teams/{_timeline.Game.HomeTeamAbbreviation.ToLowerInvariant()}")">@_timeline.Game.HomeTeamAbbreviation</a>
                                         </span>
+                                        <a class="cb-nba-video-link"
+                                           href="@($"/games/{_timeline.Game.GameId}")"
+                                           title="Open full game overview">
+                                            Game Overview
+                                        </a>
                                         <a class="cb-nba-video-link"
                                            href="@PlayByPlayPlayMatcher.BuildNbaPlayByPlayUrl(_timeline.Game.GameId, _selectedEvent.Period)"
                                            target="_blank"
@@ -260,7 +272,9 @@ else if (_activeTab == "pbp")
                                         <div class="cb-vis-play-banner">
                                             <div class="cb-vis-play-header">
                                                 <div class="cb-vis-play-title-group">
-                                                    <strong class="cb-vis-play-name">@ActiveVisualizedPlay.Name</strong>
+                                                    <a class="cb-vis-play-name cb-bref-link" href="@($"/playbook/{ActiveVisualizedPlay.Slug}")">
+                                                        <strong>@ActiveVisualizedPlay.Name</strong>
+                                                    </a>
                                                     <CbBadge Variant="CbVariant.Neutral">@ActiveVisualizedPlay.Category</CbBadge>
                                                     <CbBadge Variant="@(IsTaggedPlayVisualized ? CbVariant.Success : CbVariant.Info)">
                                                         @(IsTaggedPlayVisualized ? "Tagged Set" : "Auto-Matched")

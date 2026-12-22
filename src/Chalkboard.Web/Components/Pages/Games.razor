@@ -124,7 +124,7 @@ else if (_games is not null)
                         <div class="cb-scoreboard">
                             <div class="cb-sb-team @(game.AwayScore > game.HomeScore ? "is-winner" : "") @(IsFocusTeam(game.AwayTeamAbbreviation) ? "is-nyk" : "")">
                                 <span class="cb-sb-tag">Away</span>
-                                <span class="cb-sb-abbr">@game.AwayTeamAbbreviation</span>
+                                <a class="cb-sb-abbr cb-bref-link" href="@($"/teams/{game.AwayTeamAbbreviation.ToLowerInvariant()}")" title="View @game.AwayTeamAbbreviation roster">@game.AwayTeamAbbreviation</a>
                                 <span class="cb-sb-pts">@game.AwayScore</span>
                             </div>
 
@@ -147,7 +147,7 @@ else if (_games is not null)
 
                             <div class="cb-sb-team @(game.HomeScore > game.AwayScore ? "is-winner" : "") @(IsFocusTeam(game.HomeTeamAbbreviation) ? "is-nyk" : "")">
                                 <span class="cb-sb-tag">Home</span>
-                                <span class="cb-sb-abbr">@game.HomeTeamAbbreviation</span>
+                                <a class="cb-sb-abbr cb-bref-link" href="@($"/teams/{game.HomeTeamAbbreviation.ToLowerInvariant()}")" title="View @game.HomeTeamAbbreviation roster">@game.HomeTeamAbbreviation</a>
                                 <span class="cb-sb-pts">@game.HomeScore</span>
                             </div>
                         </div>
@@ -163,9 +163,9 @@ else if (_games is not null)
                     </CbCardHeader>
                     <CbCardBody>
                         <div class="cb-mo-header">
-                            <span class="cb-mo-team-left @(IsFocusTeam(game.AwayTeamAbbreviation) ? "is-nyk" : "")">@game.AwayTeamAbbreviation (Away)</span>
+                            <a class="cb-mo-team-left cb-bref-link @(IsFocusTeam(game.AwayTeamAbbreviation) ? "is-nyk" : "")" href="@($"/teams/{game.AwayTeamAbbreviation.ToLowerInvariant()}")">@game.AwayTeamAbbreviation (Away)</a>
                             <span class="cb-mo-center-label">Stat</span>
-                            <span class="cb-mo-team-right @(IsFocusTeam(game.HomeTeamAbbreviation) ? "is-nyk" : "")">@game.HomeTeamAbbreviation (Home)</span>
+                            <a class="cb-mo-team-right cb-bref-link @(IsFocusTeam(game.HomeTeamAbbreviation) ? "is-nyk" : "")" href="@($"/teams/{game.HomeTeamAbbreviation.ToLowerInvariant()}")">@game.HomeTeamAbbreviation (Home)</a>
                         </div>
 
                         <div class="cb-mo-rows">
@@ -229,7 +229,9 @@ else if (_games is not null)
                                         <div class="cb-exec-row">
                                             <div class="cb-exec-top">
                                                 <div class="cb-exec-title">
-                                                    <strong>@play.PlayName</strong>
+                                                    <a class="cb-bref-link" href="@($"/playbook/{play.PlaySlug}")" title="Open @play.PlayName in Playbook Sandbox">
+                                                        <strong>@play.PlayName</strong>
+                                                    </a>
                                                     <span class="cb-exec-ratio @pctClass">@play.Made/@play.Attempts</span>
                                                     <span class="cb-exec-pct">(@play.FgPct.ToString("0.0")% • @play.Points PTS)</span>
                                                 </div>
