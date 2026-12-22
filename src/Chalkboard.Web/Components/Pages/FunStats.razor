@@ -74,6 +74,14 @@ else if (_report is not null)
         }
     </div>
 
+    <div class="cb-glossary-bar cb-no-print">
+        <span class="cb-glossary-label">Hover any stat:</span>
+        @foreach (var term in GlossaryQuickTerms)
+        {
+            <span class="cb-glossary-chip"><CbAbbr Term="@term" /></span>
+        }
+    </div>
+
     @if (_activeTab == "digest")
     {
         <div class="cb-digest-section">
@@ -107,10 +115,10 @@ else if (_report is not null)
 
                 <div class="cb-finder-presets">
                     <span class="cb-preset-label">Try a fun query:</span>
-                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetFloorGeneral">25+ PTS &amp; 7+ AST &amp; &le;2.5 TOV</button>
-                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetStretchBig">20+ PTS &amp; 10+ REB &amp; 40%+ 3P</button>
-                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetZeroTovGame">30+ PTS &amp; 0 TOV Game</button>
-                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetStocksGame">5+ Stocks &amp; 20+ PTS Game</button>
+                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetFloorGeneral">25+ <CbAbbr Term="PTS" /> &amp; 7+ <CbAbbr Term="AST" /> &amp; &le;2.5 <CbAbbr Term="TOV" /></button>
+                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetStretchBig">20+ <CbAbbr Term="PTS" /> &amp; 10+ <CbAbbr Term="REB" /> &amp; 40%+ <CbAbbr Term="3P%" Label="3P" /></button>
+                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetZeroTovGame">30+ <CbAbbr Term="PTS" /> &amp; 0 <CbAbbr Term="TOV" /> Game</button>
+                    <button type="button" class="cb-preset-chip" @onclick="ApplyFinderPresetStocksGame">5+ <CbAbbr Term="STOCKS" Label="Stocks" /> &amp; 20+ <CbAbbr Term="PTS" /> Game</button>
                 </div>
             </div>
 
@@ -137,6 +145,12 @@ else if (_report is not null)
                     </CbButton>
                 }
             </div>
+            @if (BasketballGlossary.Describe(StatFieldCatalog.GetLabel(_newStatKey)) is { } finderHint)
+            {
+                <div class="cb-stat-hint">
+                    <strong>@StatFieldCatalog.GetLabel(_newStatKey):</strong> @finderHint
+                </div>
+            }
 
             @if (_finderRules.Count > 0)
             {
@@ -247,6 +261,11 @@ else if (_report is not null)
         ("finder", "Custom Stat Finder"),
         ("all", "All Boards"),
         ("digest", "Printable / Markdown Digest")
+    ];
+
+    private static readonly string[] GlossaryQuickTerms =
+    [
+        "GmSc", "TS%", "eFG%", "USG%", "AST/TO", "STOCKS", "DD2", "TD3", "FTA/FGA", "MPG", "+/-", "PIE%", "Clutch"
     ];
 
     private string _markdownDigest = string.Empty;

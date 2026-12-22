@@ -1,0 +1,5 @@
+@namespace Chalkboard.Components
+
+<abbr class="cb-abbr @(!string.IsNullOrWhiteSpace(ResolvedDescription) ? "has-tip" : "") @Class"
+      title="@ResolvedDescription"
+      data-tooltip="@ResolvedDescription">@(Label ?? Term)</abbr>

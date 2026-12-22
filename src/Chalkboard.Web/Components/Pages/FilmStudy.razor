@@ -93,7 +93,7 @@ else if (_activeTab == "pbp")
                 All Events
             </button>
             <button type="button" class="cb-lev-pill @(_leverageFilter == "clutch" ? "active" : "")" @onclick="@(() => _leverageFilter = "clutch")">
-                Clutch Time (Last 5m, &le;5 margin)
+                <CbAbbr Term="Clutch" Label="Clutch Time" /> (Last 5m, &le;5 margin)
             </button>
             <button type="button" class="cb-lev-pill @(_leverageFilter == "runs" ? "active" : "")" @onclick="@(() => _leverageFilter = "runs")">
                 Scoring Runs (@(_timeline?.ScoringRunEventCount ?? 0))

@@ -96,11 +96,11 @@ else if (_entities is not null)
                                             }
                                         </div>
                                         <div class="cb-pt-metrics">
-                                            <span class="cb-pt-freq">@pt.FrequencyPct.ToString("0.0")% Freq</span>
-                                            <span class="cb-pt-ppp @GetPppClass(pt.PointsPerPossession)">@pt.PointsPerPossession.ToString("0.00") PPP</span>
+                                            <span class="cb-pt-freq">@pt.FrequencyPct.ToString("0.0")% <CbAbbr Term="Freq" /></span>
+                                            <span class="cb-pt-ppp @GetPppClass(pt.PointsPerPossession)">@pt.PointsPerPossession.ToString("0.00") <CbAbbr Term="PPP" /></span>
                                             @if (pt.Percentile.HasValue)
                                             {
-                                                <CbBadge Variant="@GetPercentileVariant(pt.Percentile.Value)">@(pt.Percentile.Value.ToString("0"))th %ile</CbBadge>
+                                                <CbBadge Variant="@GetPercentileVariant(pt.Percentile.Value)">@(pt.Percentile.Value.ToString("0"))th <CbAbbr Term="%ile" /></CbBadge>
                                             }
                                         </div>
                                     </div>
@@ -108,14 +108,14 @@ else if (_entities is not null)
                                         <div class="cb-pt-bar-fill" style="width: @($"{barWidth:0.#}%")"></div>
                                     </div>
                                     <div class="cb-pt-row-sub">
-                                        <span>@pt.PossessionsPerGame.ToString("0.0") poss/g</span>
+                                        <span>@pt.PossessionsPerGame.ToString("0.0") <CbAbbr Term="poss/g" /></span>
                                         @if (pt.EfgPct.HasValue)
                                         {
-                                            <span>• eFG% @pt.EfgPct.Value.ToString("0.0")%</span>
+                                            <span>• <CbAbbr Term="eFG%" /> @pt.EfgPct.Value.ToString("0.0")%</span>
                                         }
                                         @if (pt.PointsPerGame.HasValue)
                                         {
-                                            <span>• @pt.PointsPerGame.Value.ToString("0.0") pts/g</span>
+                                            <span>• @pt.PointsPerGame.Value.ToString("0.0") <CbAbbr Term="pts/g" /></span>
                                         }
                                     </div>
                                 </button>
@@ -150,7 +150,7 @@ else if (_entities is not null)
                                     <span class="cb-pt-kpi-val">@_selectedPlayType.FrequencyPct.ToString("0.0")%</span>
                                 </div>
                                 <div class="cb-pt-kpi">
-                                    <span class="cb-pt-kpi-label">PPP</span>
+                                    <span class="cb-pt-kpi-label"><CbAbbr Term="PPP" /></span>
                                     <span class="cb-pt-kpi-val">@_selectedPlayType.PointsPerPossession.ToString("0.00")</span>
                                 </div>
                                 <div class="cb-pt-kpi">

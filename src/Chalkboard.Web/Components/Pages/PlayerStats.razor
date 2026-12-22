@@ -89,7 +89,7 @@ else if (_options is not null)
             </label>
 
             <label class="cb-filter-field cb-filter-sm">
-                <span>Min GP</span>
+                <span>Min <CbAbbr Term="GP" /></span>
                 <input type="number"
                        class="cb-native-input"
                        min="0"
@@ -99,7 +99,7 @@ else if (_options is not null)
             </label>
 
             <label class="cb-filter-field cb-filter-sm">
-                <span>Min MPG</span>
+                <span>Min <CbAbbr Term="MPG" /></span>
                 <input type="number"
                        class="cb-native-input"
                        min="0"
@@ -132,16 +132,22 @@ else if (_options is not null)
             </CbButton>
 
             <div class="cb-rule-presets">
-                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("pts", 20))">20+ PPG</button>
-                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("fg3_pct", 40))">40%+ 3P</button>
-                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("ts_pct", 60))">60%+ TS</button>
-                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("dd2", 10))">10+ DD2</button>
+                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("pts", 20))">20+ <CbAbbr Term="PPG" /></button>
+                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("fg3_pct", 40))">40%+ <CbAbbr Term="3P%" Label="3P" /></button>
+                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("ts_pct", 60))">60%+ <CbAbbr Term="TS%" Label="TS" /></button>
+                <button type="button" class="cb-preset-chip" @onclick="@(() => ApplyPresetAsync("dd2", 10))">10+ <CbAbbr Term="DD2" /></button>
                 @if (_rules.Count > 0 || !string.IsNullOrWhiteSpace(_searchTerm) || _minGp > 0 || _minMinutes > 0)
                 {
                     <button type="button" class="cb-preset-chip is-reset" @onclick="ResetFiltersAsync">Clear All</button>
                 }
             </div>
         </div>
+        @if (BasketballGlossary.Describe(StatFieldCatalog.GetLabel(_newRuleStat)) is { } selectedStatHint)
+        {
+            <div class="cb-stat-hint">
+                <strong>@StatFieldCatalog.GetLabel(_newRuleStat):</strong> @selectedStatHint
+            </div>
+        }
 
         @if (_rules.Count > 0)
         {

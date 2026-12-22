@@ -259,3 +259,9 @@
     box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
     pointer-events: none;
 }
+
+.cb-stat-hint {
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+    line-height: 1.35;
+}

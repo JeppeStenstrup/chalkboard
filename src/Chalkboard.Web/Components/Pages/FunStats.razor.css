@@ -294,3 +294,40 @@
     color: var(--ec-text-muted, #64748b);
     font-size: 0.82rem;
 }
+
+.cb-glossary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 1rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    background: var(--ec-bg-surface, #ffffff);
+    border: 1px solid var(--ec-border, #e2e8f0);
+}
+
+.cb-glossary-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ec-text-muted, #64748b);
+    margin-right: 0.2rem;
+}
+
+.cb-glossary-chip {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.15rem 0.45rem;
+    border-radius: 6px;
+    background: var(--ec-bg-canvas, #f8fafc);
+    border: 1px solid var(--ec-border-subtle, #e2e8f0);
+    color: var(--ec-text, #0f172a);
+}
+
+.cb-stat-hint {
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+    line-height: 1.35;
+}

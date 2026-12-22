@@ -1,8 +1,8 @@
 @namespace Chalkboard.Components
 
-<th class="ec-sort-th @(Numeric ? "ec-num" : "") @(IsActive ? "is-active" : "") @(!string.IsNullOrWhiteSpace(Title) ? "has-tooltip" : "") @Class"
-    title="@Title"
-    data-tooltip="@Title">
+<th class="ec-sort-th @(Numeric ? "ec-num" : "") @(IsActive ? "is-active" : "") @(!string.IsNullOrWhiteSpace(ResolvedTitle) ? "has-tooltip" : "") @Class"
+    title="@ResolvedTitle"
+    data-tooltip="@ResolvedTitle">
     <button type="button" class="ec-sort-btn @(Numeric ? "is-numeric" : "")" @onclick="HandleClickAsync">
         <span class="ec-sort-label">@Label</span>
         <span class="ec-sort-arrow" aria-hidden="true">
