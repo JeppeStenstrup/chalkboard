@@ -42,8 +42,8 @@
     flex-direction: column;
     gap: 0.6rem;
     position: sticky;
-    top: 1rem;
-    max-height: calc(100vh - 180px);
+    top: calc(var(--ec-navbar-height, 60px) + 1rem);
+    max-height: min(640px, calc(100vh - var(--ec-navbar-height, 60px) - 2.5rem));
 }
 
 .cb-play-search {
@@ -54,6 +54,7 @@
     background: var(--ec-surface-1, #ffffff);
     color: var(--ec-text, #0f172a);
     font-size: 0.85rem;
+    flex-shrink: 0;
 }
 
 .cb-play-list {
@@ -61,7 +62,9 @@
     flex-direction: column;
     gap: 0.5rem;
     overflow-y: auto;
-    padding-right: 0.3rem;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 2px 0.4rem 4px 2px;
     min-height: 0;
     flex: 1;
 }

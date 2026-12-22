@@ -106,7 +106,9 @@
     gap: 0.45rem;
     max-height: 68vh;
     overflow-y: auto;
-    padding-right: 0.25rem;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding-right: 0.35rem;
 }
 
 .cb-pbp-row {
@@ -363,7 +365,7 @@
     flex-direction: column;
     gap: 1rem;
     position: sticky;
-    top: 1rem;
+    top: calc(var(--ec-navbar-height, 60px) + 1rem);
 }
 
 @media (max-width: 1020px) {
