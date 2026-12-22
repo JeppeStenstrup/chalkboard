@@ -206,17 +206,84 @@ else if (_games is not null)
                 <!-- Plays / Total Execution Breakdown & Highlights Grid -->
                 <div class="cb-game-lower-grid">
                     <CbCard>
-                        <CbCardHeader Title="@($"Plays / Total — {ActivePlays.TotalMade}/{ActivePlays.TotalAttempts} ({ActivePlays.TotalFgPct:0.0}% FG)")">
+                        <CbCardHeader Title="@PlaysCardTitle">
                             <Actions>
                                 <div class="cb-play-scope-pills">
-                                    <button type="button" class="cb-scope-pill @(_playTeamScope == "all" ? "active" : "")" @onclick="@(() => _playTeamScope = "all")">Both</button>
+                                    <button type="button" class="cb-scope-pill @(_playTeamScope == "h2h" ? "active" : "")" @onclick="@(() => _playTeamScope = "h2h")">Head-to-Head</button>
                                     <button type="button" class="cb-scope-pill @(_playTeamScope == "away" ? "active" : "")" @onclick="@(() => _playTeamScope = "away")">@game.AwayTeamAbbreviation</button>
                                     <button type="button" class="cb-scope-pill @(_playTeamScope == "home" ? "active" : "")" @onclick="@(() => _playTeamScope = "home")">@game.HomeTeamAbbreviation</button>
                                 </div>
                             </Actions>
                         </CbCardHeader>
                         <CbCardBody>
-                            @if (ActivePlays.Plays.Count == 0)
+                            @if (_playTeamScope == "h2h")
+                            {
+                                @if (HeadToHeadPlays.Count == 0)
+                                {
+                                    <p class="cb-muted">No matched field-goal plays for this game yet.</p>
+                                }
+                                else
+                                {
+                                    <div class="cb-h2h-header">
+                                        <span class="cb-h2h-col-left @(IsFocusTeam(game.AwayTeamAbbreviation) ? "is-nyk" : "")">
+                                            @game.AwayTeamAbbreviation (@bd.AwayPlays.TotalMade/@bd.AwayPlays.TotalAttempts)
+                                        </span>
+                                        <span class="cb-h2h-col-mid">Play</span>
+                                        <span class="cb-h2h-col-right @(IsFocusTeam(game.HomeTeamAbbreviation) ? "is-nyk" : "")">
+                                            @game.HomeTeamAbbreviation (@bd.HomePlays.TotalMade/@bd.HomePlays.TotalAttempts)
+                                        </span>
+                                    </div>
+                                    <div class="cb-h2h-list">
+                                        @foreach (var item in HeadToHeadPlays)
+                                        {
+                                            var awayPctClass = item.Away is null ? "" : item.Away.FgPct >= 55 ? "is-hot" : item.Away.FgPct >= 42 ? "is-mid" : "is-cold";
+                                            var homePctClass = item.Home is null ? "" : item.Home.FgPct >= 55 ? "is-hot" : item.Home.FgPct >= 42 ? "is-mid" : "is-cold";
+                                            <div class="cb-h2h-row">
+                                                <div class="cb-h2h-cell cb-h2h-left">
+                                                    @if (item.Away is not null)
+                                                    {
+                                                        <a class="cb-inline-link is-muted cb-h2h-ts"
+                                                           href="@($"/film-study/{game.GameId}/{item.Away.SampleActionNumber}")"
+                                                           title="Watch @game.AwayTeamAbbreviation @item.PlayName in Film Study">
+                                                            @item.Away.SampleTimestamp ↗
+                                                        </a>
+                                                        <span class="cb-exec-ratio @awayPctClass">@item.Away.Made/@item.Away.Attempts</span>
+                                                        <span class="cb-exec-pct">(@item.Away.FgPct.ToString("0.0")%)</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="cb-muted">—</span>
+                                                    }
+                                                </div>
+
+                                                <div class="cb-h2h-play-mid">
+                                                    <a class="cb-bref-link" href="@($"/playbook/{item.PlaySlug}")" title="Open @item.PlayName in Playbook Sandbox">
+                                                        <strong>@item.PlayName</strong>
+                                                    </a>
+                                                </div>
+
+                                                <div class="cb-h2h-cell cb-h2h-right">
+                                                    @if (item.Home is not null)
+                                                    {
+                                                        <span class="cb-exec-ratio @homePctClass">@item.Home.Made/@item.Home.Attempts</span>
+                                                        <span class="cb-exec-pct">(@item.Home.FgPct.ToString("0.0")%)</span>
+                                                        <a class="cb-inline-link is-muted cb-h2h-ts"
+                                                           href="@($"/film-study/{game.GameId}/{item.Home.SampleActionNumber}")"
+                                                           title="Watch @game.HomeTeamAbbreviation @item.PlayName in Film Study">
+                                                            @item.Home.SampleTimestamp ↗
+                                                        </a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="cb-muted">—</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            }
+                            else if (ActivePlays.Plays.Count == 0)
                             {
                                 <p class="cb-muted">No matched field-goal plays for this selection.</p>
                             }
@@ -336,7 +403,7 @@ else if (_games is not null)
     private bool _pbpOnly;
     private string? _selectedGameId;
     private GameOverviewResult? _overview;
-    private string _playTeamScope = "all";
+    private string _playTeamScope = "h2h";
     private bool _isInitialized;
     private bool _isIngesting;
     private string? _errorMessage;
@@ -360,6 +427,36 @@ else if (_games is not null)
                 q = q.Where(g => g.EventCount > 0);
             }
             return q;
+        }
+    }
+
+    private sealed record HeadToHeadPlayRow(string PlaySlug, string PlayName, PlayExecutionRow? Away, PlayExecutionRow? Home);
+
+    private string PlaysCardTitle => _overview is null
+        ? "Plays / Total"
+        : _playTeamScope switch
+        {
+            "away" => $"{_overview.Game.AwayTeamAbbreviation} Plays / Total — {_overview.Breakdown.AwayPlays.TotalMade}/{_overview.Breakdown.AwayPlays.TotalAttempts} ({_overview.Breakdown.AwayPlays.TotalFgPct:0.0}% FG)",
+            "home" => $"{_overview.Game.HomeTeamAbbreviation} Plays / Total — {_overview.Breakdown.HomePlays.TotalMade}/{_overview.Breakdown.HomePlays.TotalAttempts} ({_overview.Breakdown.HomePlays.TotalFgPct:0.0}% FG)",
+            _ => $"Plays / Total — Head-to-Head"
+        };
+
+    private IReadOnlyList<HeadToHeadPlayRow> HeadToHeadPlays
+    {
+        get
+        {
+            if (_overview is null) return [];
+            var awayMap = _overview.Breakdown.AwayPlays.Plays.ToDictionary(p => p.PlaySlug, StringComparer.OrdinalIgnoreCase);
+            var homeMap = _overview.Breakdown.HomePlays.Plays.ToDictionary(p => p.PlaySlug, StringComparer.OrdinalIgnoreCase);
+            var slugs = _overview.Breakdown.AllPlays.Plays.Select(p => (p.PlaySlug, p.PlayName));
+
+            return slugs
+                .Select(s => new HeadToHeadPlayRow(
+                    s.PlaySlug,
+                    s.PlayName,
+                    awayMap.GetValueOrDefault(s.PlaySlug),
+                    homeMap.GetValueOrDefault(s.PlaySlug)))
+                .ToList();
         }
     }
 
@@ -459,7 +556,7 @@ else if (_games is not null)
         }
 
         _overview = overview;
-        _playTeamScope = "all";
+        _playTeamScope = "h2h";
     }
 
     private async Task SelectGameAsync(string gameId)
