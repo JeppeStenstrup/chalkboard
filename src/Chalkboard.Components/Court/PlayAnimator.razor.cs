@@ -21,6 +21,7 @@ public partial class PlayAnimator : CbComponentBase, IAsyncDisposable
     [Parameter] public string AriaLabel { get; set; } = "Animated NBA play diagram";
     [Parameter] public bool ShowDefense { get; set; } = true;
     [Parameter] public bool ShowActions { get; set; } = true;
+    [Parameter] public bool ShowShotIndicator { get; set; }
     [Parameter] public bool ShowControls { get; set; } = true;
     [Parameter] public bool HideCaptions { get; set; }
     [Parameter] public bool AutoPlay { get; set; }
@@ -29,6 +30,8 @@ public partial class PlayAnimator : CbComponentBase, IAsyncDisposable
     [Parameter] public string? WrongPlayerId { get; set; }
     [Parameter] public EventCallback<int> OnStepChanged { get; set; }
     [Parameter] public EventCallback<string> OnPlayerClick { get; set; }
+
+    protected bool IsLastStep => Keyframes.Count > 0 && _currentStep == Keyframes.Count - 1;
 
     protected PlayKeyframe? CurrentFrame =>
         Keyframes.Count > 0 && _currentStep >= 0 && _currentStep < Keyframes.Count

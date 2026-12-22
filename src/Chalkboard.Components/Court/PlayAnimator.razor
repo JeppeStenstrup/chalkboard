@@ -98,6 +98,29 @@
 
             @if (ResolveBallPosition(CurrentFrame) is var (bx, by))
             {
+                @if (ShowActions && ShowShotIndicator && IsLastStep)
+                {
+                    var shotSegment = NbaCourtGeometry.TrimSegment(
+                        bx,
+                        by,
+                        NbaCourtGeometry.RimSvgX,
+                        NbaCourtGeometry.RimSvgY,
+                        startInset: 9.0,
+                        endInset: 10.0);
+                    <g class="cb-shot-indicator-layer">
+                        <circle cx="@NbaCourtGeometry.Fmt(NbaCourtGeometry.RimSvgX)"
+                                cy="@NbaCourtGeometry.Fmt(NbaCourtGeometry.RimSvgY)"
+                                r="12"
+                                class="cb-shot-rim-ring" />
+                        <line x1="@NbaCourtGeometry.Fmt(shotSegment.X1)"
+                              y1="@NbaCourtGeometry.Fmt(shotSegment.Y1)"
+                              x2="@NbaCourtGeometry.Fmt(shotSegment.X2)"
+                              y2="@NbaCourtGeometry.Fmt(shotSegment.Y2)"
+                              class="cb-action-shot"
+                              marker-end="url(#@($"{_markerPrefix}-arrow-shot"))" />
+                    </g>
+                }
+
                 <g @key="@("basketball")"
                    class="cb-ball"
                    style="@PlayerTransformStyle(bx, by)">

@@ -12,6 +12,7 @@ public partial class HalfCourt : CbComponentBase
     protected string CutMarkerId => $"{MarkerPrefix}-arrow-cut";
     protected string PassMarkerId => $"{MarkerPrefix}-arrow-pass";
     protected string DribbleMarkerId => $"{MarkerPrefix}-arrow-dribble";
+    protected string ShotMarkerId => $"{MarkerPrefix}-arrow-shot";
 
     protected string ThemeClass => Theme == CourtTheme.Hardwood
         ? "cb-court-hardwood"

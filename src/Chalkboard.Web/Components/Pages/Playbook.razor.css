@@ -240,3 +240,8 @@
     background: #64748b;
     border-right: 4px solid #0f172a;
 }
+
+.cb-swatch-shot {
+    border-top: 3px dashed #22c55e;
+    height: 0;
+}
