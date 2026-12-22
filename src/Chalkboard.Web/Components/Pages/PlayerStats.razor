@@ -26,7 +26,7 @@
         }
     </Badges>
     <Actions>
-        <div class="cb-quick-team-toggle">
+        <div class="cb-quick-team-toggle cb-no-print">
             <CbButton Variant="@(IsKnicksSelected ? CbVariant.Primary : CbVariant.Default)"
                       Size="CbSize.Sm"
                       OnClick="@SelectKnicksAsync">
@@ -37,6 +37,12 @@
                       OnClick="@SelectAllTeamsAsync">
                 All NBA
             </CbButton>
+            @if (_result is not null && _result.MatchingCount > 0)
+            {
+                <a class="cb-export-link" href="@CsvExportUrl" download>
+                    Export CSV
+                </a>
+            }
         </div>
     </Actions>
 </CbPageHeader>
@@ -356,6 +362,34 @@ else if (_options is not null)
     private string? _errorMessage;
 
     private bool IsKnicksSelected => string.Equals(_selectedTeam, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+
+    private string CsvExportUrl
+    {
+        get
+        {
+            var qs = new List<string>();
+            if (!string.IsNullOrWhiteSpace(_selectedTeam)) qs.Add($"team={Uri.EscapeDataString(_selectedTeam)}");
+            if (!string.IsNullOrWhiteSpace(_searchTerm)) qs.Add($"search={Uri.EscapeDataString(_searchTerm)}");
+            if (_minGp > 0) qs.Add($"minGp={_minGp}");
+            if (_minMinutes > 0) qs.Add($"minMpg={_minMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            qs.Add($"sortBy={Uri.EscapeDataString(_sortBy)}");
+            qs.Add($"desc={(_sortDescending ? "true" : "false")}");
+            foreach (var r in _rules)
+            {
+                var opCode = r.Operator switch
+                {
+                    StatComparisonOperator.GreaterThanOrEqual => "gte",
+                    StatComparisonOperator.LessThanOrEqual => "lte",
+                    StatComparisonOperator.Equal => "eq",
+                    _ => "gte"
+                };
+                var encoded = $"{r.StatKey}:{opCode}:{r.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                qs.Add($"rule={Uri.EscapeDataString(encoded)}");
+            }
+
+            return $"/api/stats/export.csv?{string.Join("&", qs)}";
+        }
+    }
 
     private IReadOnlyList<PlayerSeasonStatDto> VisiblePlayers => _result is null
         ? []
