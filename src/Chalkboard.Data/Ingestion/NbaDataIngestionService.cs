@@ -59,6 +59,8 @@ public sealed class NbaDataIngestionService(
                 "play_types" => await IngestPlayTypesAsync(fullPath, cancellationToken),
                 "games" => await IngestGamesAsync(fullPath, cancellationToken),
                 "pbp" => await IngestPbpAsync(fullPath, manifest.Season, cancellationToken),
+                "player_season_stats" => await IngestPlayerSeasonStatsAsync(fullPath, cancellationToken),
+                "player_game_logs" => await IngestPlayerGameLogsAsync(fullPath, cancellationToken),
                 _ => Result.Success(0)
             };
 
@@ -372,14 +374,162 @@ public sealed class NbaDataIngestionService(
         return Result.Success(events.Count);
     }
 
+    private async Task<Result<int>> IngestPlayerSeasonStatsAsync(
+        string filePath,
+        CancellationToken cancellationToken)
+    {
+        var read = await ReadJsonAsync<PlayerSeasonStatsFile>(filePath, cancellationToken);
+        if (!read.TryGetValue(out var file))
+            return Result.Failure<int>(read.TryGetError(out var err)
+                ? err
+                : Error.Failure("Ingestion.PlayerSeasonStats", "Failed to read player season stats."));
+
+        await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await dbContext.PlayerSeasonStats
+            .Where(x => x.Season == file.Season && x.SeasonType == file.SeasonType)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var entities = file.Players
+            .GroupBy(p => p.PlayerId)
+            .Select(g => g.First())
+            .Select(p => new PlayerSeasonStatEntity
+            {
+                Season = file.Season,
+                SeasonType = file.SeasonType,
+                PlayerId = p.PlayerId,
+                PlayerName = p.PlayerName,
+                TeamId = p.TeamId,
+                TeamAbbreviation = p.TeamAbbreviation,
+                Age = p.Age,
+                GamesPlayed = p.GamesPlayed,
+                Wins = p.Wins,
+                Losses = p.Losses,
+                WinPct = p.WinPct,
+                MinutesPerGame = p.MinutesPerGame,
+                Fgm = p.Fgm,
+                Fga = p.Fga,
+                FgPct = p.FgPct,
+                Fg3m = p.Fg3m,
+                Fg3a = p.Fg3a,
+                Fg3Pct = p.Fg3Pct,
+                Ftm = p.Ftm,
+                Fta = p.Fta,
+                FtPct = p.FtPct,
+                Oreb = p.Oreb,
+                Dreb = p.Dreb,
+                Reb = p.Reb,
+                Ast = p.Ast,
+                Tov = p.Tov,
+                Stl = p.Stl,
+                Blk = p.Blk,
+                Pf = p.Pf,
+                Pts = p.Pts,
+                PlusMinus = p.PlusMinus,
+                DoubleDoubles = p.DoubleDoubles,
+                TripleDoubles = p.TripleDoubles,
+                OffRating = p.OffRating,
+                DefRating = p.DefRating,
+                NetRating = p.NetRating,
+                AstPct = p.AstPct,
+                AstToRatio = p.AstToRatio,
+                RebPct = p.RebPct,
+                EfgPct = p.EfgPct,
+                TsPct = p.TsPct,
+                UsgPct = p.UsgPct,
+                Pace = p.Pace,
+                Pie = p.Pie,
+                ClutchGp = p.ClutchGp,
+                ClutchMin = p.ClutchMin,
+                ClutchPts = p.ClutchPts,
+                ClutchFgPct = p.ClutchFgPct,
+                ClutchFg3Pct = p.ClutchFg3Pct,
+                ClutchPlusMinus = p.ClutchPlusMinus,
+                Height = p.Height,
+                Weight = p.Weight,
+                College = p.College,
+                Country = p.Country,
+                DraftYear = p.DraftYear,
+                DraftRound = p.DraftRound,
+                DraftNumber = p.DraftNumber
+            })
+            .ToList();
+
+        await dbContext.PlayerSeasonStats.AddRangeAsync(entities, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+
+        return Result.Success(entities.Count);
+    }
+
+    private async Task<Result<int>> IngestPlayerGameLogsAsync(
+        string filePath,
+        CancellationToken cancellationToken)
+    {
+        var read = await ReadJsonAsync<PlayerGameLogsFile>(filePath, cancellationToken);
+        if (!read.TryGetValue(out var file))
+            return Result.Failure<int>(read.TryGetError(out var err)
+                ? err
+                : Error.Failure("Ingestion.PlayerGameLogs", "Failed to read player game logs."));
+
+        await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await dbContext.PlayerGameLogs
+            .Where(x => x.Season == file.Season && x.SeasonType == file.SeasonType)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var entities = file.Logs
+            .GroupBy(l => (l.GameId, l.PlayerId))
+            .Select(g => g.First())
+            .Select(l => new PlayerGameLogEntity
+            {
+                Season = file.Season,
+                SeasonType = file.SeasonType,
+                GameId = l.GameId,
+                GameDate = l.GameDate,
+                Matchup = l.Matchup,
+                WinLoss = l.WinLoss,
+                PlayerId = l.PlayerId,
+                PlayerName = l.PlayerName,
+                TeamId = l.TeamId,
+                TeamAbbreviation = l.TeamAbbreviation,
+                Minutes = l.Minutes,
+                Fgm = l.Fgm,
+                Fga = l.Fga,
+                Fg3m = l.Fg3m,
+                Fg3a = l.Fg3a,
+                Ftm = l.Ftm,
+                Fta = l.Fta,
+                Oreb = l.Oreb,
+                Dreb = l.Dreb,
+                Reb = l.Reb,
+                Ast = l.Ast,
+                Tov = l.Tov,
+                Stl = l.Stl,
+                Blk = l.Blk,
+                Pf = l.Pf,
+                Pts = l.Pts,
+                PlusMinus = l.PlusMinus
+            })
+            .ToList();
+
+        await dbContext.PlayerGameLogs.AddRangeAsync(entities, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+
+        return Result.Success(entities.Count);
+    }
+
     private static int GetDatasetPriority(string dataset) => dataset switch
     {
         "teams" => 1,
         "players" => 2,
         "games" => 3,
         "play_types" => 4,
-        "shots" => 5,
-        "pbp" => 6,
+        "player_season_stats" => 5,
+        "shots" => 6,
+        "pbp" => 7,
+        "player_game_logs" => 8,
         _ => 99
     };
 

@@ -111,3 +111,103 @@ public sealed class PlayByPlayEventEntity
 
     public GameEntity? Game { get; set; }
 }
+
+public sealed class PlayerSeasonStatEntity
+{
+    public long Id { get; set; }
+    public string Season { get; set; } = string.Empty;
+    public string SeasonType { get; set; } = string.Empty;
+    public int PlayerId { get; set; }
+    public string PlayerName { get; set; } = string.Empty;
+    public int? TeamId { get; set; }
+    public string TeamAbbreviation { get; set; } = string.Empty;
+    public double? Age { get; set; }
+    public int GamesPlayed { get; set; }
+    public int Wins { get; set; }
+    public int Losses { get; set; }
+    public double? WinPct { get; set; }
+    public double MinutesPerGame { get; set; }
+    public double Fgm { get; set; }
+    public double Fga { get; set; }
+    public double? FgPct { get; set; }
+    public double Fg3m { get; set; }
+    public double Fg3a { get; set; }
+    public double? Fg3Pct { get; set; }
+    public double Ftm { get; set; }
+    public double Fta { get; set; }
+    public double? FtPct { get; set; }
+    public double Oreb { get; set; }
+    public double Dreb { get; set; }
+    public double Reb { get; set; }
+    public double Ast { get; set; }
+    public double Tov { get; set; }
+    public double Stl { get; set; }
+    public double Blk { get; set; }
+    public double Pf { get; set; }
+    public double Pts { get; set; }
+    public double PlusMinus { get; set; }
+    public int DoubleDoubles { get; set; }
+    public int TripleDoubles { get; set; }
+
+    // Advanced
+    public double? OffRating { get; set; }
+    public double? DefRating { get; set; }
+    public double? NetRating { get; set; }
+    public double? AstPct { get; set; }
+    public double? AstToRatio { get; set; }
+    public double? RebPct { get; set; }
+    public double? EfgPct { get; set; }
+    public double? TsPct { get; set; }
+    public double? UsgPct { get; set; }
+    public double? Pace { get; set; }
+    public double? Pie { get; set; }
+
+    // Clutch
+    public int? ClutchGp { get; set; }
+    public double? ClutchMin { get; set; }
+    public double? ClutchPts { get; set; }
+    public double? ClutchFgPct { get; set; }
+    public double? ClutchFg3Pct { get; set; }
+    public double? ClutchPlusMinus { get; set; }
+
+    // Bio / Draft
+    public string? Height { get; set; }
+    public string? Weight { get; set; }
+    public string? College { get; set; }
+    public string? Country { get; set; }
+    public string? DraftYear { get; set; }
+    public string? DraftRound { get; set; }
+    public string? DraftNumber { get; set; }
+}
+
+public sealed class PlayerGameLogEntity
+{
+    public long Id { get; set; }
+    public string Season { get; set; } = string.Empty;
+    public string SeasonType { get; set; } = string.Empty;
+    public string GameId { get; set; } = string.Empty;
+    public string GameDate { get; set; } = string.Empty;
+    public string Matchup { get; set; } = string.Empty;
+    public string? WinLoss { get; set; }
+    public int PlayerId { get; set; }
+    public string PlayerName { get; set; } = string.Empty;
+    public int? TeamId { get; set; }
+    public string TeamAbbreviation { get; set; } = string.Empty;
+    public double Minutes { get; set; }
+    public int Fgm { get; set; }
+    public int Fga { get; set; }
+    public int Fg3m { get; set; }
+    public int Fg3a { get; set; }
+    public int Ftm { get; set; }
+    public int Fta { get; set; }
+    public int Oreb { get; set; }
+    public int Dreb { get; set; }
+    public int Reb { get; set; }
+    public int Ast { get; set; }
+    public int Tov { get; set; }
+    public int Stl { get; set; }
+    public int Blk { get; set; }
+    public int Pf { get; set; }
+    public int Pts { get; set; }
+    public int PlusMinus { get; set; }
+}
