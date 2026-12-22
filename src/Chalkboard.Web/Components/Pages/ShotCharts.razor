@@ -1,5 +1,6 @@
 @page "/shots"
 @using Chalkboard.Core.Court
+@using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
@@ -166,7 +167,11 @@ else if (_options is not null)
                         else
                         {
                             <div class="cb-shot-detail-header">
-                                <span class="cb-shot-player">@_selectedShot.PlayerName</span>
+                                <a class="cb-shot-player cb-bref-link"
+                                   href="@BasketballReferenceUrl.ForPlayer(_selectedShot.PlayerName)"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   title="Open @_selectedShot.PlayerName on Basketball-Reference">@_selectedShot.PlayerName</a>
                                 <span class="cb-shot-action">@_selectedShot.ActionType</span>
                             </div>
 

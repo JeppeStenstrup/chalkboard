@@ -191,7 +191,8 @@
     color: #f8fafc;
 }
 
-.cb-player-cell {
+.cb-player-cell,
+.cb-nowrap {
     white-space: nowrap;
 }
 

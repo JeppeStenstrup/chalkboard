@@ -1,4 +1,6 @@
 @page "/fun-stats"
+@page "/fun-stats/{TabSlug}"
+@page "/fun-stats/{TabSlug}/{ScopeSlug}"
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
@@ -6,6 +8,7 @@
 @inject PlayerStatsService PlayerStatsService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
+@inject NavigationManager Navigation
 
 <PageTitle>Fun Stats &amp; Records Lab — Chalkboard</PageTitle>
 
@@ -68,7 +71,7 @@ else if (_report is not null)
         {
             <button type="button"
                     class="cb-fun-tab @(_activeTab == tab.Key ? "active" : "")"
-                    @onclick="@(() => _activeTab = tab.Key)">
+                    @onclick="@(() => SelectTab(tab.Key))">
                 @tab.Label
             </button>
         }
@@ -191,7 +194,15 @@ else if (_report is not null)
                     <th>Context</th>
                 </HeaderTemplate>
                 <RowTemplate Context="row">
-                    <td><strong>@row.PlayerName</strong></td>
+                    <td>
+                        <a class="cb-bref-link"
+                           href="@BasketballReferenceUrl.ForPlayer(row.PlayerName)"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           title="Open @row.PlayerName on Basketball-Reference">
+                            <strong>@row.PlayerName</strong>
+                        </a>
+                    </td>
                     <td><span class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")">@row.TeamAbbreviation</span></td>
                     <td class="cb-metric-strong"><CbRichStatText Text="@row.PrimaryMetric" /></td>
                     <td><CbRichStatText Text="@row.StatLine" /></td>
@@ -230,7 +241,11 @@ else if (_report is not null)
                                         <span class="cb-board-rank">@(i + 1)</span>
                                         <div class="cb-board-main">
                                             <div class="cb-board-row-top">
-                                                <span class="cb-board-player">@row.PlayerName</span>
+                                                <a class="cb-board-player cb-bref-link"
+                                                   href="@BasketballReferenceUrl.ForPlayer(row.PlayerName)"
+                                                   target="_blank"
+                                                   rel="noopener noreferrer"
+                                                   title="Open @row.PlayerName on Basketball-Reference">@row.PlayerName</a>
                                                 <span class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")">@row.TeamAbbreviation</span>
                                                 <span class="cb-board-metric"><CbRichStatText Text="@row.PrimaryMetric" /></span>
                                             </div>
@@ -252,6 +267,9 @@ else if (_report is not null)
 }
 
 @code {
+    [Parameter] public string? TabSlug { get; set; }
+    [Parameter] public string? ScopeSlug { get; set; }
+
     private static readonly (string Key, string Label)[] Tabs =
     [
         ("knicks", "Knicks Corner"),
@@ -308,7 +326,72 @@ else if (_report is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        ApplyRouteParameters();
         await LoadDataAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!_isLoaded)
+        {
+            return;
+        }
+
+        if (ApplyRouteParameters())
+        {
+            RebuildReport();
+            RunCustomFinder();
+        }
+    }
+
+    private bool ApplyRouteParameters()
+    {
+        var changed = false;
+
+        if (!string.IsNullOrWhiteSpace(TabSlug)
+            && Tabs.Any(t => string.Equals(t.Key, TabSlug, StringComparison.OrdinalIgnoreCase)))
+        {
+            var nextTab = TabSlug.Trim().ToLowerInvariant();
+            if (!string.Equals(_activeTab, nextTab, StringComparison.OrdinalIgnoreCase))
+            {
+                _activeTab = nextTab;
+                changed = true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(ScopeSlug))
+        {
+            var nextFocus = !string.Equals(ScopeSlug, "all", StringComparison.OrdinalIgnoreCase);
+            if (_focusOnly != nextFocus)
+            {
+                _focusOnly = nextFocus;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    private void SelectTab(string tabKey)
+    {
+        _activeTab = tabKey;
+        NavigateToCurrentUrl();
+    }
+
+    private void SetScope(bool focusOnly)
+    {
+        _focusOnly = focusOnly;
+        NavigateToCurrentUrl();
+        RebuildReport();
+        RunCustomFinder();
+    }
+
+    private void NavigateToCurrentUrl()
+    {
+        var url = _focusOnly
+            ? $"/fun-stats/{_activeTab}/{Preferences.DefaultTeamAbbreviation.ToLowerInvariant()}"
+            : $"/fun-stats/{_activeTab}";
+        Navigation.NavigateTo(url);
     }
 
     private async Task LoadDataAsync()
@@ -350,13 +433,6 @@ else if (_report is not null)
             focusTeam: Preferences.DefaultTeamAbbreviation,
             focusTeamOnly: _focusOnly);
         _markdownDigest = FunStatsEngine.FormatMarkdownDigest(_report);
-    }
-
-    private void SetScope(bool focusOnly)
-    {
-        _focusOnly = focusOnly;
-        RebuildReport();
-        RunCustomFinder();
     }
 
     private void SwitchFinderMode(string mode)

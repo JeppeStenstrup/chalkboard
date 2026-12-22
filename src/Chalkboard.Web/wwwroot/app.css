@@ -37,6 +37,18 @@ h1:focus {
     text-align: start;
 }
 
+.cb-bref-link {
+    color: inherit;
+    text-decoration: none;
+    transition: color 120ms ease;
+}
+
+.cb-bref-link:hover {
+    color: #006bb6;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
 /* Ink-friendly printable Stat Sheet mode (@media print) */
 @media print {
     aside,
