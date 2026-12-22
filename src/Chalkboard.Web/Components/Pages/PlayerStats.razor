@@ -247,8 +247,8 @@ else if (_options is not null)
                 else
                 {
                     <CbSortableHeader Label="Age" ColumnKey="age" Title="Player age during the season" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
-                    <th class="cb-th-tip" title="Listed player height (feet-inches)">Height</th>
-                    <th class="cb-th-tip" title="Listed player weight in pounds">Weight</th>
+                    <th class="cb-th-tip" title="Listed player height in centimeters (feet and inches in parentheses)">Height</th>
+                    <th class="cb-th-tip" title="Listed player weight in kilograms (pounds in parentheses)">Weight</th>
                     <CbSortableHeader Label="College" ColumnKey="college" Numeric="false" Title="College or pre-NBA program attended" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
                     <th class="cb-th-tip" title="Home country / nationality">Country</th>
                     <th class="cb-th-tip" title="NBA Draft year, round, and pick number (or Undrafted)">Draft</th>
@@ -320,8 +320,8 @@ else if (_options is not null)
                 else
                 {
                     <td class="ec-num">@(p.Age.HasValue ? p.Age.Value.ToString("0") : "—")</td>
-                    <td>@(p.Height ?? "—")</td>
-                    <td>@(p.Weight is not null ? $"{p.Weight} lb" : "—")</td>
+                    <td class="cb-nowrap">@NbaUnitFormatter.FormatHeightSi(p.Height)</td>
+                    <td class="cb-nowrap">@NbaUnitFormatter.FormatWeightSi(p.Weight)</td>
                     <td>@(p.College ?? "—")</td>
                     <td>@(p.Country ?? "—")</td>
                     <td>@FormatDraft(p)</td>
