@@ -13,7 +13,7 @@
 <PageTitle>Fun Stats &amp; Records Lab — Chalkboard</PageTitle>
 
 <CbPageHeader Title="Fun Stats &amp; Records Lab"
-              Subtitle="Knicks spotlights, 50/40/90 &amp; all-around clubs, Sombor doubles, cardio games, streaks, and custom stat queries.">
+              Subtitle="@($"{Preferences.FavoriteTeamNickname} spotlights, 50/40/90 & all-around clubs, Sombor doubles, cardio games, streaks, and custom stat queries.")">
     <Badges>
         @if (_report is not null && !string.IsNullOrWhiteSpace(_report.Season))
         {
@@ -69,10 +69,11 @@ else if (_report is not null)
     <div class="cb-fun-tabs cb-no-print" role="tablist">
         @foreach (var tab in Tabs)
         {
+            var label = tab.Key == "knicks" ? $"{Preferences.FavoriteTeamNickname} Corner" : tab.Label;
             <button type="button"
                     class="cb-fun-tab @(_activeTab == tab.Key ? "active" : "")"
                     @onclick="@(() => SelectTab(tab.Key))">
-                @tab.Label
+                @label
             </button>
         }
     </div>

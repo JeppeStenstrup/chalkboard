@@ -419,10 +419,13 @@ public static class GameBreakdownEngine
                 Detail: $"Led the game with a {mvp.GameScore:0.0} GmSc in {mvp.Minutes:0}m ({(mvp.PlusMinus >= 0 ? "+" : "")}{mvp.PlusMinus} +/-)."));
         }
 
-        highlights.Add(new GameHighlightItem(
-            Badge: "Game Flow",
-            Title: $"{leadChanges} Lead Change{(leadChanges == 1 ? "" : "s")}",
-            Detail: $"Largest leads: {awayAbbr} by {largestAwayLead}, {homeAbbr} by {largestHomeLead}."));
+        if (events.Count > 0)
+        {
+            highlights.Add(new GameHighlightItem(
+                Badge: "Game Flow",
+                Title: $"{leadChanges} Lead Change{(leadChanges == 1 ? "" : "s")}",
+                Detail: $"Largest leads: {awayAbbr} by {largestAwayLead}, {homeAbbr} by {largestHomeLead}."));
+        }
 
         // Detect biggest scoring run from PBP
         var scoringPoints = events

@@ -196,6 +196,10 @@
     white-space: nowrap;
 }
 
+.cb-fav-star {
+    color: #d97706;
+}
+
 .cb-team-chip {
     display: inline-block;
     font-size: 0.74rem;
