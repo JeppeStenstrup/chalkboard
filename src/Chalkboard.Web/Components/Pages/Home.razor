@@ -179,13 +179,24 @@ else if (_dashboard is not null)
         <CbCard>
             <CbCardHeader Title="Shot Charts & Film Study">
                 <Actions>
-                    <CbBadge Variant="CbVariant.Neutral">Next (M5)</CbBadge>
+                    <CbBadge Variant="CbVariant.Success">Live</CbBadge>
                 </Actions>
             </CbCardHeader>
             <CbCardBody>
                 <p class="cb-dash-muted">
                     Overlay real NBA shot charts and Synergy play-type profiles on the same half-court and tag clutch game possessions.
                 </p>
+                <div class="cb-quick-modes">
+                    <CbButton Href="/shots" Variant="CbVariant.Default" Size="CbSize.Sm">
+                        Shot Charts
+                    </CbButton>
+                    <CbButton Href="/play-types" Variant="CbVariant.Default" Size="CbSize.Sm">
+                        Play-Types
+                    </CbButton>
+                    <CbButton Href="/film-study" Variant="CbVariant.Default" Size="CbSize.Sm">
+                        Film Study
+                    </CbButton>
+                </div>
             </CbCardBody>
         </CbCard>
     </div>

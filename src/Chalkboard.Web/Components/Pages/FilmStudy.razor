@@ -1,0 +1,578 @@
+@page "/film-study"
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nba
+@inject FilmStudyService FilmStudyService
+@inject NbaDataIngestionService IngestionService
+
+<PageTitle>Film Study — Chalkboard</PageTitle>
+
+<CbPageHeader Title="Play-by-Play Film Study"
+              Subtitle="Browse ingested NBA game logs, isolate clutch time and scoring runs, and tag possessions with Playbook sets and notes.">
+    <Badges>
+        @if (_timeline is not null)
+        {
+            <CbBadge Variant="CbVariant.Info">@_timeline.Game.EventCount Events</CbBadge>
+            <CbBadge Variant="CbVariant.Warning">@_timeline.Game.ClutchEventCount Clutch</CbBadge>
+            <CbBadge Variant="CbVariant.Success">@_allTaggedLog.Count Tagged</CbBadge>
+        }
+    </Badges>
+</CbPageHeader>
+
+<div class="cb-film-tabs" role="tablist">
+    <button type="button"
+            class="cb-film-tab @(_activeTab == "pbp" ? "active" : "")"
+            @onclick="@(() => _activeTab = "pbp")">
+        Game Play-by-Play
+    </button>
+    <button type="button"
+            class="cb-film-tab @(_activeTab == "log" ? "active" : "")"
+            @onclick="@SwitchToLogTabAsync">
+        Tagged Possessions (@_allTaggedLog.Count)
+    </button>
+</div>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Film Study error">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_activeTab == "pbp")
+{
+    @if (_games is not null && _games.Count == 0)
+    {
+        <CbEmptyState Title="No play-by-play games ingested yet"
+                      Description="Ingest the scraped NBA play-by-play dataset from data/nba/ to start tagging possessions.">
+            <Actions>
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+                    @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")
+                </CbButton>
+            </Actions>
+        </CbEmptyState>
+    }
+    else if (_games is not null)
+    {
+        <div class="cb-film-controls">
+            <label class="cb-film-field">
+                <span>Game</span>
+                <select class="cb-native-select" value="@_selectedGameId" @onchange="OnGameChangedAsync">
+                    @foreach (var g in _games)
+                    {
+                        <option value="@g.GameId">
+                            @g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore (@g.GameDate)
+                        </option>
+                    }
+                </select>
+            </label>
+
+            <label class="cb-film-field">
+                <span>Period</span>
+                <select class="cb-native-select" @bind="_selectedPeriod">
+                    <option value="0">All Periods</option>
+                    @foreach (var period in AvailablePeriods)
+                    {
+                        <option value="@period">Q@(period)</option>
+                    }
+                </select>
+            </label>
+
+            <label class="cb-film-field cb-film-search">
+                <span>Search Play-by-Play</span>
+                <input type="text"
+                       class="cb-native-input"
+                       placeholder="Filter by player, shot type, or action..."
+                       @bind="_pbpSearch"
+                       @bind:event="oninput" />
+            </label>
+        </div>
+
+        <div class="cb-leverage-bar">
+            <button type="button" class="cb-lev-pill @(_leverageFilter == "all" ? "active" : "")" @onclick="@(() => _leverageFilter = "all")">
+                All Events
+            </button>
+            <button type="button" class="cb-lev-pill @(_leverageFilter == "clutch" ? "active" : "")" @onclick="@(() => _leverageFilter = "clutch")">
+                Clutch Time (Last 5m, &le;5 margin)
+            </button>
+            <button type="button" class="cb-lev-pill @(_leverageFilter == "runs" ? "active" : "")" @onclick="@(() => _leverageFilter = "runs")">
+                Scoring Runs (@(_timeline?.ScoringRunEventCount ?? 0))
+            </button>
+            <button type="button" class="cb-lev-pill @(_leverageFilter == "tagged" ? "active" : "")" @onclick="@(() => _leverageFilter = "tagged")">
+                Tagged Only
+            </button>
+        </div>
+
+        @if (_timeline is not null)
+        {
+            <div class="cb-film-grid">
+                <section class="cb-film-timeline">
+                    <CbCard>
+                        <CbCardHeader Title="@($"{_timeline.Game.AwayTeamAbbreviation} {_timeline.Game.AwayScore} @ {_timeline.Game.HomeTeamAbbreviation} {_timeline.Game.HomeScore}")">
+                            <Actions>
+                                <CbBadge Variant="CbVariant.Neutral">@FilteredEvents.Count shown</CbBadge>
+                            </Actions>
+                        </CbCardHeader>
+                        <CbCardBody>
+                            @if (FilteredEvents.Count == 0)
+                            {
+                                <p class="cb-muted">No play-by-play events match your current filters.</p>
+                            }
+                            else
+                            {
+                                <div class="cb-pbp-list">
+                                    @foreach (var ev in FilteredEvents)
+                                    {
+                                        var isSelected = _selectedEvent?.ActionNumber == ev.ActionNumber;
+                                        <div class="cb-pbp-row @(isSelected ? "active" : "") @(ev.IsClutch ? "is-clutch" : "")"
+                                             @onclick="@(() => SelectEvent(ev))">
+                                            <div class="cb-pbp-clock">
+                                                <span class="cb-pbp-period">Q@(ev.Period)</span>
+                                                <span class="cb-pbp-time">@ev.FormattedClock</span>
+                                                <span class="cb-pbp-score">@ev.ScoreAway-@ev.ScoreHome</span>
+                                            </div>
+                                            <div class="cb-pbp-body">
+                                                <div class="cb-pbp-badges">
+                                                    @if (!string.IsNullOrWhiteSpace(ev.TeamAbbreviation))
+                                                    {
+                                                        <CbBadge Variant="CbVariant.Neutral">@ev.TeamAbbreviation</CbBadge>
+                                                    }
+                                                    @if (ev.IsClutch)
+                                                    {
+                                                        <CbBadge Variant="CbVariant.Warning">Clutch</CbBadge>
+                                                    }
+                                                    @if (!string.IsNullOrWhiteSpace(ev.ScoringRunLabel))
+                                                    {
+                                                        <CbBadge Variant="CbVariant.Info">@ev.ScoringRunLabel</CbBadge>
+                                                    }
+                                                    @foreach (var tag in ev.Tags)
+                                                    {
+                                                        <CbBadge Variant="CbVariant.Success">@tag.TagLabel</CbBadge>
+                                                    }
+                                                </div>
+                                                <p class="cb-pbp-desc">@ev.Description</p>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </CbCardBody>
+                    </CbCard>
+                </section>
+
+                <aside class="cb-film-tagger">
+                    <CbCard>
+                        <CbCardHeader Title="Possession Tagger">
+                            <Actions>
+                                @if (_selectedEvent is not null)
+                                {
+                                    <CbBadge Variant="CbVariant.Info">Q@(_selectedEvent.Period) @_selectedEvent.FormattedClock</CbBadge>
+                                }
+                            </Actions>
+                        </CbCardHeader>
+                        <CbCardBody>
+                            @if (_selectedEvent is null)
+                            {
+                                <p class="cb-muted">Click any possession in the play-by-play log to tag it with a Playbook action and study notes.</p>
+                            }
+                            else
+                            {
+                                <div class="cb-selected-event-box">
+                                    <div class="cb-selected-event-meta">
+                                        Action #@_selectedEvent.ActionNumber • Score @_selectedEvent.ScoreAway-@_selectedEvent.ScoreHome
+                                    </div>
+                                    <p class="cb-selected-event-desc">@_selectedEvent.Description</p>
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(_tagStatusMessage))
+                                {
+                                    <CbCallout Variant="CbVariant.Success" Title="Saved">
+                                        @_tagStatusMessage
+                                    </CbCallout>
+                                }
+
+                                <div class="cb-tag-form">
+                                    <label class="cb-film-field">
+                                        <span>Playbook Action</span>
+                                        <select class="cb-native-select" value="@(_selectedPlayId?.ToString() ?? "")" @onchange="OnPlayOptionChanged">
+                                            <option value="">— Custom / No Playbook Link —</option>
+                                            @foreach (var play in _playOptions)
+                                            {
+                                                <option value="@play.Id">@play.Name (@play.Category)</option>
+                                            }
+                                        </select>
+                                    </label>
+
+                                    <label class="cb-film-field">
+                                        <span>Tag Label</span>
+                                        <input type="text"
+                                               class="cb-native-input"
+                                               placeholder="e.g. Spain PnR, Drop Counter, Late Clock ATO"
+                                               @bind="_tagLabelInput" />
+                                    </label>
+
+                                    <label class="cb-film-field">
+                                        <span>Study Notes</span>
+                                        <textarea class="cb-native-textarea"
+                                                  rows="3"
+                                                  placeholder="What did the defense do? What was the read?"
+                                                  @bind="_notesInput"></textarea>
+                                    </label>
+
+                                    <CbButton Variant="CbVariant.Primary" Disabled="@_isSavingTag" OnClick="@SaveTagAsync">
+                                        @(_isSavingTag ? "Saving..." : "Save Possession Tag")
+                                    </CbButton>
+                                </div>
+
+                                @if (_selectedEvent.Tags.Count > 0)
+                                {
+                                    <div class="cb-existing-tags">
+                                        <h3 class="cb-section-heading">Tags on This Possession</h3>
+                                        @foreach (var tag in _selectedEvent.Tags)
+                                        {
+                                            <div class="cb-tag-card">
+                                                <div class="cb-tag-card-top">
+                                                    <strong>@tag.TagLabel</strong>
+                                                    <button type="button"
+                                                            class="cb-tag-delete"
+                                                            @onclick="@(() => DeleteTagAsync(tag.Id))">
+                                                        Remove
+                                                    </button>
+                                                </div>
+                                                @if (!string.IsNullOrWhiteSpace(tag.Notes))
+                                                {
+                                                    <p class="cb-tag-notes">@tag.Notes</p>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(tag.PlaySlug))
+                                                {
+                                                    <a href="@($"/playbook/{tag.PlaySlug}")" class="cb-inline-link">Inspect @tag.PlayName in Sandbox</a>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            }
+                        </CbCardBody>
+                    </CbCard>
+                </aside>
+            </div>
+        }
+    }
+}
+else
+{
+    <div class="cb-film-controls">
+        <label class="cb-film-field cb-film-search">
+            <span>Search Tagged Possessions</span>
+            <input type="text"
+                   class="cb-native-input"
+                   placeholder="Search by note, tag label, play name, or description..."
+                   @bind="_logSearch"
+                   @bind:event="oninput"
+                   @onkeyup="SearchLogAsync" />
+        </label>
+
+        <label class="cb-film-field">
+            <span>Filter by Playbook Action</span>
+            <select class="cb-native-select" value="@(_logPlayFilterId?.ToString() ?? "")" @onchange="OnLogPlayFilterChangedAsync">
+                <option value="">All Actions</option>
+                @foreach (var play in _playOptions)
+                {
+                    <option value="@play.Id">@play.Name</option>
+                }
+            </select>
+        </label>
+
+        <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" OnClick="@SearchLogAsync">
+            Apply Search
+        </CbButton>
+    </div>
+
+    <div style="margin-top: 1rem;">
+        @if (_allTaggedLog.Count == 0)
+        {
+            <CbEmptyState Title="No tagged possessions yet"
+                          Description="Switch to Game Play-by-Play, click any possession, and save a Playbook tag + note to build your film study log." />
+        }
+        else
+        {
+            <div class="cb-log-grid">
+                @foreach (var tag in _allTaggedLog)
+                {
+                    <CbCard>
+                        <CbCardHeader Title="@tag.TagLabel">
+                            <Actions>
+                                @if (!string.IsNullOrWhiteSpace(tag.PlaySlug))
+                                {
+                                    <CbButton Href="@($"/playbook/{tag.PlaySlug}")" Variant="CbVariant.Default" Size="CbSize.Sm">
+                                        @tag.PlayName
+                                    </CbButton>
+                                }
+                                <CbButton Variant="CbVariant.Ghost" Size="CbSize.Sm" OnClick="@(() => DeleteTagAsync(tag.Id))">
+                                    Delete
+                                </CbButton>
+                            </Actions>
+                        </CbCardHeader>
+                        <CbCardBody>
+                            <div class="cb-log-meta">
+                                <span>@tag.GameLabel</span>
+                                @if (tag.Period.HasValue)
+                                {
+                                    <span>• Q@(tag.Period) @tag.FormattedClock</span>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(tag.EventDescription))
+                            {
+                                <p class="cb-log-event">@tag.EventDescription</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(tag.Notes))
+                            {
+                                <p class="cb-log-notes">@tag.Notes</p>
+                            }
+                        </CbCardBody>
+                    </CbCard>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private string _activeTab = "pbp";
+    private IReadOnlyList<FilmGameSummary>? _games;
+    private IReadOnlyList<PlayTagOption> _playOptions = [];
+    private string? _selectedGameId;
+    private GameTimelineResult? _timeline;
+    private PlayByPlayEventDto? _selectedEvent;
+    private IReadOnlyList<PossessionTagDto> _allTaggedLog = [];
+
+    private string _leverageFilter = "all";
+    private int _selectedPeriod;
+    private string _pbpSearch = string.Empty;
+
+    private int? _selectedPlayId;
+    private string _tagLabelInput = string.Empty;
+    private string _notesInput = string.Empty;
+    private string? _tagStatusMessage;
+    private bool _isSavingTag;
+
+    private string _logSearch = string.Empty;
+    private int? _logPlayFilterId;
+    private bool _isIngesting;
+    private string? _errorMessage;
+
+    private IEnumerable<int> AvailablePeriods => _timeline is null
+        ? []
+        : _timeline.Events.Select(e => e.Period).Distinct().OrderBy(p => p);
+
+    private IReadOnlyList<PlayByPlayEventDto> FilteredEvents
+    {
+        get
+        {
+            if (_timeline is null)
+            {
+                return [];
+            }
+
+            IEnumerable<PlayByPlayEventDto> query = _timeline.Events;
+
+            query = _leverageFilter switch
+            {
+                "clutch" => query.Where(e => e.IsClutch),
+                "runs" => query.Where(e => !string.IsNullOrWhiteSpace(e.ScoringRunLabel)),
+                "tagged" => query.Where(e => e.Tags.Count > 0),
+                _ => query
+            };
+
+            if (_selectedPeriod > 0)
+            {
+                query = query.Where(e => e.Period == _selectedPeriod);
+            }
+
+            if (!string.IsNullOrWhiteSpace(_pbpSearch))
+            {
+                var term = _pbpSearch.Trim();
+                query = query.Where(e =>
+                    e.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (e.PlayerName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (e.TeamAbbreviation?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || e.Tags.Any(t => t.TagLabel.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            return query.ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadInitialDataAsync();
+    }
+
+    private async Task LoadInitialDataAsync()
+    {
+        _errorMessage = null;
+
+        var playOptResult = await FilmStudyService.GetPlayOptionsAsync();
+        if (playOptResult.TryGetValue(out var playOpts))
+        {
+            _playOptions = playOpts;
+        }
+
+        var gamesResult = await FilmStudyService.GetGamesAsync();
+        if (!gamesResult.TryGetValue(out var games))
+        {
+            _errorMessage = gamesResult.TryGetError(out var err) ? err.Description : "Failed to load games.";
+            return;
+        }
+
+        _games = games;
+        if (games.Count > 0)
+        {
+            _selectedGameId = games[0].GameId;
+            await LoadTimelineAsync(_selectedGameId);
+        }
+
+        await SearchLogAsync();
+    }
+
+    private async Task LoadTimelineAsync(string gameId, int? preserveActionNumber = null)
+    {
+        var result = await FilmStudyService.GetGameTimelineAsync(gameId);
+        if (!result.TryGetValue(out var timeline))
+        {
+            _errorMessage = result.TryGetError(out var err) ? err.Description : "Failed to load play-by-play.";
+            return;
+        }
+
+        _timeline = timeline;
+        _selectedEvent = preserveActionNumber.HasValue
+            ? timeline.Events.FirstOrDefault(e => e.ActionNumber == preserveActionNumber.Value)
+            : timeline.Events.FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.Description));
+    }
+
+    private async Task OnGameChangedAsync(ChangeEventArgs e)
+    {
+        _selectedGameId = e.Value?.ToString();
+        _selectedPeriod = 0;
+        _tagStatusMessage = null;
+        if (!string.IsNullOrWhiteSpace(_selectedGameId))
+        {
+            await LoadTimelineAsync(_selectedGameId);
+        }
+    }
+
+    private void SelectEvent(PlayByPlayEventDto ev)
+    {
+        _selectedEvent = ev;
+        _tagStatusMessage = null;
+    }
+
+    private void OnPlayOptionChanged(ChangeEventArgs e)
+    {
+        _selectedPlayId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        if (_selectedPlayId.HasValue && string.IsNullOrWhiteSpace(_tagLabelInput))
+        {
+            var play = _playOptions.FirstOrDefault(p => p.Id == _selectedPlayId.Value);
+            if (play is not null)
+            {
+                _tagLabelInput = play.Name;
+            }
+        }
+    }
+
+    private async Task SaveTagAsync()
+    {
+        if (_selectedEvent is null)
+        {
+            return;
+        }
+
+        _isSavingTag = true;
+        _errorMessage = null;
+        _tagStatusMessage = null;
+        try
+        {
+            var result = await FilmStudyService.AddPossessionTagAsync(
+                gameId: _selectedEvent.GameId,
+                actionNumber: _selectedEvent.ActionNumber,
+                playDefinitionId: _selectedPlayId,
+                tagLabel: _tagLabelInput,
+                notes: _notesInput);
+
+            if (!result.TryGetValue(out _))
+            {
+                _errorMessage = result.TryGetError(out var err) ? err.Description : "Could not save possession tag.";
+                return;
+            }
+
+            _tagLabelInput = string.Empty;
+            _notesInput = string.Empty;
+            _selectedPlayId = null;
+            _tagStatusMessage = "Possession tagged and saved to SQLite.";
+
+            await LoadTimelineAsync(_selectedEvent.GameId, _selectedEvent.ActionNumber);
+            await SearchLogAsync();
+        }
+        finally
+        {
+            _isSavingTag = false;
+        }
+    }
+
+    private async Task DeleteTagAsync(long tagId)
+    {
+        var result = await FilmStudyService.DeletePossessionTagAsync(tagId);
+        if (result.TryGetError(out var err))
+        {
+            _errorMessage = err.Description;
+            return;
+        }
+
+        if (_selectedGameId is not null)
+        {
+            await LoadTimelineAsync(_selectedGameId, _selectedEvent?.ActionNumber);
+        }
+
+        await SearchLogAsync();
+    }
+
+    private async Task SwitchToLogTabAsync()
+    {
+        _activeTab = "log";
+        await SearchLogAsync();
+    }
+
+    private async Task OnLogPlayFilterChangedAsync(ChangeEventArgs e)
+    {
+        _logPlayFilterId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        await SearchLogAsync();
+    }
+
+    private async Task SearchLogAsync()
+    {
+        var result = await FilmStudyService.SearchTaggedPossessionsAsync(_logSearch, _logPlayFilterId);
+        if (result.TryGetValue(out var tags))
+        {
+            _allTaggedLog = tags;
+        }
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _errorMessage = null;
+        try
+        {
+            var res = await IngestionService.IngestAsync();
+            if (!res.TryGetValue(out _))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Ingestion failed.";
+                return;
+            }
+
+            await LoadInitialDataAsync();
+        }
+        finally
+        {
+            _isIngesting = false;
+        }
+    }
+}
