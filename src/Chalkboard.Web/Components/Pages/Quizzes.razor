@@ -1,0 +1,261 @@
+@page "/quizzes"
+@using Chalkboard.Core.Playbook
+@using Chalkboard.Core.Quizzes
+@using Chalkboard.Data.Playbook
+@inject PlaybookService PlaybookService
+
+<PageTitle>Play Recognition Quizzes — Chalkboard</PageTitle>
+
+<CbPageHeader Title="Play Recognition Quizzes"
+              Subtitle="Watch unlabelled animated sequences on the half-court and test your basketball IQ.">
+    <Badges>
+        <CbBadge Variant="CbVariant.Info">Identify the Action</CbBadge>
+        @if (_answeredCount > 0)
+        {
+            <CbBadge Variant="CbVariant.Success">@_correctCount / @_answeredCount Correct</CbBadge>
+        }
+    </Badges>
+    <Actions>
+        <CbButton Href="/playbook" Variant="CbVariant.Default" Size="CbSize.Sm">
+            Open Playbook Sandbox
+        </CbButton>
+    </Actions>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Could not load quiz">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_currentQuestion is null)
+{
+    <CbEmptyState Title="No plays available"
+                  Description="Seed the Playbook to start running animated play recognition quizzes." />
+}
+else
+{
+    <div class="cb-quiz-grid">
+        <section class="cb-quiz-court">
+            <CbCard>
+                <CbCardHeader Title="@(_isAnswered ? _currentQuestion.Play.Name : "Mystery Action")">
+                    <Actions>
+                        <div class="cb-quiz-court-actions">
+                            <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" OnClick="@ReplayAnimation">
+                                Replay
+                            </CbButton>
+                            <CbButton Variant="@(_theme == CourtTheme.Chalkboard ? CbVariant.Primary : CbVariant.Default)"
+                                      Size="CbSize.Sm"
+                                      OnClick="@ToggleTheme">
+                                @(_theme == CourtTheme.Chalkboard ? "Chalkboard" : "Hardwood")
+                            </CbButton>
+                        </div>
+                    </Actions>
+                </CbCardHeader>
+
+                <CbCardBody>
+                    <PlayAnimator @key="_animationKey"
+                                  Keyframes="@_currentQuestion.Keyframes"
+                                  Theme="@_theme"
+                                  ShowDefense="true"
+                                  ShowActions="@_isAnswered"
+                                  ShowControls="false"
+                                  HideCaptions="@(!_isAnswered)"
+                                  AutoPlay="true"
+                                  Loop="true"
+                                  AriaLabel="Animated NBA play quiz sequence" />
+                </CbCardBody>
+            </CbCard>
+        </section>
+
+        <aside class="cb-quiz-panel">
+            <CbCard>
+                <CbCardHeader Title="Identify the Action">
+                    <Actions>
+                        @if (_streak > 0)
+                        {
+                            <CbBadge Variant="CbVariant.Warning">Streak: @_streak</CbBadge>
+                        }
+                    </Actions>
+                </CbCardHeader>
+
+                <CbCardBody>
+                    <p class="cb-quiz-prompt">@_currentQuestion.Prompt</p>
+                    @if (!string.IsNullOrWhiteSpace(_currentQuestion.SubPrompt) && !_isAnswered)
+                    {
+                        <p class="cb-quiz-subprompt">@_currentQuestion.SubPrompt</p>
+                    }
+
+                    <div class="cb-quiz-options" role="radiogroup" aria-label="Play choices">
+                        @foreach (var option in _currentQuestion.Options)
+                        {
+                            var optionClass = GetOptionCssClass(option.Value);
+                            <button type="button"
+                                    class="cb-quiz-option @optionClass"
+                                    disabled="@_isAnswered"
+                                    @onclick="@(() => SubmitAnswer(option.Value))">
+                                <span class="cb-quiz-option-label">@option.Label</span>
+                                @if (!string.IsNullOrWhiteSpace(option.Subtitle))
+                                {
+                                    <span class="cb-quiz-option-sub">@option.Subtitle</span>
+                                }
+                            </button>
+                        }
+                    </div>
+
+                    @if (_isAnswered)
+                    {
+                        <div class="cb-quiz-feedback">
+                            <CbCallout Variant="@(_isCorrect ? CbVariant.Success : CbVariant.Danger)"
+                                       Title="@(_isCorrect ? "Correct!" : $"Not quite — {_currentQuestion.CorrectLabel}")">
+                                <p class="cb-feedback-text">@_currentQuestion.Explanation</p>
+                            </CbCallout>
+
+                            <div class="cb-feedback-cues">
+                                <h3 class="cb-section-heading">Key Cues</h3>
+                                <ul class="cb-cues-list">
+                                    @foreach (var cue in _currentQuestion.Play.KeyCues)
+                                    {
+                                        <li>@cue</li>
+                                    }
+                                </ul>
+                            </div>
+
+                            <div class="cb-feedback-actions">
+                                <CbButton Variant="CbVariant.Primary" OnClick="@NextQuestion">
+                                    Next Question
+                                </CbButton>
+                                <CbButton Href="@($"/playbook/{_currentQuestion.Play.Slug}")"
+                                          Variant="CbVariant.Default">
+                                    Inspect in Sandbox
+                                </CbButton>
+                            </div>
+                        </div>
+                    }
+                </CbCardBody>
+            </CbCard>
+        </aside>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "play")]
+    public string? PlaySlug { get; set; }
+
+    private IReadOnlyList<PlaybookPlay> _allPlays = [];
+    private QuizQuestion? _currentQuestion;
+    private string? _selectedAnswer;
+    private bool _isAnswered;
+    private bool _isCorrect;
+    private int _answeredCount;
+    private int _correctCount;
+    private int _streak;
+    private int _animationKey;
+    private string? _lastSlug;
+    private CourtTheme _theme = CourtTheme.Chalkboard;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await PlaybookService.GetAllPlaysAsync();
+        if (!result.TryGetValue(out var plays))
+        {
+            _errorMessage = result.TryGetError(out var error)
+                ? error.Description
+                : "Failed to load plays from SQLite.";
+            return;
+        }
+
+        _allPlays = plays;
+        PlaybookPlay? initialTarget = null;
+        if (!string.IsNullOrWhiteSpace(PlaySlug))
+        {
+            initialTarget = _allPlays.FirstOrDefault(p =>
+                string.Equals(p.Slug, PlaySlug, StringComparison.OrdinalIgnoreCase));
+        }
+
+        LoadQuestion(initialTarget);
+    }
+
+    private void LoadQuestion(PlaybookPlay? explicitTarget = null)
+    {
+        var target = explicitTarget;
+        if (target is null && _allPlays.Count > 1 && _lastSlug is not null)
+        {
+            var candidates = _allPlays
+                .Where(p => !string.Equals(p.Slug, _lastSlug, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            target = candidates[Random.Shared.Next(candidates.Count)];
+        }
+
+        var questionResult = QuizGenerator.CreateIdentifyActionQuestion(_allPlays, target);
+        if (!questionResult.TryGetValue(out var question))
+        {
+            _errorMessage = questionResult.TryGetError(out var err)
+                ? err.Description
+                : "Could not create a quiz question.";
+            return;
+        }
+
+        _currentQuestion = question;
+        _lastSlug = question.Play.Slug;
+        _selectedAnswer = null;
+        _isAnswered = false;
+        _isCorrect = false;
+        _animationKey++;
+    }
+
+    private void SubmitAnswer(string value)
+    {
+        if (_isAnswered || _currentQuestion is null)
+        {
+            return;
+        }
+
+        _selectedAnswer = value;
+        _isAnswered = true;
+        _isCorrect = string.Equals(value, _currentQuestion.CorrectValue, StringComparison.OrdinalIgnoreCase);
+        _answeredCount++;
+
+        if (_isCorrect)
+        {
+            _correctCount++;
+            _streak++;
+        }
+        else
+        {
+            _streak = 0;
+        }
+    }
+
+    private void NextQuestion() => LoadQuestion();
+
+    private void ReplayAnimation() => _animationKey++;
+
+    private void ToggleTheme()
+    {
+        _theme = _theme == CourtTheme.Chalkboard
+            ? CourtTheme.Hardwood
+            : CourtTheme.Chalkboard;
+    }
+
+    private string GetOptionCssClass(string optionValue)
+    {
+        if (!_isAnswered || _currentQuestion is null)
+        {
+            return string.Empty;
+        }
+
+        if (string.Equals(optionValue, _currentQuestion.CorrectValue, StringComparison.OrdinalIgnoreCase))
+        {
+            return "is-correct";
+        }
+
+        if (string.Equals(optionValue, _selectedAnswer, StringComparison.OrdinalIgnoreCase))
+        {
+            return "is-wrong";
+        }
+
+        return "is-dimmed";
+    }
+}
