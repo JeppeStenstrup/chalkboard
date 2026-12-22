@@ -1,0 +1,38 @@
+.ec-sort-th {
+    padding: 0;
+}
+
+.ec-sort-btn {
+    appearance: none;
+    background: transparent;
+    border: none;
+    color: inherit;
+    font: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    cursor: pointer;
+    padding: 0;
+    width: 100%;
+    transition: color var(--ec-transition);
+}
+
+.ec-sort-btn.is-numeric {
+    justify-content: flex-end;
+}
+
+.ec-sort-btn:hover,
+.ec-sort-th.is-active .ec-sort-btn {
+    color: var(--ec-accent);
+}
+
+.ec-sort-arrow {
+    font-size: 0.65rem;
+    opacity: 0.45;
+}
+
+.ec-sort-th.is-active .ec-sort-arrow {
+    opacity: 1;
+}

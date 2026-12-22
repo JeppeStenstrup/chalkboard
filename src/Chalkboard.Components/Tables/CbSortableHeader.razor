@@ -1,0 +1,17 @@
+@namespace Chalkboard.Components
+
+<th class="ec-sort-th @(Numeric ? "ec-num" : "") @(IsActive ? "is-active" : "") @Class" title="@Title">
+    <button type="button" class="ec-sort-btn @(Numeric ? "is-numeric" : "")" @onclick="HandleClickAsync">
+        <span class="ec-sort-label">@Label</span>
+        <span class="ec-sort-arrow" aria-hidden="true">
+            @if (IsActive)
+            {
+                @(SortDescending ? "▼" : "▲")
+            }
+            else
+            {
+                @("⇅")
+            }
+        </span>
+    </button>
+</th>
