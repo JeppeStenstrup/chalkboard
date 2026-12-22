@@ -297,14 +297,9 @@ else if (_games is not null)
                                                     <span class="cb-exec-pct">(@play.FgPct.ToString("0.0")% • @play.Points PTS)</span>
                                                 </div>
                                                 <div class="cb-exec-links">
-                                                    <a class="cb-inline-link"
-                                                       href="@($"/film-study/{game.GameId}/{play.SampleActionNumber}")"
-                                                       title="Jump to @play.SampleTimestamp in Film Study">
-                                                        @play.SampleTimestamp ↗
-                                                    </a>
                                                     <a class="cb-inline-link is-muted"
                                                        href="@($"/playbook/{play.PlaySlug}")">
-                                                        Diagram
+                                                        Diagram ↗
                                                     </a>
                                                 </div>
                                             </div>
@@ -333,7 +328,7 @@ else if (_games is not null)
                                                 {
                                                     <a class="cb-inline-link"
                                                        href="@($"/film-study/{game.GameId}/{hl.ActionNumber.Value}")">
-                                                        @(hl.Timestamp ?? $"Event #{hl.ActionNumber}") in Film Study ↗
+                                                        View in Film Study ↗
                                                     </a>
                                                 }
                                             </div>
