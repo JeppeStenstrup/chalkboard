@@ -158,8 +158,6 @@ def fetch_games_and_pbp(
         ).get_normalized_dict().get("LeagueGameFinderResults", []),
     )
     games = normalize_games(raw_games, config.teams)
-    if config.max_games > 0:
-        games = games[: config.max_games]
 
     games_path = config.output_dir / "games.json"
     digest, size = write_json_atomic(
@@ -173,8 +171,9 @@ def fetch_games_and_pbp(
     manifest.record_file("games", games_path, len(games), digest, size)
     logger.info("Wrote %d games to %s", len(games), games_path)
 
+    pbp_targets = games[: config.max_games] if config.max_games >= 0 else games
     fetched_count = 0
-    for game in games:
+    for game in pbp_targets:
         game_id = game["game_id"]
         pbp_path = config.output_dir / "pbp" / f"{game_id}.json"
 

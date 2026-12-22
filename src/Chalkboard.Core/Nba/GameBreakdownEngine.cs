@@ -416,7 +416,7 @@ public static class GameBreakdownEngine
             highlights.Add(new GameHighlightItem(
                 Badge: "Game MVP",
                 Title: $"{mvp.PlayerName} ({mvp.TeamAbbreviation}) — {mvp.Pts} PTS, {mvp.Reb} REB, {mvp.Ast} AST",
-                Detail: $"Led the game with a {mvp.GameScore:0.1} GmSc in {mvp.Minutes:0}m ({(mvp.PlusMinus >= 0 ? "+" : "")}{mvp.PlusMinus} +/-)."));
+                Detail: $"Led the game with a {mvp.GameScore:0.0} GmSc in {mvp.Minutes:0}m ({(mvp.PlusMinus >= 0 ? "+" : "")}{mvp.PlusMinus} +/-)."));
         }
 
         highlights.Add(new GameHighlightItem(
