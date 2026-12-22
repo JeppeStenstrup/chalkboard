@@ -37,6 +37,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PlaybookService>();
         services.AddScoped<QuizProgressService>();
         services.AddScoped<ShotChartService>();
+        services.AddScoped<PlayTypePairingService>();
 
         return services;
     }
