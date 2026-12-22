@@ -1,3 +1,6 @@
+@page "/teams"
+@page "/teams/{TeamSlug}"
+@page "/teams/{TeamSlug}/{ViewSlug}"
 @page "/stats"
 @page "/stats/{TeamSlug}"
 @page "/stats/{TeamSlug}/{ViewSlug}"
@@ -6,20 +9,25 @@
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
 @inject PlayerStatsService PlayerStatsService
+@inject TeamStatsService TeamStatsService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
 
-<PageTitle>Player Stats DataGrid — Chalkboard</PageTitle>
+<PageTitle>Teams &amp; League Stats — Chalkboard</PageTitle>
 
-<CbPageHeader Title="NBA Player Stats DataGrid"
-              Subtitle="Sort, filter, and slice every NBA player's traditional, shooting, advanced, clutch, and bio stats.">
+<CbPageHeader Title="NBA Teams &amp; League Stats"
+              Subtitle="Compare all 30 NBA teams head-to-head by conference and division, inspect any roster, or search players across the entire league.">
     <Badges>
         @if (_options is not null && !string.IsNullOrWhiteSpace(_options.Season))
         {
             <CbBadge Variant="CbVariant.Info">@_options.Season</CbBadge>
         }
-        @if (_result is not null && _result.MatchingCount > 0)
+        @if (_topMode == "teams" && _teamResult is not null && _teamResult.MatchingCount > 0)
+        {
+            <CbBadge Variant="CbVariant.Success">@_teamResult.MatchingCount Teams</CbBadge>
+        }
+        else if (_result is not null && _result.MatchingCount > 0)
         {
             <CbBadge Variant="CbVariant.Success">@_result.MatchingCount Players</CbBadge>
             @if (_result.MatchingKnicksCount > 0)
@@ -30,17 +38,22 @@
     </Badges>
     <Actions>
         <div class="cb-quick-team-toggle cb-no-print">
-            <CbButton Variant="@(IsKnicksSelected ? CbVariant.Primary : CbVariant.Default)"
+            <CbButton Variant="@(_topMode == "teams" ? CbVariant.Primary : CbVariant.Default)"
+                      Size="CbSize.Sm"
+                      OnClick="@SelectLeagueTeamsViewAsync">
+                All Teams
+            </CbButton>
+            <CbButton Variant="@(_topMode == "players" && IsKnicksSelected ? CbVariant.Primary : CbVariant.Default)"
                       Size="CbSize.Sm"
                       OnClick="@SelectKnicksAsync">
                 @Preferences.FavoriteTeamNickname (@Preferences.DefaultTeamAbbreviation)
             </CbButton>
-            <CbButton Variant="@(string.IsNullOrWhiteSpace(_selectedTeam) ? CbVariant.Primary : CbVariant.Default)"
+            <CbButton Variant="@(_topMode == "players" && string.IsNullOrWhiteSpace(_selectedTeam) ? CbVariant.Primary : CbVariant.Default)"
                       Size="CbSize.Sm"
                       OnClick="@SelectAllTeamsAsync">
-                All NBA
+                All Players
             </CbButton>
-            @if (_result is not null && _result.MatchingCount > 0)
+            @if (_topMode == "players" && _result is not null && _result.MatchingCount > 0)
             {
                 <a class="cb-export-link" href="@CsvExportUrl" download>
                     Export CSV
@@ -66,6 +79,122 @@ else if (_options is not null && _options.TotalPlayers == 0)
             </CbButton>
         </Actions>
     </CbEmptyState>
+}
+else if (_options is not null && _topMode == "teams")
+{
+    <section class="cb-stats-filters cb-no-print">
+        <div class="cb-stats-filter-row">
+            <div class="cb-filter-field">
+                <span>Conference</span>
+                <div class="cb-conf-pills">
+                    @foreach (var conf in ConferenceOptions)
+                    {
+                        <button type="button"
+                                class="cb-preset-chip @(_selectedConference == conf ? "is-active" : "")"
+                                @onclick="@(() => SelectConferenceAsync(conf))">
+                            @conf
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <label class="cb-filter-field">
+                <span>Division</span>
+                <select class="cb-native-select" value="@_selectedDivision" @onchange="OnDivisionChangedAsync">
+                    <option value="All">All Divisions</option>
+                    @foreach (var div in NbaConferenceCatalog.Divisions)
+                    {
+                        <option value="@div">@div</option>
+                    }
+                </select>
+            </label>
+
+            <label class="cb-filter-field cb-filter-grow">
+                <span>Search Teams</span>
+                <input type="text"
+                       class="cb-native-input"
+                       placeholder="e.g. Knicks, NYK, Boston, Atlantic..."
+                       value="@_teamSearchTerm"
+                       @oninput="OnTeamSearchInputAsync" />
+            </label>
+        </div>
+    </section>
+
+    @if (_teamResult is not null)
+    {
+        <div class="cb-stats-strip">
+            <CbSummaryStrip Items="@TeamSummaryItems" />
+        </div>
+
+        <CbTable TItem="TeamSeasonStatDto"
+                 Items="@_teamResult.Teams"
+                 Card="true"
+                 Compact="true"
+                 StickyFirstColumn="true"
+                 RowClass="@(t => IsFavoriteTeamAbbr(t.Abbreviation) ? "ec-row-nyk" : null)"
+                 EmptyText="No teams match your current filters.">
+            <HeaderTemplate>
+                <CbSortableHeader Label="Team" ColumnKey="team" Numeric="false" Title="NBA franchise (click Roster to view players)" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="Conf" ColumnKey="conf" Numeric="false" Title="NBA Conference & Division" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="GP" ColumnKey="gp" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="W" ColumnKey="w" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="L" ColumnKey="l" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="W%" ColumnKey="w_pct" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="PTS" ColumnKey="pts" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="OPP PTS" ColumnKey="opp_pts" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="DIFF" ColumnKey="diff" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="FG%" ColumnKey="fg_pct" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="3P%" ColumnKey="fg3_pct" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="3PM" ColumnKey="fg3m" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="FT%" ColumnKey="ft_pct" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="eFG%" ColumnKey="efg_pct" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="TS%" ColumnKey="ts_pct" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="REB" ColumnKey="reb" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="AST" ColumnKey="ast" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="STL" ColumnKey="stl" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="BLK" ColumnKey="blk" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="TOV" ColumnKey="tov" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <CbSortableHeader Label="AST/TO" ColumnKey="ast_to" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <th>Roster</th>
+            </HeaderTemplate>
+            <RowTemplate Context="t">
+                <td class="cb-player-cell">
+                    <button type="button" class="cb-team-row-link" @onclick="@(() => OpenTeamRosterAsync(t.Abbreviation))">
+                        <strong>@t.FullName</strong>
+                        <span class="cb-team-chip @(IsFavoriteTeamAbbr(t.Abbreviation) ? "is-nyk" : "")">@t.Abbreviation</span>
+                    </button>
+                </td>
+                <td class="cb-nowrap">@t.Conference • @t.Division</td>
+                <td class="ec-num">@t.GamesPlayed</td>
+                <td class="ec-num">@t.Wins</td>
+                <td class="ec-num">@t.Losses</td>
+                <td class="ec-num cb-stat-strong">@t.WinPct.ToString("0.0")%</td>
+                <td class="ec-num cb-stat-strong">@t.PtsPerGame.ToString("0.0")</td>
+                <td class="ec-num">@(t.OppPtsPerGame.HasValue ? t.OppPtsPerGame.Value.ToString("0.0") : "—")</td>
+                <td class="ec-num @(t.PointDiff >= 0 ? "cb-pos" : "cb-neg")">@FormatSigned(t.PointDiff)</td>
+                <td class="ec-num">@t.FgPct.ToString("0.0")%</td>
+                <td class="ec-num">@t.Fg3Pct.ToString("0.0")%</td>
+                <td class="ec-num">@t.Fg3mPerGame.ToString("0.0")</td>
+                <td class="ec-num">@t.FtPct.ToString("0.0")%</td>
+                <td class="ec-num">@t.EfgPct.ToString("0.0")%</td>
+                <td class="ec-num cb-stat-strong">@t.TsPct.ToString("0.0")%</td>
+                <td class="ec-num">@t.RebPerGame.ToString("0.0")</td>
+                <td class="ec-num">@t.AstPerGame.ToString("0.0")</td>
+                <td class="ec-num">@t.StlPerGame.ToString("0.0")</td>
+                <td class="ec-num">@t.BlkPerGame.ToString("0.0")</td>
+                <td class="ec-num">@t.TovPerGame.ToString("0.0")</td>
+                <td class="ec-num">@t.AstToRatio.ToString("0.00")</td>
+                <td class="cb-nowrap">
+                    <button type="button" class="cb-preset-chip" @onclick="@(() => OpenTeamRosterAsync(t.Abbreviation))">
+                        @t.PlayerCount players →
+                    </button>
+                </td>
+            </RowTemplate>
+            <Footer>
+                <span>Showing @_teamResult.MatchingCount of @_teamResult.TotalTeams NBA teams (@_teamResult.Season) • Click any team to inspect its full player roster</span>
+            </Footer>
+        </CbTable>
+    }
 }
 else if (_options is not null)
 {
@@ -363,6 +492,16 @@ else if (_options is not null)
         ("bio", "Bio & Draft")
     ];
 
+    private static readonly string[] ConferenceOptions = ["All", "East", "West"];
+
+    private string _topMode = "teams";
+    private TeamStatsQueryResult? _teamResult;
+    private string _selectedConference = "All";
+    private string _selectedDivision = "All";
+    private string _teamSearchTerm = string.Empty;
+    private string _teamSortBy = "w_pct";
+    private bool _teamSortDescending = true;
+
     private PlayerStatsFilterOptions? _options;
     private PlayerStatsQueryResult? _result;
     private string? _selectedTeam;
@@ -417,6 +556,16 @@ else if (_options is not null)
         ? []
         : _result.Players.Take(_displayLimit).ToList();
 
+    private IReadOnlyList<CbSummaryItem> TeamSummaryItems => _teamResult is null
+        ? []
+        :
+        [
+            new("Teams Shown", _teamResult.MatchingCount.ToString("N0"), $"of {_teamResult.TotalTeams} NBA teams", CbVariant.Primary),
+            new("Avg PPG", _teamResult.LeagueAvgPts.ToString("0.0"), "team scoring avg", CbVariant.Default),
+            new("Avg TS%", $"{_teamResult.LeagueAvgTsPct:0.0}%", "team true shooting", _teamResult.LeagueAvgTsPct >= 58 ? CbVariant.Success : CbVariant.Default),
+            new("Favorite Team", Preferences.DefaultTeamAbbreviation, Preferences.FavoriteTeamFullName, CbVariant.Warning)
+        ];
+
     private IReadOnlyList<CbSummaryItem> SummaryItems => _result is null
         ? []
         :
@@ -450,10 +599,36 @@ else if (_options is not null)
     private bool ApplyRouteParameters()
     {
         var changed = false;
+        var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var isStatsRoute = relative.StartsWith("stats", StringComparison.OrdinalIgnoreCase);
 
-        if (!string.IsNullOrWhiteSpace(TeamSlug))
+        if (string.IsNullOrWhiteSpace(TeamSlug))
         {
+            var nextMode = isStatsRoute ? "players" : "teams";
+            if (_topMode != nextMode)
+            {
+                _topMode = nextMode;
+                changed = true;
+            }
+        }
+        else if (string.Equals(TeamSlug, "league", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_topMode != "teams")
+            {
+                _topMode = "teams";
+                changed = true;
+            }
+        }
+        else
+        {
+            if (_topMode != "players")
+            {
+                _topMode = "players";
+                changed = true;
+            }
+
             var nextTeam = string.Equals(TeamSlug, "all", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(TeamSlug, "players", StringComparison.OrdinalIgnoreCase)
                 ? null
                 : TeamSlug.Trim().ToUpperInvariant();
             if (!string.Equals(_selectedTeam, nextTeam, StringComparison.OrdinalIgnoreCase))
@@ -503,8 +678,79 @@ else if (_options is not null)
             }
         }
 
+        await QueryTeamStatsAsync();
         await QueryAsync();
     }
+
+    private async Task QueryTeamStatsAsync()
+    {
+        var res = await TeamStatsService.QueryTeamStatsAsync(new TeamStatsQuery(
+            Conference: _selectedConference,
+            Division: _selectedDivision,
+            SearchTerm: _teamSearchTerm,
+            SortBy: _teamSortBy,
+            SortDescending: _teamSortDescending));
+
+        if (!res.TryGetValue(out var data))
+        {
+            _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to query team stats.";
+            return;
+        }
+
+        _teamResult = data;
+    }
+
+    private async Task SelectLeagueTeamsViewAsync()
+    {
+        _topMode = "teams";
+        NavigateToCurrentUrl();
+        await QueryTeamStatsAsync();
+    }
+
+    private async Task OpenTeamRosterAsync(string teamAbbr)
+    {
+        _topMode = "players";
+        _selectedTeam = teamAbbr;
+        _displayLimit = 50;
+        NavigateToCurrentUrl();
+        await QueryAsync();
+    }
+
+    private async Task SelectConferenceAsync(string conf)
+    {
+        _selectedConference = conf;
+        await QueryTeamStatsAsync();
+    }
+
+    private async Task OnDivisionChangedAsync(ChangeEventArgs e)
+    {
+        _selectedDivision = e.Value?.ToString() ?? "All";
+        await QueryTeamStatsAsync();
+    }
+
+    private async Task OnTeamSearchInputAsync(ChangeEventArgs e)
+    {
+        _teamSearchTerm = e.Value?.ToString() ?? string.Empty;
+        await QueryTeamStatsAsync();
+    }
+
+    private async Task ToggleTeamSortAsync(string columnKey)
+    {
+        if (string.Equals(_teamSortBy, columnKey, StringComparison.OrdinalIgnoreCase))
+        {
+            _teamSortDescending = !_teamSortDescending;
+        }
+        else
+        {
+            _teamSortBy = columnKey;
+            _teamSortDescending = columnKey is not ("team" or "conf");
+        }
+
+        await QueryTeamStatsAsync();
+    }
+
+    private bool IsFavoriteTeamAbbr(string abbr) =>
+        string.Equals(abbr, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
 
     private async Task QueryAsync()
     {
@@ -528,6 +774,7 @@ else if (_options is not null)
 
     private async Task SelectKnicksAsync()
     {
+        _topMode = "players";
         _selectedTeam = Preferences.DefaultTeamAbbreviation;
         _displayLimit = 50;
         NavigateToCurrentUrl();
@@ -536,6 +783,7 @@ else if (_options is not null)
 
     private async Task SelectAllTeamsAsync()
     {
+        _topMode = "players";
         _selectedTeam = null;
         _displayLimit = 50;
         NavigateToCurrentUrl();
@@ -544,6 +792,7 @@ else if (_options is not null)
 
     private async Task OnTeamChangedAsync(ChangeEventArgs e)
     {
+        _topMode = "players";
         var val = e.Value?.ToString();
         _selectedTeam = string.IsNullOrWhiteSpace(val) ? null : val;
         _displayLimit = 50;
@@ -559,13 +808,28 @@ else if (_options is not null)
 
     private void NavigateToCurrentUrl()
     {
+        if (_topMode == "teams")
+        {
+            var target = "/teams";
+            var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+            if (!string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
+            {
+                Navigation.NavigateTo(target);
+            }
+            return;
+        }
+
         var teamPart = string.IsNullOrWhiteSpace(_selectedTeam)
             ? "all"
             : _selectedTeam.ToLowerInvariant();
         var url = string.Equals(_columnView, "traditional", StringComparison.OrdinalIgnoreCase)
-            ? $"/stats/{teamPart}"
-            : $"/stats/{teamPart}/{_columnView}";
-        Navigation.NavigateTo(url);
+            ? $"/teams/{teamPart}"
+            : $"/teams/{teamPart}/{_columnView}";
+        var cur = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (!string.Equals(cur, url, StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo(url);
+        }
     }
 
     private async Task OnSearchInputAsync(ChangeEventArgs e)

@@ -200,6 +200,35 @@
     color: #d97706;
 }
 
+.cb-conf-pills {
+    display: inline-flex;
+    gap: 0.35rem;
+}
+
+.cb-preset-chip.is-active {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #f8fafc;
+}
+
+.cb-team-row-link {
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+}
+
+.cb-team-row-link:hover strong {
+    color: #006bb6;
+    text-decoration: underline;
+}
+
 .cb-team-chip {
     display: inline-block;
     font-size: 0.74rem;
