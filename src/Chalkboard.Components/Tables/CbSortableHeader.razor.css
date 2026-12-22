@@ -2,6 +2,11 @@
     padding: 0;
 }
 
+.ec-sort-th.has-tooltip .ec-sort-label {
+    text-decoration: underline dotted var(--ec-border, #94a3b8);
+    text-underline-offset: 3px;
+}
+
 .ec-sort-btn {
     appearance: none;
     background: transparent;

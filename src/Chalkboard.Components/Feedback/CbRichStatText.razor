@@ -1,0 +1,14 @@
+@namespace Chalkboard.Components
+@using Chalkboard.Core.Nba
+
+@foreach (var seg in BasketballGlossary.Tokenize(Text))
+{
+    if (!string.IsNullOrWhiteSpace(seg.Description))
+    {
+        <CbAbbr Term="@seg.Text" Description="@seg.Description" />
+    }
+    else
+    {
+        @seg.Text
+    }
+}
