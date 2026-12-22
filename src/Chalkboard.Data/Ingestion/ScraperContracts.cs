@@ -246,3 +246,20 @@ internal sealed record ScheduledGameRecord(
     [property: JsonPropertyName("arena_name")] string? ArenaName,
     [property: JsonPropertyName("arena_city")] string? ArenaCity,
     [property: JsonPropertyName("broadcaster")] string? Broadcaster);
+
+internal sealed record InjuriesFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("fetched_utc")] string? FetchedUtc,
+    [property: JsonPropertyName("injuries")] List<InjuryRecord> Injuries);
+
+internal sealed record InjuryRecord(
+    [property: JsonPropertyName("injury_id")] string InjuryId,
+    [property: JsonPropertyName("team_abbreviation")] string TeamAbbreviation,
+    [property: JsonPropertyName("team_name")] string TeamName,
+    [property: JsonPropertyName("player_name")] string PlayerName,
+    [property: JsonPropertyName("position")] string? Position,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("injury_type")] string? InjuryType,
+    [property: JsonPropertyName("return_date")] string? ReturnDate,
+    [property: JsonPropertyName("short_comment")] string? ShortComment,
+    [property: JsonPropertyName("updated_utc")] string? UpdatedUtc);

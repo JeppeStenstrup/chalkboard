@@ -1,0 +1,442 @@
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@inject ChalkboardPreferences Preferences
+
+<section class="cb-team-hub" aria-label="@($"{Hub.FullName} team hub")">
+    <!-- Team Header Card -->
+    <CbCard Class="cb-hub-card">
+        <CbCardBody>
+            <div class="cb-hub-header">
+                <div class="cb-hub-identity">
+                    <div class="cb-hub-title-row">
+                        <h2 class="cb-hub-name">@Hub.FullName</h2>
+                        <span class="cb-hub-abbr">@Hub.Abbreviation</span>
+                        <span class="cb-hub-streak @(Hub.CurrentStreak.StartsWith('W') ? "is-win" : Hub.CurrentStreak.StartsWith('L') ? "is-loss" : "")"
+                              title="@Hub.StreakDescription">
+                            Streak: @Hub.CurrentStreak
+                        </span>
+                    </div>
+                    <div class="cb-hub-meta">
+                        <span><strong>@Hub.SeasonWindow.Wins-@Hub.SeasonWindow.Losses</strong> (@Hub.SeasonWindow.WinPct.ToString("0.0")%)</span>
+                        <span>•</span>
+                        <span>#@Hub.ConferenceRank @Hub.Conference (@Hub.Division)</span>
+                        <span>•</span>
+                        <span>Home <strong>@Hub.HomeWins-@Hub.HomeLosses</strong></span>
+                        <span>•</span>
+                        <span>Away <strong>@Hub.AwayWins-@Hub.AwayLosses</strong></span>
+                        <span>•</span>
+                        <span>L10 <strong>@Hub.Last10Window.Wins-@Hub.Last10Window.Losses</strong></span>
+                    </div>
+                </div>
+
+                <div class="cb-hub-actions">
+                    @if (IsFavorite)
+                    {
+                        <CbButton Href="/game-prep" Variant="CbVariant.Primary" Size="CbSize.Sm">
+                            Open Game Prep ↗
+                        </CbButton>
+                    }
+                    <div class="cb-hub-tabs" role="tablist" aria-label="Team stats window">
+                        <button type="button"
+                                role="tab"
+                                aria-selected="@(_window == StatWindow.Season)"
+                                class="cb-hub-tab @(_window == StatWindow.Season ? "active" : "")"
+                                @onclick="@(() => _window = StatWindow.Season)">
+                            Whole Season
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                aria-selected="@(_window == StatWindow.Last10)"
+                                class="cb-hub-tab @(_window == StatWindow.Last10 ? "active" : "")"
+                                @onclick="@(() => _window = StatWindow.Last10)">
+                            Last 10
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                aria-selected="@(_window == StatWindow.LastGame)"
+                                class="cb-hub-tab @(_window == StatWindow.LastGame ? "active" : "")"
+                                @onclick="@(() => _window = StatWindow.LastGame)">
+                            Last Game
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Window Stats (identical 8-tile grid + 3-player spotlight across all 3 tabs so switching never jumps) -->
+            @if (_window == StatWindow.Season)
+            {
+                <div class="cb-hub-stat-grid">
+                    @RenderStatTile("Record", $"{Hub.SeasonWindow.Wins}-{Hub.SeasonWindow.Losses}", $"{Hub.SeasonWindow.WinPct:0.0}% win")
+                    @RenderStatTile("PPG", Hub.SeasonWindow.PtsPerGame.ToString("0.0"), $"#{Hub.Ranks.PtsRank} in NBA")
+                    @RenderStatTile("Opp PPG", Hub.SeasonWindow.OppPtsPerGame.HasValue ? Hub.SeasonWindow.OppPtsPerGame.Value.ToString("0.0") : "—", $"#{Hub.Ranks.OppPtsRank} in NBA")
+                    @RenderStatTile("Point Diff", FormatSigned(Hub.SeasonWindow.PointDiff), $"#{Hub.Ranks.PointDiffRank} in NBA", Hub.SeasonWindow.PointDiff >= 0 ? "cb-pos" : "cb-neg")
+                    @RenderStatTile("FG%", $"{Hub.SeasonWindow.FgPct:0.0}%", $"#{Hub.Ranks.FgPctRank} in NBA")
+                    @RenderStatTile("3P%", $"{Hub.SeasonWindow.Fg3Pct:0.0}%", $"#{Hub.Ranks.Fg3PctRank} in NBA")
+                    @RenderStatTile("TS%", $"{Hub.SeasonWindow.TsPct:0.0}%", $"#{Hub.Ranks.TsPctRank} in NBA")
+                    @RenderStatTile("REB · AST · TOV", $"{Hub.SeasonWindow.RebPerGame:0.0} / {Hub.SeasonWindow.AstPerGame:0.0} / {Hub.SeasonWindow.TovPerGame:0.0}", $"#{Hub.Ranks.RebRank} REB • #{Hub.Ranks.AstRank} AST", "cb-stat-compact")
+                </div>
+
+                @RenderPlayerSpotlight("Season Leaders", Hub.SeasonLeaders)
+            }
+            else if (_window == StatWindow.Last10)
+            {
+                <div class="cb-hub-stat-grid">
+                    @RenderStatTile("L10 Record", $"{Hub.Last10Window.Wins}-{Hub.Last10Window.Losses}", $"{Hub.Last10Window.WinPct:0.0}% win")
+                    @RenderDeltaTile("PPG", Hub.Last10Window.PtsPerGame, Hub.SeasonWindow.PtsPerGame, false)
+                    @RenderDeltaTile("Opp PPG", Hub.Last10Window.OppPtsPerGame ?? 0, Hub.SeasonWindow.OppPtsPerGame ?? 0, true)
+                    @RenderDeltaTile("Point Diff", Hub.Last10Window.PointDiff, Hub.SeasonWindow.PointDiff, false, signed: true)
+                    @RenderDeltaTile("FG%", Hub.Last10Window.FgPct, Hub.SeasonWindow.FgPct, false, suffix: "%")
+                    @RenderDeltaTile("3P%", Hub.Last10Window.Fg3Pct, Hub.SeasonWindow.Fg3Pct, false, suffix: "%")
+                    @RenderDeltaTile("TS%", Hub.Last10Window.TsPct, Hub.SeasonWindow.TsPct, false, suffix: "%")
+                    @RenderStatTile("REB · AST · TOV", $"{Hub.Last10Window.RebPerGame:0.0} / {Hub.Last10Window.AstPerGame:0.0} / {Hub.Last10Window.TovPerGame:0.0}", "Per game", "cb-stat-compact")
+                </div>
+
+                @RenderPlayerSpotlight("Hot Hand — Last 10 Games", Hub.HotHandPlayers)
+            }
+            else if (_window == StatWindow.LastGame && Hub.LastGame is not null)
+            {
+                var lg = Hub.LastGame;
+                var margin = lg.TeamScore - lg.OpponentScore;
+                var marginStr = margin >= 0 ? $"+{margin}" : $"{margin}";
+
+                <div class="cb-hub-stat-grid">
+                    @RenderStatTile("Result", $"{(lg.Won ? "W" : "L")} {lg.TeamScore}–{lg.OpponentScore}", $"{(lg.IsHome ? "vs" : "@")} {lg.OpponentAbbreviation} • {lg.GameDate}", lg.Won ? "cb-pos cb-stat-compact" : "cb-neg cb-stat-compact")
+                    @RenderStatTile("PTS", lg.TeamScore.ToString(), "Team total")
+                    @RenderStatTile("Opp PTS", lg.OpponentScore.ToString(), $"{lg.OpponentAbbreviation} total")
+                    @RenderStatTile("Margin", marginStr, lg.Won ? "Win margin" : "Loss margin", margin >= 0 ? "cb-pos" : "cb-neg")
+                    @RenderStatTile("FG%", $"{lg.FgPct:0.0}%", "Field goals")
+                    @RenderStatTile("3P%", $"{lg.Fg3Pct:0.0}%", "3-pointers")
+                    @RenderStatTile("TS%", $"{lg.TsPct:0.0}%", "True shooting")
+                    @RenderStatTile("REB · AST · TOV", $"{lg.Reb} / {lg.Ast} / {lg.Tov}", "Game totals", "cb-stat-compact")
+                </div>
+
+                <div class="cb-hub-subblock">
+                    <div class="cb-hub-subblock-head">
+                        <span class="cb-hub-eyebrow">Top Performers — Last Game</span>
+                        <a class="cb-hub-lg-link" href="@($"/games/{lg.GameId}")">View Game Breakdown ↗</a>
+                    </div>
+                    <div class="cb-hub-mini-cards">
+                        @foreach (var perf in lg.TopPerformers)
+                        {
+                            <div class="cb-hub-mini-card">
+                                <div class="cb-hub-mini-top">
+                                    <a class="cb-bref-link"
+                                       href="@BasketballReferenceUrl.ForPlayer(perf.PlayerName)"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        <strong>@perf.PlayerName</strong>
+                                    </a>
+                                    <span>@perf.Minutes.ToString("0")m</span>
+                                </div>
+                                <div class="cb-hub-mini-mid">
+                                    <strong>@perf.Pts</strong> PTS • <strong>@perf.Reb</strong> REB • <strong>@perf.Ast</strong> AST
+                                </div>
+                                <div class="cb-hub-mini-foot">
+                                    <span>@perf.Fgm/@perf.Fga FG • @perf.Fg3m/@perf.Fg3a 3P</span>
+                                    <span class="@(perf.PlusMinus >= 0 ? "cb-pos" : "cb-neg")">
+                                        @(perf.PlusMinus >= 0 ? $"+{perf.PlusMinus}" : $"{perf.PlusMinus}")
+                                    </span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </CbCardBody>
+    </CbCard>
+
+    <!-- W/L History & Margin Graph + Injuries & Upcoming Grid -->
+    <div class="cb-hub-two-col">
+        <!-- Left: W/L Margin Graph -->
+        <CbCard Class="cb-hub-card">
+            <CbCardBody>
+                    <div class="cb-hub-graph-head">
+                        <div>
+                            <span class="cb-hub-eyebrow">Game-by-Game Results</span>
+                            <h3 class="cb-hub-sub-title">W/L Margin History</h3>
+                        </div>
+                        <CbBadge Variant="CbVariant.Neutral">@GraphWindowLabel</CbBadge>
+                    </div>
+
+                @if (GraphGames.Count > 0)
+                {
+                    var games = GraphGames;
+                    var maxAbsMargin = Math.Max(10, games.Max(g => Math.Abs(g.Margin)));
+                    var count = games.Count;
+                    var slotWidth = Math.Max(22, Math.Min(48, 620.0 / Math.Max(1, count)));
+                    var svgWidth = Math.Max(360, count * slotWidth + 24);
+                    const double svgHeight = 156;
+                    const double zeroY = 74;
+                    const double maxBarH = 54;
+                    var showLabels = count <= 20;
+
+                    <div class="cb-hub-svg-wrap">
+                        <svg class="cb-hub-wl-svg"
+                             viewBox="@($"0 0 {svgWidth:0} {svgHeight:0}")"
+                             role="img"
+                             aria-label="@($"{Hub.Abbreviation} win-loss margin history")">
+                            <!-- Zero baseline -->
+                            <line x1="8" y1="@zeroY" x2="@(svgWidth - 8)" y2="@zeroY"
+                                  stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3,3" />
+
+                            @for (var i = 0; i < count; i++)
+                            {
+                                var g = games[i];
+                                var barW = Math.Max(8, slotWidth * 0.64);
+                                var cx = 12 + i * slotWidth + slotWidth / 2.0;
+                                var x = cx - barW / 2.0;
+                                var h = Math.Max(8, Math.Abs(g.Margin) / (double)maxAbsMargin * maxBarH);
+                                var y = g.Won ? zeroY - h : zeroY;
+                                var fill = g.Won ? "#16a34a" : "#dc2626";
+                                var labelY = g.Won ? y - 4 : y + h + 10;
+
+                                var isLatestHighlight = _window == StatWindow.LastGame && i == count - 1;
+                                var barOpacity = _window == StatWindow.LastGame && !isLatestHighlight ? "0.35" : "1";
+                                var strokeAttr = isLatestHighlight ? "#0f172a" : "none";
+                                var strokeWidth = isLatestHighlight ? "2" : "0";
+
+                                if (g.HasGameDetail)
+                                {
+                                    <a href="@($"/games/{g.GameId}")" class="cb-svg-bar-link">
+                                        <title>@g.Tooltip</title>
+                                        <rect x="@x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              y="@y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              width="@barW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              height="@h.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              rx="3"
+                                              fill="@fill"
+                                              opacity="@barOpacity"
+                                              stroke="@strokeAttr"
+                                              stroke-width="@strokeWidth" />
+                                        @if (showLabels)
+                                        {
+                                            @SvgText(cx, labelY, g.SignedMargin, 8.5, fill, bold: true)
+                                            @SvgText(cx, svgHeight - 4, g.OpponentAbbreviation, 8.0, "#64748b", bold: false)
+                                        }
+                                    </a>
+                                }
+                                else
+                                {
+                                    <g>
+                                        <title>@g.Tooltip</title>
+                                        <rect x="@x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              y="@y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              width="@barW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              height="@h.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              rx="3"
+                                              fill="@fill"
+                                              opacity="0.85" />
+                                        @if (showLabels)
+                                        {
+                                            @SvgText(cx, svgHeight - 4, g.OpponentAbbreviation, 8.0, "#64748b", bold: false)
+                                        }
+                                    </g>
+                                }
+                            }
+                        </svg>
+                    </div>
+                    <p class="cb-hub-hint">Hover any bar for matchup &amp; score • Click a bar to open the game breakdown</p>
+                }
+            </CbCardBody>
+        </CbCard>
+
+        <!-- Right: Injury List + Upcoming Schedule -->
+        <div class="cb-hub-right-stack">
+            <CbCard Class="cb-hub-card">
+                <CbCardBody>
+                    <div class="cb-hub-graph-head">
+                        <div>
+                            <span class="cb-hub-eyebrow">Health Report</span>
+                            <h3 class="cb-hub-sub-title">Injury List (@Hub.Injuries.Count)</h3>
+                        </div>
+                    </div>
+
+                    @if (Hub.Injuries.Count == 0)
+                    {
+                        <div class="cb-hub-healthy">Healthy — 0 players on injury list</div>
+                    }
+                    else
+                    {
+                        <div class="cb-hub-injury-list">
+                            @foreach (var inj in Hub.Injuries)
+                            {
+                                var statusCss = inj.Status.Contains("Out", StringComparison.OrdinalIgnoreCase)
+                                    ? "is-out"
+                                    : inj.Status.Contains("Doubtful", StringComparison.OrdinalIgnoreCase) || inj.Status.Contains("Questionable", StringComparison.OrdinalIgnoreCase)
+                                        ? "is-q"
+                                        : "is-dtd";
+                                <div class="cb-hub-injury-item">
+                                    <div class="cb-hub-injury-top">
+                                        <span class="cb-hub-injury-name">
+                                            <a class="cb-bref-link"
+                                               href="@BasketballReferenceUrl.ForPlayer(inj.PlayerName)"
+                                               target="_blank"
+                                               rel="noopener noreferrer">
+                                                @inj.PlayerName
+                                            </a>
+                                            @if (!string.IsNullOrWhiteSpace(inj.Position))
+                                            {
+                                                <span class="cb-hub-pos">@inj.Position</span>
+                                            }
+                                        </span>
+                                        <span class="cb-hub-status @statusCss">@inj.Status</span>
+                                    </div>
+                                    <div class="cb-hub-injury-meta">
+                                        @if (!string.IsNullOrWhiteSpace(inj.InjuryType))
+                                        {
+                                            <span>@inj.InjuryType</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(inj.ReturnDate))
+                                        {
+                                            <span>• Est. @inj.ReturnDate</span>
+                                        }
+                                        @if (inj.SeasonPtsPerGame.HasValue && inj.SeasonMinutesPerGame.HasValue)
+                                        {
+                                            <span>• @inj.SeasonPtsPerGame.Value.ToString("0.0") PPG / @inj.SeasonMinutesPerGame.Value.ToString("0.0") MPG</span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(inj.ShortComment))
+                                    {
+                                        <div class="cb-hub-injury-comment">@inj.ShortComment</div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </CbCardBody>
+            </CbCard>
+
+            @if (Hub.UpcomingGames.Count > 0)
+            {
+                <CbCard Class="cb-hub-card">
+                    <CbCardBody>
+                        <span class="cb-hub-eyebrow">Next Up</span>
+                        <h3 class="cb-hub-sub-title">Upcoming Games</h3>
+                        <div class="cb-hub-upcoming-list">
+                            @foreach (var u in Hub.UpcomingGames)
+                            {
+                                <div class="cb-hub-upcoming-row">
+                                    <span class="cb-hub-up-date">@GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId)</span>
+                                    <span class="cb-hub-up-match">
+                                        @(u.IsHome ? "vs" : "@")
+                                        <a href="@($"/teams/{u.OpponentAbbreviation.ToLowerInvariant()}")" class="cb-hub-up-link">@u.OpponentAbbreviation</a>
+                                        <span class="cb-hub-up-rec">(@u.OpponentRecord)</span>
+                                    </span>
+                                    <span class="cb-hub-up-time">@GameTimeFormatter.FormatTipoff(u.GameTimeUtc, u.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</span>
+                                </div>
+                            }
+                        </div>
+                    </CbCardBody>
+                </CbCard>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public TeamHubDto Hub { get; set; } = default!;
+
+    [Parameter]
+    public bool IsFavorite { get; set; }
+
+    private enum StatWindow { Season, Last10, LastGame }
+
+    private StatWindow _window = StatWindow.Season;
+
+    private string GraphWindowLabel => _window switch
+    {
+        StatWindow.Season => $"Whole Season ({Hub.GameHistory.Count} games)",
+        StatWindow.Last10 => $"Last {Math.Min(10, Hub.GameHistory.Count)} games",
+        StatWindow.LastGame => "Last Game highlighted",
+        _ => $"{Hub.GameHistory.Count} games"
+    };
+
+    private IReadOnlyList<TeamRecentGameDto> GraphGames => _window switch
+    {
+        StatWindow.Season => Hub.GameHistory,
+        _ => Hub.GameHistory.Count <= 10
+            ? Hub.GameHistory
+            : Hub.GameHistory.Skip(Hub.GameHistory.Count - 10).ToList()
+    };
+
+    private static string FormatSigned(double val) => val >= 0 ? $"+{val:0.0}" : $"{val:0.0}";
+
+    private static MarkupString SvgText(double x, double y, string text, double fontSize, string fill, bool bold)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var weight = bold ? " font-weight=\"700\"" : string.Empty;
+        var encoded = System.Net.WebUtility.HtmlEncode(text);
+        return new MarkupString(
+            $"<text x=\"{x.ToString("0.0", inv)}\" y=\"{y.ToString("0.0", inv)}\" text-anchor=\"middle\" font-size=\"{fontSize.ToString("0.#", inv)}\"{weight} fill=\"{fill}\">{encoded}</text>");
+    }
+
+    private static RenderFragment RenderPlayerSpotlight(string title, IReadOnlyList<HotHandPlayerDto> players) => __builder =>
+    {
+        <div class="cb-hub-subblock">
+            <div class="cb-hub-subblock-head">
+                <span class="cb-hub-eyebrow">@title</span>
+            </div>
+            <div class="cb-hub-mini-cards">
+                @foreach (var p in players)
+                {
+                    <div class="cb-hub-mini-card">
+                        <div class="cb-hub-mini-top">
+                            <a class="cb-bref-link"
+                               href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
+                               target="_blank"
+                               rel="noopener noreferrer">
+                                <strong>@p.PlayerName</strong>
+                            </a>
+                            <span>@p.GamesPlayed GP</span>
+                        </div>
+                        <div class="cb-hub-mini-mid">
+                            <strong>@p.PtsPerGame.ToString("0.0")</strong> PTS •
+                            <strong>@p.RebPerGame.ToString("0.0")</strong> REB •
+                            <strong>@p.AstPerGame.ToString("0.0")</strong> AST
+                        </div>
+                        <div class="cb-hub-mini-foot">
+                            <span>TS @p.TsPct.ToString("0.0")%</span>
+                            <span class="@(p.PlusMinusPerGame >= 0 ? "cb-pos" : "cb-neg")">
+                                @FormatSigned(p.PlusMinusPerGame) +/-
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    };
+
+    private static RenderFragment RenderStatTile(string label, string value, string sub, string valueCss = "") => __builder =>
+    {
+        <div class="cb-hub-stat-tile">
+            <span class="cb-hub-stat-label">@label</span>
+            <span class="cb-hub-stat-val @valueCss">@value</span>
+            @if (!string.IsNullOrWhiteSpace(sub))
+            {
+                <span class="cb-hub-stat-sub">@sub</span>
+            }
+        </div>
+    };
+
+    private static RenderFragment RenderDeltaTile(
+        string label,
+        double current,
+        double baseline,
+        bool lowerIsBetter,
+        bool signed = false,
+        string suffix = "") => __builder =>
+    {
+        var diff = Math.Round(current - baseline, 1);
+        var valText = signed ? $"{FormatSigned(current)}{suffix}" : $"{current:0.0}{suffix}";
+        var good = lowerIsBetter ? diff < 0 : diff > 0;
+        var diffCss = Math.Abs(diff) < 0.05 ? "" : good ? "cb-pos" : "cb-neg";
+        var diffText = Math.Abs(diff) < 0.05 ? "Even vs season" : $"{(diff > 0 ? $"+{diff:0.0}" : $"{diff:0.0}")}{suffix} vs season";
+
+        <div class="cb-hub-stat-tile">
+            <span class="cb-hub-stat-label">@label</span>
+            <span class="cb-hub-stat-val">@valText</span>
+            <span class="cb-hub-stat-sub @diffCss">@diffText</span>
+        </div>
+    };
+}

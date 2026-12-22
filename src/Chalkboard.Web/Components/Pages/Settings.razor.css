@@ -119,3 +119,17 @@
 .cb-settings-actions {
     margin-top: 1rem;
 }
+
+.cb-scraper-log {
+    margin-top: 0.85rem;
+    padding: 0.65rem 0.8rem;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-size: 0.72rem;
+    line-height: 1.4;
+    max-height: 220px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}

@@ -30,7 +30,16 @@ public sealed record TeamSeasonStatDto(
     double BlkPerGame,
     double TovPerGame,
     double AstToRatio,
-    int PlayerCount);
+    int PlayerCount,
+    string CurrentStreak,
+    string StreakDescription,
+    int Last10Wins,
+    int Last10Losses,
+    int HomeWins,
+    int HomeLosses,
+    int AwayWins,
+    int AwayLosses,
+    IReadOnlyList<TeamRecentGameDto> RecentGames);
 
 public sealed record TeamStatsQuery(
     string? Conference = null,
@@ -96,7 +105,8 @@ public sealed class TeamStatsService(ChalkboardDbContext dbContext)
             .Where(g => g.Season == season && g.HomeScore.HasValue && g.AwayScore.HasValue)
             .ToListAsync(cancellationToken);
 
-        // Compute opponent points per game from Games table when available
+        // Compute opponent points per game and lookup from Games table when available
+        var gamesById = games.ToDictionary(g => g.GameId, StringComparer.OrdinalIgnoreCase);
         var oppPtsByTeam = new Dictionary<string, (int OppPts, int Games)>(StringComparer.OrdinalIgnoreCase);
         foreach (var g in games)
         {
@@ -117,39 +127,114 @@ public sealed class TeamStatsService(ChalkboardDbContext dbContext)
         // Group player game logs by (TeamAbbreviation, GameId) to compute exact team game totals.
         var teamGameTotals = logs
             .Where(l => !string.IsNullOrWhiteSpace(l.TeamAbbreviation))
-            .GroupBy(l => new { l.TeamAbbreviation, l.GameId })
-            .Select(g => new
+            .GroupBy(l => new { Team = l.TeamAbbreviation.Trim().ToUpperInvariant(), l.GameId })
+            .Select(g =>
             {
-                g.Key.TeamAbbreviation,
-                g.Key.GameId,
-                Win = g.Any(x => string.Equals(x.WinLoss, "W", StringComparison.OrdinalIgnoreCase)),
-                Loss = g.Any(x => string.Equals(x.WinLoss, "L", StringComparison.OrdinalIgnoreCase)),
-                Pts = g.Sum(x => x.Pts),
-                Fgm = g.Sum(x => x.Fgm),
-                Fga = g.Sum(x => x.Fga),
-                Fg3m = g.Sum(x => x.Fg3m),
-                Fg3a = g.Sum(x => x.Fg3a),
-                Ftm = g.Sum(x => x.Ftm),
-                Fta = g.Sum(x => x.Fta),
-                Reb = g.Sum(x => x.Reb),
-                Ast = g.Sum(x => x.Ast),
-                Stl = g.Sum(x => x.Stl),
-                Blk = g.Sum(x => x.Blk),
-                Tov = g.Sum(x => x.Tov),
-                PlusMinus = g.Sum(x => x.PlusMinus) / 5.0
+                var first = g.First();
+                var matchup = first.Matchup ?? string.Empty;
+                var isHome = matchup.Contains("vs.", StringComparison.OrdinalIgnoreCase);
+                var oppAbbr = ParseOpponent(matchup, g.Key.Team);
+                var pts = g.Sum(x => x.Pts);
+                var plusMinus = g.Sum(x => x.PlusMinus) / 5.0;
+
+                int? oppPts = null;
+                if (gamesById.TryGetValue(g.Key.GameId, out var ge))
+                {
+                    if (string.Equals(ge.HomeTeamAbbreviation, g.Key.Team, StringComparison.OrdinalIgnoreCase))
+                    {
+                        oppPts = ge.AwayScore;
+                        isHome = true;
+                        if (!string.IsNullOrWhiteSpace(ge.AwayTeamAbbreviation))
+                            oppAbbr = ge.AwayTeamAbbreviation.ToUpperInvariant();
+                    }
+                    else if (string.Equals(ge.AwayTeamAbbreviation, g.Key.Team, StringComparison.OrdinalIgnoreCase))
+                    {
+                        oppPts = ge.HomeScore;
+                        isHome = false;
+                        if (!string.IsNullOrWhiteSpace(ge.HomeTeamAbbreviation))
+                            oppAbbr = ge.HomeTeamAbbreviation.ToUpperInvariant();
+                    }
+                }
+
+                oppPts ??= (int)Math.Round(pts - plusMinus);
+
+                return new
+                {
+                    TeamAbbreviation = g.Key.Team,
+                    g.Key.GameId,
+                    first.GameDate,
+                    OpponentAbbreviation = oppAbbr,
+                    IsHome = isHome,
+                    HasGameDetail = gamesById.ContainsKey(g.Key.GameId),
+                    Win = g.Any(x => string.Equals(x.WinLoss, "W", StringComparison.OrdinalIgnoreCase)),
+                    Loss = g.Any(x => string.Equals(x.WinLoss, "L", StringComparison.OrdinalIgnoreCase)),
+                    Pts = pts,
+                    OppPts = oppPts.Value,
+                    Fgm = g.Sum(x => x.Fgm),
+                    Fga = g.Sum(x => x.Fga),
+                    Fg3m = g.Sum(x => x.Fg3m),
+                    Fg3a = g.Sum(x => x.Fg3a),
+                    Ftm = g.Sum(x => x.Ftm),
+                    Fta = g.Sum(x => x.Fta),
+                    Reb = g.Sum(x => x.Reb),
+                    Ast = g.Sum(x => x.Ast),
+                    Stl = g.Sum(x => x.Stl),
+                    Blk = g.Sum(x => x.Blk),
+                    Tov = g.Sum(x => x.Tov),
+                    PlusMinus = plusMinus
+                };
             })
             .ToList();
 
         foreach (var teamGroup in teamGameTotals.GroupBy(x => x.TeamAbbreviation, StringComparer.OrdinalIgnoreCase))
         {
             var abbr = teamGroup.Key.ToUpperInvariant();
-            var list = teamGroup.ToList();
+            var list = teamGroup
+                .OrderByDescending(x => x.GameDate, StringComparer.Ordinal)
+                .ThenByDescending(x => x.GameId, StringComparer.Ordinal)
+                .ToList();
             var gp = list.Count;
             if (gp == 0) continue;
 
             var wins = list.Count(x => x.Win);
             var losses = list.Count(x => x.Loss);
             var wPct = gp > 0 ? Math.Round(wins * 100.0 / gp, 1) : 0;
+
+            var last10 = list.Take(10).ToList();
+            var l10W = last10.Count(x => x.Win);
+            var l10L = last10.Count(x => x.Loss);
+
+            var homeW = list.Count(x => x.IsHome && x.Win);
+            var homeL = list.Count(x => x.IsHome && x.Loss);
+            var awayW = list.Count(x => !x.IsHome && x.Win);
+            var awayL = list.Count(x => !x.IsHome && x.Loss);
+
+            var streakCount = 0;
+            var streakWin = list[0].Win;
+            foreach (var row in list)
+            {
+                if (row.Win == streakWin && (row.Win || row.Loss)) streakCount++;
+                else break;
+            }
+            var streakCode = streakCount > 0 ? $"{(streakWin ? "W" : "L")}{streakCount}" : "—";
+            var streakDesc = streakCount > 0
+                ? $"{streakCount}-game {(streakWin ? "winning" : "losing")} streak"
+                : "No active streak";
+
+            var recentGames = last10
+                .AsEnumerable()
+                .Reverse()
+                .Select(g => new TeamRecentGameDto(
+                    GameId: g.GameId,
+                    GameDate: g.GameDate,
+                    TeamAbbreviation: abbr,
+                    OpponentAbbreviation: g.OpponentAbbreviation,
+                    IsHome: g.IsHome,
+                    TeamScore: g.Pts,
+                    OpponentScore: g.OppPts,
+                    Won: g.Win,
+                    HasGameDetail: g.HasGameDetail))
+                .ToList();
 
             var totalPts = list.Sum(x => x.Pts);
             var totalFgm = list.Sum(x => x.Fgm);
@@ -209,7 +294,16 @@ public sealed class TeamStatsService(ChalkboardDbContext dbContext)
                 BlkPerGame: Math.Round((double)totalBlk / gp, 1),
                 TovPerGame: Math.Round((double)totalTov / gp, 1),
                 AstToRatio: astTo,
-                PlayerCount: playerCounts.GetValueOrDefault(abbr, 0)));
+                PlayerCount: playerCounts.GetValueOrDefault(abbr, 0),
+                CurrentStreak: streakCode,
+                StreakDescription: streakDesc,
+                Last10Wins: l10W,
+                Last10Losses: l10L,
+                HomeWins: homeW,
+                HomeLosses: homeL,
+                AwayWins: awayW,
+                AwayLosses: awayL,
+                RecentGames: recentGames));
         }
 
         IEnumerable<TeamSeasonStatDto> filtered = allTeamRows;
@@ -282,8 +376,18 @@ public sealed class TeamStatsService(ChalkboardDbContext dbContext)
             "blk" => descending ? source.OrderByDescending(t => t.BlkPerGame) : source.OrderBy(t => t.BlkPerGame),
             "tov" => descending ? source.OrderByDescending(t => t.TovPerGame) : source.OrderBy(t => t.TovPerGame),
             "ast_to" => descending ? source.OrderByDescending(t => t.AstToRatio) : source.OrderBy(t => t.AstToRatio),
+            "l10" => descending ? source.OrderByDescending(t => t.Last10Wins) : source.OrderBy(t => t.Last10Wins),
             _ => descending
                 ? source.OrderByDescending(t => t.WinPct).ThenByDescending(t => t.PointDiff)
                 : source.OrderBy(t => t.WinPct).ThenBy(t => t.PointDiff)
         };
+
+    private static string ParseOpponent(string matchup, string teamAbbr)
+    {
+        var parts = matchup.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var last = parts.LastOrDefault()?.Trim().ToUpperInvariant();
+        return !string.IsNullOrWhiteSpace(last) && !string.Equals(last, teamAbbr, StringComparison.OrdinalIgnoreCase)
+            ? last
+            : "OPP";
+    }
 }

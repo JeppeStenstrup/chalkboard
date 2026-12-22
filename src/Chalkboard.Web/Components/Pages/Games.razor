@@ -103,10 +103,10 @@ else if (_isUpcomingView)
                                 <span class="cb-game-card-score">
                                     @u.AwayTeamAbbreviation @@ @u.HomeTeamAbbreviation
                                 </span>
-                                <span class="cb-game-card-season">@u.GameDate</span>
+                                <span class="cb-game-card-season">@GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId)</span>
                             </div>
                             <div class="cb-game-card-sub">
-                                <span>@u.StatusText</span>
+                                <span>@GameTimeFormatter.FormatTipoff(u.GameTimeUtc, u.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</span>
                                 @if (!string.IsNullOrWhiteSpace(u.Broadcaster))
                                 {
                                     <span>• @u.Broadcaster</span>
@@ -143,7 +143,7 @@ else if (_isUpcomingView)
 
                                 <div class="cb-sb-center">
                                     <CbBadge Variant="CbVariant.Info">Upcoming Preview</CbBadge>
-                                    <span class="cb-sb-date">@ug.GameDate • @ug.StatusText</span>
+                                    <span class="cb-sb-date">@GameTimeFormatter.FormatGameDate(ug.GameTimeUtc, ug.GameDate, Preferences.TimeZoneId) • @GameTimeFormatter.FormatTipoff(ug.GameTimeUtc, ug.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</span>
                                     @if (!string.IsNullOrWhiteSpace(ug.ArenaName) || !string.IsNullOrWhiteSpace(ug.ArenaCity))
                                     {
                                         <span class="cb-sb-meta">@string.Join(", ", new[] { ug.ArenaName, ug.ArenaCity }.Where(s => !string.IsNullOrWhiteSpace(s)))</span>

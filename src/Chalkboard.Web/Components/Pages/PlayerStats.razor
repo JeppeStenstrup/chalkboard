@@ -10,6 +10,7 @@
 @using Chalkboard.Data.Nba
 @inject PlayerStatsService PlayerStatsService
 @inject TeamStatsService TeamStatsService
+@inject TeamHubService TeamHubService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
@@ -140,6 +141,10 @@ else if (_options is not null && _topMode == "teams")
                 <CbSortableHeader Label="W" ColumnKey="w" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
                 <CbSortableHeader Label="L" ColumnKey="l" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
                 <CbSortableHeader Label="W%" ColumnKey="w_pct" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <th>Streak</th>
+                <CbSortableHeader Label="L10" ColumnKey="l10" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
+                <th>Home / Away</th>
+                <th>Recent Form (Last 10)</th>
                 <CbSortableHeader Label="PTS" ColumnKey="pts" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
                 <CbSortableHeader Label="OPP PTS" ColumnKey="opp_pts" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
                 <CbSortableHeader Label="DIFF" ColumnKey="diff" ActiveSortKey="@_teamSortBy" SortDescending="@_teamSortDescending" OnSort="@ToggleTeamSortAsync" />
@@ -169,6 +174,36 @@ else if (_options is not null && _topMode == "teams")
                 <td class="ec-num">@t.Wins</td>
                 <td class="ec-num">@t.Losses</td>
                 <td class="ec-num cb-stat-strong">@t.WinPct.ToString("0.0")%</td>
+                <td class="cb-nowrap">
+                    <span class="cb-team-streak @(t.CurrentStreak.StartsWith('W') ? "is-win" : t.CurrentStreak.StartsWith('L') ? "is-loss" : "")"
+                          title="@t.StreakDescription">
+                        @t.CurrentStreak
+                    </span>
+                </td>
+                <td class="ec-num cb-nowrap">@t.Last10Wins-@t.Last10Losses</td>
+                <td class="cb-nowrap cb-splits-cell">@t.HomeWins-@t.HomeLosses / @t.AwayWins-@t.AwayLosses</td>
+                <td class="cb-nowrap">
+                    <div class="cb-table-wl-strip" aria-label="@($"{t.Abbreviation} last 10 games")">
+                        @foreach (var g in t.RecentGames)
+                        {
+                            if (g.HasGameDetail)
+                            {
+                                <a href="@($"/games/{g.GameId}")"
+                                   class="cb-table-wl-dot @(g.Won ? "is-win" : "is-loss") is-link"
+                                   title="@g.Tooltip">
+                                    @(g.Won ? "W" : "L")
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="cb-table-wl-dot @(g.Won ? "is-win" : "is-loss")"
+                                      title="@g.Tooltip">
+                                    @(g.Won ? "W" : "L")
+                                </span>
+                            }
+                        }
+                    </div>
+                </td>
                 <td class="ec-num cb-stat-strong">@t.PtsPerGame.ToString("0.0")</td>
                 <td class="ec-num">@(t.OppPtsPerGame.HasValue ? t.OppPtsPerGame.Value.ToString("0.0") : "—")</td>
                 <td class="ec-num @(t.PointDiff >= 0 ? "cb-pos" : "cb-neg")">@FormatSigned(t.PointDiff)</td>
@@ -186,18 +221,23 @@ else if (_options is not null && _topMode == "teams")
                 <td class="ec-num">@t.AstToRatio.ToString("0.00")</td>
                 <td class="cb-nowrap">
                     <button type="button" class="cb-preset-chip" @onclick="@(() => OpenTeamRosterAsync(t.Abbreviation))">
-                        @t.PlayerCount players →
+                        Team Hub →
                     </button>
                 </td>
             </RowTemplate>
             <Footer>
-                <span>Showing @_teamResult.MatchingCount of @_teamResult.TotalTeams NBA teams (@_teamResult.Season) • Click any team to inspect its full player roster</span>
+                <span>Showing @_teamResult.MatchingCount of @_teamResult.TotalTeams NBA teams (@_teamResult.Season) • Click any team to open its Team Hub, or click any W/L pill to open that game</span>
             </Footer>
         </CbTable>
     }
 }
 else if (_options is not null)
 {
+    @if (_teamHub is not null && !string.IsNullOrWhiteSpace(_selectedTeam))
+    {
+        <TeamHubSection Hub="@_teamHub" IsFavorite="@IsFavoriteTeamAbbr(_selectedTeam)" />
+    }
+
     <section class="cb-stats-filters cb-no-print">
         <div class="cb-stats-filter-row">
             <label class="cb-filter-field">
@@ -522,6 +562,7 @@ else if (_options is not null)
     private StatComparisonOperator _newRuleOp = StatComparisonOperator.GreaterThanOrEqual;
     private double _newRuleValue = 20;
 
+    private TeamHubDto? _teamHub;
     private bool _appliedDefaultTeam;
     private bool _isIngesting;
     private string? _errorMessage;
@@ -774,6 +815,16 @@ else if (_options is not null)
         }
 
         _result = res;
+
+        if (_topMode == "players" && !string.IsNullOrWhiteSpace(_selectedTeam))
+        {
+            var hubResult = await TeamHubService.GetTeamHubAsync(_selectedTeam);
+            _teamHub = hubResult.TryGetValue(out var hub) ? hub : null;
+        }
+        else
+        {
+            _teamHub = null;
+        }
     }
 
     private async Task SelectKnicksAsync()
