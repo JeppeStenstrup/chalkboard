@@ -62,6 +62,11 @@ else if (_games is not null)
                             @onclick="ToggleFavoriteOnlyAsync">
                         @Preferences.DefaultTeamAbbreviation Only
                     </button>
+                    <button type="button"
+                            class="cb-season-pill @(_pbpOnly ? "active" : "")"
+                            @onclick="TogglePbpOnlyAsync">
+                        Has PBP
+                    </button>
                     @foreach (var s in _seasons)
                     {
                         <button type="button"
@@ -125,12 +130,19 @@ else if (_games is not null)
 
                             <div class="cb-sb-center">
                                 <span class="cb-sb-date">@game.GameDate • @game.Season</span>
-                                <span class="cb-sb-meta">@bd.LeadChanges lead changes • Max lead @game.AwayTeamAbbreviation +@bd.LargestAwayLead / @game.HomeTeamAbbreviation +@bd.LargestHomeLead</span>
-                                <div class="cb-sb-actions">
-                                    <a class="cb-sb-film-link" href="@($"/film-study/{game.GameId}")">
-                                        Dig into Film Study (@game.EventCount events) ↗
-                                    </a>
-                                </div>
+                                @if (game.EventCount > 0)
+                                {
+                                    <span class="cb-sb-meta">@bd.LeadChanges lead changes • Max lead @game.AwayTeamAbbreviation +@bd.LargestAwayLead / @game.HomeTeamAbbreviation +@bd.LargestHomeLead</span>
+                                    <div class="cb-sb-actions">
+                                        <a class="cb-sb-film-link" href="@($"/film-study/{game.GameId}")">
+                                            Dig into Film Study (@game.EventCount events) ↗
+                                        </a>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="cb-sb-meta">Box score loaded • Play-by-Play not scraped for this game yet</span>
+                                }
                             </div>
 
                             <div class="cb-sb-team @(game.HomeScore > game.AwayScore ? "is-winner" : "") @(IsFocusTeam(game.HomeTeamAbbreviation) ? "is-nyk" : "")">
@@ -310,11 +322,13 @@ else if (_games is not null)
     [Parameter] public string? GameIdSlug { get; set; }
     [SupplyParameterFromQuery(Name = "season")] public string? SeasonQuery { get; set; }
     [SupplyParameterFromQuery(Name = "fav")] public bool? FavQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "pbp")] public bool? PbpQuery { get; set; }
 
     private IReadOnlyList<GameListItemDto>? _games;
     private List<string> _seasons = ["All"];
     private string _selectedSeason = "All";
     private bool _knicksOnly;
+    private bool _pbpOnly;
     private string? _selectedGameId;
     private GameOverviewResult? _overview;
     private string _playTeamScope = "all";
@@ -335,6 +349,10 @@ else if (_games is not null)
             if (_knicksOnly)
             {
                 q = q.Where(IsFocusGame);
+            }
+            if (_pbpOnly)
+            {
+                q = q.Where(g => g.EventCount > 0);
             }
             return q;
         }
@@ -379,6 +397,11 @@ else if (_games is not null)
         if (FavQuery.HasValue)
         {
             _knicksOnly = FavQuery.Value;
+        }
+
+        if (PbpQuery.HasValue)
+        {
+            _pbpOnly = PbpQuery.Value;
         }
 
         if (!string.IsNullOrWhiteSpace(SeasonQuery))
@@ -448,6 +471,13 @@ else if (_games is not null)
         SyncUrl(replace: true);
     }
 
+    private async Task TogglePbpOnlyAsync()
+    {
+        _pbpOnly = !_pbpOnly;
+        await EnsureSelectedGameVisibleAsync();
+        SyncUrl(replace: true);
+    }
+
     private async Task SelectSeasonAsync(string season)
     {
         _selectedSeason = season;
@@ -475,6 +505,10 @@ else if (_games is not null)
         if (_knicksOnly)
         {
             qs.Add("fav=true");
+        }
+        if (_pbpOnly)
+        {
+            qs.Add("pbp=true");
         }
         if (!string.Equals(_selectedSeason, "All", StringComparison.OrdinalIgnoreCase))
         {
