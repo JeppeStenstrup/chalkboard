@@ -265,6 +265,15 @@
     font-variant-numeric: tabular-nums;
     color: var(--ec-text-muted, #475569);
     white-space: nowrap;
+    min-width: 96px;
+}
+
+.cb-mo-val-left {
+    text-align: right;
+}
+
+.cb-mo-val-right {
+    text-align: left;
 }
 
 .cb-mo-val.is-strong {

@@ -55,9 +55,13 @@ else if (_games is not null)
     <div class="cb-games-layout">
         <!-- Left scrollable rail: Concluded Games -->
         <aside class="cb-games-rail" aria-label="Concluded NBA games">
-            @if (_seasons.Count > 2)
-            {
+            <div class="cb-rail-filters">
                 <div class="cb-season-pills">
+                    <button type="button"
+                            class="cb-season-pill @(_knicksOnly ? "active" : "")"
+                            @onclick="@(() => _knicksOnly = !_knicksOnly)">
+                        @Preferences.DefaultTeamAbbreviation Only
+                    </button>
                     @foreach (var s in _seasons)
                     {
                         <button type="button"
@@ -67,7 +71,7 @@ else if (_games is not null)
                         </button>
                     }
                 </div>
-            }
+            </div>
 
             <div class="cb-games-list">
                 @foreach (var g in FilteredGames)
@@ -85,7 +89,14 @@ else if (_games is not null)
                         </div>
                         <div class="cb-game-card-sub">
                             <span>@g.GameDate</span>
-                            <span>• @g.EventCount events</span>
+                            @if (g.EventCount > 0)
+                            {
+                                <span>• @g.EventCount PBP</span>
+                            }
+                            else
+                            {
+                                <span>• Box score</span>
+                            }
                             @if (g.ClutchEventCount > 0)
                             {
                                 <span>• @g.ClutchEventCount clutch</span>
@@ -156,11 +167,11 @@ else if (_games is not null)
                                     : "is-trail";
                                 <div class="cb-mo-row">
                                     <div class="cb-mo-side cb-mo-left">
-                                        <span class="cb-mo-val @(row.AwayLeads ? "is-strong" : "")">@row.AwayDisplay</span>
                                         <div class="cb-mo-track cb-mo-track-left">
                                             <div class="cb-mo-bar @awayClass"
                                                  style="width: @($"{row.AwayBarPct:0.#}%")"></div>
                                         </div>
+                                        <span class="cb-mo-val cb-mo-val-left @(row.AwayLeads ? "is-strong" : "")">@row.AwayDisplay</span>
                                     </div>
 
                                     <div class="cb-mo-stat-label">
@@ -168,11 +179,11 @@ else if (_games is not null)
                                     </div>
 
                                     <div class="cb-mo-side cb-mo-right">
+                                        <span class="cb-mo-val cb-mo-val-right @(row.HomeLeads ? "is-strong" : "")">@row.HomeDisplay</span>
                                         <div class="cb-mo-track cb-mo-track-right">
                                             <div class="cb-mo-bar @homeClass"
                                                  style="width: @($"{row.HomeBarPct:0.#}%")"></div>
                                         </div>
-                                        <span class="cb-mo-val @(row.HomeLeads ? "is-strong" : "")">@row.HomeDisplay</span>
                                     </div>
                                 </div>
                             }
@@ -301,6 +312,7 @@ else if (_games is not null)
     private IReadOnlyList<GameListItemDto>? _games;
     private List<string> _seasons = ["All"];
     private string _selectedSeason = "All";
+    private bool _knicksOnly;
     private string? _selectedGameId;
     private GameOverviewResult? _overview;
     private string _playTeamScope = "all";
@@ -308,11 +320,23 @@ else if (_games is not null)
     private bool _isIngesting;
     private string? _errorMessage;
 
-    private IEnumerable<GameListItemDto> FilteredGames => _games is null
-        ? []
-        : string.Equals(_selectedSeason, "All", StringComparison.OrdinalIgnoreCase)
-            ? _games
-            : _games.Where(g => string.Equals(g.Season, _selectedSeason, StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<GameListItemDto> FilteredGames
+    {
+        get
+        {
+            if (_games is null) return [];
+            IEnumerable<GameListItemDto> q = _games;
+            if (!string.Equals(_selectedSeason, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                q = q.Where(g => string.Equals(g.Season, _selectedSeason, StringComparison.OrdinalIgnoreCase));
+            }
+            if (_knicksOnly)
+            {
+                q = q.Where(IsFocusGame);
+            }
+            return q;
+        }
+    }
 
     private PlayExecutionSummary ActivePlays => _overview is null
         ? new PlayExecutionSummary(0, 0, 0, [])
