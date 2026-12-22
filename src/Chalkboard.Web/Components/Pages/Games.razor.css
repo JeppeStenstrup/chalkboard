@@ -415,19 +415,27 @@
 }
 
 .cb-h2h-cell {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 0.35rem;
-    flex-wrap: wrap;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
     font-size: 0.8rem;
 }
 
 .cb-h2h-left {
-    justify-content: flex-end;
+    align-items: flex-end;
+    text-align: right;
 }
 
 .cb-h2h-right {
-    justify-content: flex-start;
+    align-items: flex-start;
+    text-align: left;
+}
+
+.cb-h2h-stat {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    white-space: nowrap;
 }
 
 .cb-h2h-play-mid {
