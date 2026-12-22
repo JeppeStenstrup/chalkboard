@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import os
 
-ALL_JOBS = ("teams", "shots", "playtypes", "pbp")
+ALL_JOBS = ("teams", "shots", "playtypes", "pbp", "player_stats")
 
 
 @dataclass(slots=True)
