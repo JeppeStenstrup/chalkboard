@@ -444,10 +444,6 @@
     line-height: 1.25;
 }
 
-.cb-h2h-ts {
-    font-size: 0.72rem;
-}
-
 .cb-exec-row {
     display: flex;
     flex-direction: column;

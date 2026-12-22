@@ -246,11 +246,6 @@ else if (_games is not null)
                                                             <span class="cb-exec-ratio @awayPctClass">@item.Away.Made/@item.Away.Attempts</span>
                                                             <span class="cb-exec-pct">(@item.Away.FgPct.ToString("0.0")%)</span>
                                                         </div>
-                                                        <a class="cb-inline-link is-muted cb-h2h-ts"
-                                                           href="@($"/film-study/{game.GameId}/{item.Away.SampleActionNumber}")"
-                                                           title="Watch @game.AwayTeamAbbreviation @item.PlayName in Film Study">
-                                                            @item.Away.SampleTimestamp ↗
-                                                        </a>
                                                     }
                                                     else
                                                     {
@@ -271,11 +266,6 @@ else if (_games is not null)
                                                             <span class="cb-exec-ratio @homePctClass">@item.Home.Made/@item.Home.Attempts</span>
                                                             <span class="cb-exec-pct">(@item.Home.FgPct.ToString("0.0")%)</span>
                                                         </div>
-                                                        <a class="cb-inline-link is-muted cb-h2h-ts"
-                                                           href="@($"/film-study/{game.GameId}/{item.Home.SampleActionNumber}")"
-                                                           title="Watch @game.HomeTeamAbbreviation @item.PlayName in Film Study">
-                                                            @item.Home.SampleTimestamp ↗
-                                                        </a>
                                                     }
                                                     else
                                                     {
