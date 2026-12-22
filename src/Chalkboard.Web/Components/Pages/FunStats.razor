@@ -204,7 +204,14 @@ else if (_report is not null)
                             <strong>@row.PlayerName</strong>
                         </a>
                     </td>
-                    <td><span class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")">@row.TeamAbbreviation</span></td>
+                    <td>
+                        <a class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")"
+                           href="@($"/teams/{row.TeamAbbreviation.ToLowerInvariant()}")"
+                           style="text-decoration:none"
+                           title="View @row.TeamAbbreviation roster">
+                            @row.TeamAbbreviation
+                        </a>
+                    </td>
                     <td class="cb-metric-strong"><CbRichStatText Text="@row.PrimaryMetric" /></td>
                     <td><CbRichStatText Text="@row.StatLine" /></td>
                     <td class="cb-muted"><CbRichStatText Text="@(row.Context ?? "—")" /></td>
@@ -247,7 +254,10 @@ else if (_report is not null)
                                                    target="_blank"
                                                    rel="noopener noreferrer"
                                                    title="Open @row.PlayerName on Basketball-Reference">@row.PlayerName</a>
-                                                <span class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")">@row.TeamAbbreviation</span>
+                                                <a class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")"
+                                                   href="@($"/teams/{row.TeamAbbreviation.ToLowerInvariant()}")"
+                                                   style="text-decoration:none"
+                                                   title="View @row.TeamAbbreviation roster">@row.TeamAbbreviation</a>
                                                 <span class="cb-board-metric"><CbRichStatText Text="@row.PrimaryMetric" /></span>
                                             </div>
                                             <div class="cb-board-line"><CbRichStatText Text="@row.StatLine" /></div>

@@ -399,7 +399,11 @@ else if (_options is not null)
                     </a>
                 </td>
                 <td>
-                    <span class="cb-team-chip @(IsKnicks(p) ? "is-nyk" : "")">@p.TeamAbbreviation</span>
+                    <a class="cb-team-chip cb-team-chip-link @(IsKnicks(p) ? "is-nyk" : "")"
+                       href="@($"/teams/{p.TeamAbbreviation.ToLowerInvariant()}")"
+                       title="View @p.TeamAbbreviation team roster">
+                        @p.TeamAbbreviation
+                    </a>
                 </td>
                 <td class="ec-num">@p.GamesPlayed</td>
                 <td class="ec-num">@p.MinutesPerGame.ToString("0.0")</td>

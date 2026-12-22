@@ -299,7 +299,10 @@ else if (_games is not null)
                                                        title="Open @p.PlayerName on Basketball-Reference">
                                                         <strong>@p.PlayerName</strong>
                                                     </a>
-                                                    <span class="cb-team-chip @(IsFocusTeam(p.TeamAbbreviation) ? "is-nyk" : "")">@p.TeamAbbreviation</span>
+                                                    <a class="cb-team-chip @(IsFocusTeam(p.TeamAbbreviation) ? "is-nyk" : "")"
+                                                       href="@($"/teams/{p.TeamAbbreviation.ToLowerInvariant()}")"
+                                                       style="text-decoration:none"
+                                                       title="View @p.TeamAbbreviation roster">@p.TeamAbbreviation</a>
                                                     <span class="cb-perf-gmsc">@p.GameScore.ToString("0.0") <CbAbbr Term="GmSc" /></span>
                                                 </div>
                                                 <div class="cb-perf-line">

@@ -245,6 +245,17 @@
     border: 1px solid rgba(245, 132, 38, 0.55);
 }
 
+.cb-team-chip-link {
+    text-decoration: none;
+    transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.cb-team-chip-link:hover {
+    background: #0f172a;
+    color: #f8fafc;
+    border-color: #0f172a;
+}
+
 .cb-stat-strong {
     font-weight: 700;
 }
