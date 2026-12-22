@@ -66,3 +66,11 @@ public sealed class IngestedFileEntity
     public int RecordCount { get; set; }
     public DateTime IngestedUtc { get; set; }
 }
+
+public sealed class UserSettingsEntity
+{
+    public int Id { get; set; } = 1;
+    public string FavoriteTeamAbbreviation { get; set; } = "NYK";
+    public string FavoritePlayerIdsJson { get; set; } = "[]";
+    public DateTime UpdatedUtc { get; set; }
+}

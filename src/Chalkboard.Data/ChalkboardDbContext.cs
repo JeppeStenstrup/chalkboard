@@ -19,6 +19,7 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<PlayMasteryEntity> PlayMasteries => Set<PlayMasteryEntity>();
     public DbSet<PossessionTagEntity> PossessionTags => Set<PossessionTagEntity>();
     public DbSet<IngestedFileEntity> IngestedFiles => Set<IngestedFileEntity>();
+    public DbSet<UserSettingsEntity> UserSettings => Set<UserSettingsEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
