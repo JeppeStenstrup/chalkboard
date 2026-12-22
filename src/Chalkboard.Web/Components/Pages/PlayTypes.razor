@@ -1,0 +1,296 @@
+@page "/play-types"
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nba
+@inject PlayTypePairingService PlayTypeService
+@inject NbaDataIngestionService IngestionService
+
+<PageTitle>Play-Type Pairing — Chalkboard</PageTitle>
+
+<CbPageHeader Title="Synergy Play-Type Pairing"
+              Subtitle="Connect real NBA team and player play-type frequencies and PPP directly to curated Playbook actions and quizzes.">
+    <Badges>
+        @if (_breakdown is not null)
+        {
+            <CbBadge Variant="CbVariant.Info">@_breakdown.Season</CbBadge>
+            <CbBadge Variant="CbVariant.Success">@_breakdown.PlayTypes.Count Play Types</CbBadge>
+        }
+    </Badges>
+    <Actions>
+        <CbButton Href="/playbook" Variant="CbVariant.Default" Size="CbSize.Sm">
+            Full Playbook
+        </CbButton>
+    </Actions>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Could not load play-type stats">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_entities is not null && _entities.Count == 0)
+{
+    <CbEmptyState Title="No Synergy play-type data ingested yet"
+                  Description="Ingest the scraped NBA datasets from data/nba/ to pair real Synergy play-type profiles with the Playbook.">
+        <Actions>
+            <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+                @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")
+            </CbButton>
+        </Actions>
+    </CbEmptyState>
+}
+else if (_entities is not null)
+{
+    <div class="cb-pt-toolbar">
+        <label class="cb-pt-select-field">
+            <span>Team / Player Profile</span>
+            <select class="cb-native-select" value="@_selectedEntityKey" @onchange="OnEntityChangedAsync">
+                @foreach (var entity in _entities)
+                {
+                    <option value="@entity.Key">@entity.DisplayName (@entity.EntityType)</option>
+                }
+            </select>
+        </label>
+
+        <div class="cb-pt-filter-toggle">
+            <button type="button"
+                    class="cb-pt-chip @(!_onlyWithPlaybook ? "active" : "")"
+                    @onclick="@(() => _onlyWithPlaybook = false)">
+                All Play Types
+            </button>
+            <button type="button"
+                    class="cb-pt-chip @(_onlyWithPlaybook ? "active" : "")"
+                    @onclick="@(() => _onlyWithPlaybook = true)">
+                With Playbook Actions
+            </button>
+        </div>
+    </div>
+
+    @if (_breakdown is not null)
+    {
+        <div class="cb-pt-grid">
+            <section class="cb-pt-list-col">
+                <CbCard>
+                    <CbCardHeader Title="@($"{_breakdown.DisplayName} — Synergy Breakdown")">
+                        <Actions>
+                            <CbBadge Variant="CbVariant.Neutral">Click any row to inspect plays</CbBadge>
+                        </Actions>
+                    </CbCardHeader>
+                    <CbCardBody>
+                        <div class="cb-pt-rows">
+                            @foreach (var pt in VisiblePlayTypes)
+                            {
+                                var isSelected = string.Equals(_selectedPlayType?.PlayType, pt.PlayType, StringComparison.OrdinalIgnoreCase);
+                                var barWidth = Math.Clamp(pt.FrequencyPct * 3.8, 6, 100);
+                                <button type="button"
+                                        class="cb-pt-row @(isSelected ? "active" : "")"
+                                        @onclick="@(() => _selectedPlayType = pt)">
+                                    <div class="cb-pt-row-top">
+                                        <div class="cb-pt-name-group">
+                                            <span class="cb-pt-name">@pt.DisplayName</span>
+                                            @if (pt.MatchingPlays.Count > 0)
+                                            {
+                                                <CbBadge Variant="CbVariant.Info">@pt.MatchingPlays.Count Playbook</CbBadge>
+                                            }
+                                        </div>
+                                        <div class="cb-pt-metrics">
+                                            <span class="cb-pt-freq">@pt.FrequencyPct.ToString("0.0")% Freq</span>
+                                            <span class="cb-pt-ppp @GetPppClass(pt.PointsPerPossession)">@pt.PointsPerPossession.ToString("0.00") PPP</span>
+                                            @if (pt.Percentile.HasValue)
+                                            {
+                                                <CbBadge Variant="@GetPercentileVariant(pt.Percentile.Value)">@(pt.Percentile.Value.ToString("0"))th %ile</CbBadge>
+                                            }
+                                        </div>
+                                    </div>
+                                    <div class="cb-pt-bar-track">
+                                        <div class="cb-pt-bar-fill" style="width: @($"{barWidth:0.#}%")"></div>
+                                    </div>
+                                    <div class="cb-pt-row-sub">
+                                        <span>@pt.PossessionsPerGame.ToString("0.0") poss/g</span>
+                                        @if (pt.EfgPct.HasValue)
+                                        {
+                                            <span>• eFG% @pt.EfgPct.Value.ToString("0.0")%</span>
+                                        }
+                                        @if (pt.PointsPerGame.HasValue)
+                                        {
+                                            <span>• @pt.PointsPerGame.Value.ToString("0.0") pts/g</span>
+                                        }
+                                    </div>
+                                </button>
+                            }
+                        </div>
+                    </CbCardBody>
+                </CbCard>
+            </section>
+
+            <aside class="cb-pt-detail-col">
+                <CbCard>
+                    <CbCardHeader Title="@(_selectedPlayType?.DisplayName ?? "Select a Play Type")">
+                        <Actions>
+                            @if (_selectedPlayType is not null)
+                            {
+                                <CbBadge Variant="CbVariant.Primary">@_selectedPlayType.PointsPerPossession.ToString("0.00") PPP</CbBadge>
+                            }
+                        </Actions>
+                    </CbCardHeader>
+                    <CbCardBody>
+                        @if (_selectedPlayType is null)
+                        {
+                            <p class="cb-muted">Click any Synergy play-type on the left to see matching Playbook actions and launch targeted quizzes.</p>
+                        }
+                        else
+                        {
+                            <p class="cb-pt-desc">@_selectedPlayType.Description</p>
+
+                            <div class="cb-pt-kpi-row">
+                                <div class="cb-pt-kpi">
+                                    <span class="cb-pt-kpi-label">Frequency</span>
+                                    <span class="cb-pt-kpi-val">@_selectedPlayType.FrequencyPct.ToString("0.0")%</span>
+                                </div>
+                                <div class="cb-pt-kpi">
+                                    <span class="cb-pt-kpi-label">PPP</span>
+                                    <span class="cb-pt-kpi-val">@_selectedPlayType.PointsPerPossession.ToString("0.00")</span>
+                                </div>
+                                <div class="cb-pt-kpi">
+                                    <span class="cb-pt-kpi-label">Poss / G</span>
+                                    <span class="cb-pt-kpi-val">@_selectedPlayType.PossessionsPerGame.ToString("0.0")</span>
+                                </div>
+                            </div>
+
+                            <h3 class="cb-section-heading">Matching Playbook Actions</h3>
+
+                            @if (_selectedPlayType.MatchingPlays.Count == 0)
+                            {
+                                <CbCallout Variant="CbVariant.Info" Title="No curated play linked yet">
+                                    No Playbook diagram is tagged with <strong>@_selectedPlayType.PlayType</strong> yet. Explore all curated actions in the Playbook Sandbox.
+                                </CbCallout>
+                            }
+                            else
+                            {
+                                <div class="cb-linked-plays">
+                                    @foreach (var play in _selectedPlayType.MatchingPlays)
+                                    {
+                                        <div class="cb-linked-play-card">
+                                            <div class="cb-linked-play-top">
+                                                <span class="cb-linked-play-name">@play.Name</span>
+                                                <CbBadge Variant="CbVariant.Neutral">@play.Difficulty</CbBadge>
+                                            </div>
+                                            <p class="cb-linked-play-summary">@play.Summary</p>
+                                            <div class="cb-linked-play-actions">
+                                                <CbButton Href="@($"/playbook/{play.Slug}")" Variant="CbVariant.Primary" Size="CbSize.Sm">
+                                                    Study in Sandbox
+                                                </CbButton>
+                                                <CbButton Href="@($"/quizzes?play={play.Slug}")" Variant="CbVariant.Default" Size="CbSize.Sm">
+                                                    Quiz Action
+                                                </CbButton>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </CbCardBody>
+                </CbCard>
+            </aside>
+        </div>
+    }
+}
+
+@code {
+    private IReadOnlyList<PlayTypeEntityOption>? _entities;
+    private string? _selectedEntityKey;
+    private PlayTypeBreakdownResult? _breakdown;
+    private PlayTypeStatPairing? _selectedPlayType;
+    private bool _onlyWithPlaybook;
+    private bool _isIngesting;
+    private string? _errorMessage;
+
+    private IEnumerable<PlayTypeStatPairing> VisiblePlayTypes => _breakdown is null
+        ? []
+        : _onlyWithPlaybook
+            ? _breakdown.PlayTypes.Where(p => p.MatchingPlays.Count > 0)
+            : _breakdown.PlayTypes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEntitiesAsync();
+    }
+
+    private async Task LoadEntitiesAsync()
+    {
+        _errorMessage = null;
+        var result = await PlayTypeService.GetEntitiesAsync();
+        if (!result.TryGetValue(out var entities))
+        {
+            _errorMessage = result.TryGetError(out var err) ? err.Description : "Failed to load play-type entities.";
+            return;
+        }
+
+        _entities = entities;
+        if (entities.Count > 0)
+        {
+            var initial = entities[0];
+            _selectedEntityKey = initial.Key;
+            await LoadBreakdownAsync(initial);
+        }
+    }
+
+    private async Task LoadBreakdownAsync(PlayTypeEntityOption entity)
+    {
+        var result = await PlayTypeService.GetBreakdownAsync(entity);
+        if (!result.TryGetValue(out var breakdown))
+        {
+            _errorMessage = result.TryGetError(out var err) ? err.Description : "Failed to load Synergy breakdown.";
+            return;
+        }
+
+        _breakdown = breakdown;
+        _selectedPlayType = breakdown.PlayTypes.FirstOrDefault(p => p.MatchingPlays.Count > 0)
+            ?? breakdown.PlayTypes.FirstOrDefault();
+    }
+
+    private async Task OnEntityChangedAsync(ChangeEventArgs e)
+    {
+        _selectedEntityKey = e.Value?.ToString();
+        var match = _entities?.FirstOrDefault(x => x.Key == _selectedEntityKey);
+        if (match is not null)
+        {
+            await LoadBreakdownAsync(match);
+        }
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _errorMessage = null;
+        try
+        {
+            var res = await IngestionService.IngestAsync();
+            if (!res.TryGetValue(out _))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Ingestion failed.";
+                return;
+            }
+
+            await LoadEntitiesAsync();
+        }
+        finally
+        {
+            _isIngesting = false;
+        }
+    }
+
+    private static string GetPppClass(double ppp) => ppp switch
+    {
+        >= 1.05 => "is-elite",
+        >= 0.90 => "is-good",
+        _ => "is-low"
+    };
+
+    private static CbVariant GetPercentileVariant(double pct) => pct switch
+    {
+        >= 75 => CbVariant.Success,
+        >= 40 => CbVariant.Info,
+        _ => CbVariant.Warning
+    };
+}
