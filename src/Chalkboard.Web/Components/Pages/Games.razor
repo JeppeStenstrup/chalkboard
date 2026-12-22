@@ -1,0 +1,426 @@
+@page "/games"
+@page "/games/{GameIdSlug}"
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nba
+@inject GameOverviewService GameOverviewService
+@inject NbaDataIngestionService IngestionService
+@inject ChalkboardPreferences Preferences
+@inject NavigationManager Navigation
+
+<PageTitle>Games Overview — Chalkboard</PageTitle>
+
+<CbPageHeader Title="Games Overview"
+              Subtitle="Concluded-game highlights, Plays / Total execution rates, team-vs-team middle-out stat graphs, and direct Film Study jump links.">
+    <Badges>
+        @if (_games is not null && _games.Count > 0)
+        {
+            <CbBadge Variant="CbVariant.Info">@_games.Count Concluded Games</CbBadge>
+        }
+        @if (_overview is not null)
+        {
+            <CbBadge Variant="CbVariant.Success">@_overview.Game.Season</CbBadge>
+        }
+    </Badges>
+    <Actions>
+        @if (_overview is not null)
+        {
+            <CbButton Href="@($"/film-study/{_overview.Game.GameId}")" Variant="CbVariant.Primary" Size="CbSize.Sm">
+                Open in Film Study ↗
+            </CbButton>
+        }
+    </Actions>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Games Overview error">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_games is not null && _games.Count == 0)
+{
+    <CbEmptyState Title="No concluded games ingested yet"
+                  Description="Ingest the scraped NBA play-by-play dataset from data/nba/ to explore game breakdowns.">
+        <Actions>
+            <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+                @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")
+            </CbButton>
+        </Actions>
+    </CbEmptyState>
+}
+else if (_games is not null)
+{
+    <div class="cb-games-layout">
+        <!-- Left scrollable rail: Concluded Games -->
+        <aside class="cb-games-rail" aria-label="Concluded NBA games">
+            @if (_seasons.Count > 2)
+            {
+                <div class="cb-season-pills">
+                    @foreach (var s in _seasons)
+                    {
+                        <button type="button"
+                                class="cb-season-pill @(_selectedSeason == s ? "active" : "")"
+                                @onclick="@(() => _selectedSeason = s)">
+                            @s
+                        </button>
+                    }
+                </div>
+            }
+
+            <div class="cb-games-list">
+                @foreach (var g in FilteredGames)
+                {
+                    var isCurrent = string.Equals(_selectedGameId, g.GameId, StringComparison.OrdinalIgnoreCase);
+                    var isNyk = IsFocusGame(g);
+                    <button type="button"
+                            class="cb-game-card-btn @(isCurrent ? "active" : "") @(isNyk ? "is-nyk" : "")"
+                            @onclick="@(() => SelectGameAsync(g.GameId))">
+                        <div class="cb-game-card-top">
+                            <span class="cb-game-card-score">
+                                @g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore
+                            </span>
+                            <span class="cb-game-card-season">@g.Season</span>
+                        </div>
+                        <div class="cb-game-card-sub">
+                            <span>@g.GameDate</span>
+                            <span>• @g.EventCount events</span>
+                            @if (g.ClutchEventCount > 0)
+                            {
+                                <span>• @g.ClutchEventCount clutch</span>
+                            }
+                        </div>
+                    </button>
+                }
+            </div>
+        </aside>
+
+        <!-- Main Game Overview Stage -->
+        @if (_overview is not null)
+        {
+            var game = _overview.Game;
+            var bd = _overview.Breakdown;
+            <section class="cb-game-stage">
+                <!-- Scoreboard Banner -->
+                <CbCard Class="cb-scoreboard-card">
+                    <CbCardBody>
+                        <div class="cb-scoreboard">
+                            <div class="cb-sb-team @(game.AwayScore > game.HomeScore ? "is-winner" : "") @(IsFocusTeam(game.AwayTeamAbbreviation) ? "is-nyk" : "")">
+                                <span class="cb-sb-tag">Away</span>
+                                <span class="cb-sb-abbr">@game.AwayTeamAbbreviation</span>
+                                <span class="cb-sb-pts">@game.AwayScore</span>
+                            </div>
+
+                            <div class="cb-sb-center">
+                                <span class="cb-sb-date">@game.GameDate • @game.Season</span>
+                                <span class="cb-sb-meta">@bd.LeadChanges lead changes • Max lead @game.AwayTeamAbbreviation +@bd.LargestAwayLead / @game.HomeTeamAbbreviation +@bd.LargestHomeLead</span>
+                                <div class="cb-sb-actions">
+                                    <a class="cb-sb-film-link" href="@($"/film-study/{game.GameId}")">
+                                        Dig into Film Study (@game.EventCount events) ↗
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="cb-sb-team @(game.HomeScore > game.AwayScore ? "is-winner" : "") @(IsFocusTeam(game.HomeTeamAbbreviation) ? "is-nyk" : "")">
+                                <span class="cb-sb-tag">Home</span>
+                                <span class="cb-sb-abbr">@game.HomeTeamAbbreviation</span>
+                                <span class="cb-sb-pts">@game.HomeScore</span>
+                            </div>
+                        </div>
+                    </CbCardBody>
+                </CbCard>
+
+                <!-- Team-vs-Team Middle-Out Diverging Bar Graph -->
+                <CbCard>
+                    <CbCardHeader Title="Team-vs-Team Comparison">
+                        <Actions>
+                            <CbBadge Variant="CbVariant.Info">@game.AwayTeamAbbreviation vs @game.HomeTeamAbbreviation</CbBadge>
+                        </Actions>
+                    </CbCardHeader>
+                    <CbCardBody>
+                        <div class="cb-mo-header">
+                            <span class="cb-mo-team-left @(IsFocusTeam(game.AwayTeamAbbreviation) ? "is-nyk" : "")">@game.AwayTeamAbbreviation (Away)</span>
+                            <span class="cb-mo-center-label">Stat</span>
+                            <span class="cb-mo-team-right @(IsFocusTeam(game.HomeTeamAbbreviation) ? "is-nyk" : "")">@game.HomeTeamAbbreviation (Home)</span>
+                        </div>
+
+                        <div class="cb-mo-rows">
+                            @foreach (var row in bd.MiddleOutStats)
+                            {
+                                var awayClass = row.AwayLeads
+                                    ? (IsFocusTeam(game.AwayTeamAbbreviation) ? "is-nyk-lead" : "is-lead")
+                                    : "is-trail";
+                                var homeClass = row.HomeLeads
+                                    ? (IsFocusTeam(game.HomeTeamAbbreviation) ? "is-nyk-lead" : "is-lead")
+                                    : "is-trail";
+                                <div class="cb-mo-row">
+                                    <div class="cb-mo-side cb-mo-left">
+                                        <span class="cb-mo-val @(row.AwayLeads ? "is-strong" : "")">@row.AwayDisplay</span>
+                                        <div class="cb-mo-track cb-mo-track-left">
+                                            <div class="cb-mo-bar @awayClass"
+                                                 style="width: @($"{row.AwayBarPct:0.#}%")"></div>
+                                        </div>
+                                    </div>
+
+                                    <div class="cb-mo-stat-label">
+                                        <CbAbbr Term="@row.Label" />
+                                    </div>
+
+                                    <div class="cb-mo-side cb-mo-right">
+                                        <div class="cb-mo-track cb-mo-track-right">
+                                            <div class="cb-mo-bar @homeClass"
+                                                 style="width: @($"{row.HomeBarPct:0.#}%")"></div>
+                                        </div>
+                                        <span class="cb-mo-val @(row.HomeLeads ? "is-strong" : "")">@row.HomeDisplay</span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </CbCardBody>
+                </CbCard>
+
+                <!-- Plays / Total Execution Breakdown & Highlights Grid -->
+                <div class="cb-game-lower-grid">
+                    <CbCard>
+                        <CbCardHeader Title="@($"Plays / Total — {ActivePlays.TotalMade}/{ActivePlays.TotalAttempts} ({ActivePlays.TotalFgPct:0.0}% FG)")">
+                            <Actions>
+                                <div class="cb-play-scope-pills">
+                                    <button type="button" class="cb-scope-pill @(_playTeamScope == "all" ? "active" : "")" @onclick="@(() => _playTeamScope = "all")">Both</button>
+                                    <button type="button" class="cb-scope-pill @(_playTeamScope == "away" ? "active" : "")" @onclick="@(() => _playTeamScope = "away")">@game.AwayTeamAbbreviation</button>
+                                    <button type="button" class="cb-scope-pill @(_playTeamScope == "home" ? "active" : "")" @onclick="@(() => _playTeamScope = "home")">@game.HomeTeamAbbreviation</button>
+                                </div>
+                            </Actions>
+                        </CbCardHeader>
+                        <CbCardBody>
+                            @if (ActivePlays.Plays.Count == 0)
+                            {
+                                <p class="cb-muted">No matched field-goal plays for this selection.</p>
+                            }
+                            else
+                            {
+                                <div class="cb-exec-list">
+                                    @foreach (var play in ActivePlays.Plays)
+                                    {
+                                        var pctClass = play.FgPct >= 55 ? "is-hot" : play.FgPct >= 42 ? "is-mid" : "is-cold";
+                                        <div class="cb-exec-row">
+                                            <div class="cb-exec-top">
+                                                <div class="cb-exec-title">
+                                                    <strong>@play.PlayName</strong>
+                                                    <span class="cb-exec-ratio @pctClass">@play.Made/@play.Attempts</span>
+                                                    <span class="cb-exec-pct">(@play.FgPct.ToString("0.0")% • @play.Points PTS)</span>
+                                                </div>
+                                                <div class="cb-exec-links">
+                                                    <a class="cb-inline-link"
+                                                       href="@($"/film-study/{game.GameId}/{play.SampleActionNumber}")"
+                                                       title="Jump to @play.SampleTimestamp in Film Study">
+                                                        @play.SampleTimestamp ↗
+                                                    </a>
+                                                    <a class="cb-inline-link is-muted"
+                                                       href="@($"/playbook/{play.PlaySlug}")">
+                                                        Diagram
+                                                    </a>
+                                                </div>
+                                            </div>
+                                            <div class="cb-exec-bar-track">
+                                                <div class="cb-exec-bar-fill @pctClass"
+                                                     style="width: @($"{Math.Clamp(play.FgPct, 4, 100):0.#}%")"></div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </CbCardBody>
+                    </CbCard>
+
+                    <div class="cb-game-right-stack">
+                        <CbCard>
+                            <CbCardHeader Title="Game Highlights &amp; Deductions" />
+                            <CbCardBody>
+                                <div class="cb-highlights-list">
+                                    @foreach (var hl in bd.Highlights)
+                                    {
+                                        <div class="cb-hl-item">
+                                            <div class="cb-hl-top">
+                                                <CbBadge Variant="CbVariant.Info">@hl.Badge</CbBadge>
+                                                @if (hl.ActionNumber.HasValue)
+                                                {
+                                                    <a class="cb-inline-link"
+                                                       href="@($"/film-study/{game.GameId}/{hl.ActionNumber.Value}")">
+                                                        @(hl.Timestamp ?? $"Event #{hl.ActionNumber}") in Film Study ↗
+                                                    </a>
+                                                }
+                                            </div>
+                                            <div class="cb-hl-title"><CbRichStatText Text="@hl.Title" /></div>
+                                            <div class="cb-hl-detail"><CbRichStatText Text="@hl.Detail" /></div>
+                                        </div>
+                                    }
+                                </div>
+                            </CbCardBody>
+                        </CbCard>
+
+                        @if (bd.TopPerformers.Count > 0)
+                        {
+                            <CbCard>
+                                <CbCardHeader Title="Top Performers (Game Score)" />
+                                <CbCardBody>
+                                    <div class="cb-perf-list">
+                                        @foreach (var p in bd.TopPerformers)
+                                        {
+                                            <div class="cb-perf-row @(IsFocusTeam(p.TeamAbbreviation) ? "is-nyk" : "")">
+                                                <div class="cb-perf-top">
+                                                    <a class="cb-bref-link"
+                                                       href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
+                                                       target="_blank"
+                                                       rel="noopener noreferrer"
+                                                       title="Open @p.PlayerName on Basketball-Reference">
+                                                        <strong>@p.PlayerName</strong>
+                                                    </a>
+                                                    <span class="cb-team-chip @(IsFocusTeam(p.TeamAbbreviation) ? "is-nyk" : "")">@p.TeamAbbreviation</span>
+                                                    <span class="cb-perf-gmsc">@p.GameScore.ToString("0.1") <CbAbbr Term="GmSc" /></span>
+                                                </div>
+                                                <div class="cb-perf-line">
+                                                    <CbRichStatText Text="@($"{p.Pts} PTS • {p.Reb} REB • {p.Ast} AST • {p.Stl} STL • {p.Blk} BLK • {(p.PlusMinus >= 0 ? "+" : "")}{p.PlusMinus} +/-")" />
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                </CbCardBody>
+                            </CbCard>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string? GameIdSlug { get; set; }
+
+    private IReadOnlyList<GameListItemDto>? _games;
+    private List<string> _seasons = ["All"];
+    private string _selectedSeason = "All";
+    private string? _selectedGameId;
+    private GameOverviewResult? _overview;
+    private string _playTeamScope = "all";
+    private bool _isInitialized;
+    private bool _isIngesting;
+    private string? _errorMessage;
+
+    private IEnumerable<GameListItemDto> FilteredGames => _games is null
+        ? []
+        : string.Equals(_selectedSeason, "All", StringComparison.OrdinalIgnoreCase)
+            ? _games
+            : _games.Where(g => string.Equals(g.Season, _selectedSeason, StringComparison.OrdinalIgnoreCase));
+
+    private PlayExecutionSummary ActivePlays => _overview is null
+        ? new PlayExecutionSummary(0, 0, 0, [])
+        : _playTeamScope switch
+        {
+            "away" => _overview.Breakdown.AwayPlays,
+            "home" => _overview.Breakdown.HomePlays,
+            _ => _overview.Breakdown.AllPlays
+        };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadGamesAsync();
+        _isInitialized = true;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_isInitialized || _games is null || _games.Count == 0)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(GameIdSlug)
+            && !string.Equals(_selectedGameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)
+            && _games.Any(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedGameId = GameIdSlug;
+            await LoadOverviewAsync(_selectedGameId);
+        }
+    }
+
+    private async Task LoadGamesAsync()
+    {
+        _errorMessage = null;
+        var res = await GameOverviewService.GetGamesAsync();
+        if (!res.TryGetValue(out var games))
+        {
+            _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to load games.";
+            return;
+        }
+
+        _games = games;
+        _seasons = ["All", .. games.Select(g => g.Season).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(s => s)];
+
+        if (games.Count > 0)
+        {
+            var initial = (!string.IsNullOrWhiteSpace(GameIdSlug)
+                    ? games.FirstOrDefault(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
+                    : null)
+                ?? games.FirstOrDefault(IsFocusGame)
+                ?? games[0];
+
+            _selectedGameId = initial.GameId;
+            await LoadOverviewAsync(_selectedGameId);
+        }
+    }
+
+    private async Task LoadOverviewAsync(string gameId)
+    {
+        var res = await GameOverviewService.GetGameOverviewAsync(gameId);
+        if (!res.TryGetValue(out var overview))
+        {
+            _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to load game overview.";
+            return;
+        }
+
+        _overview = overview;
+        _playTeamScope = "all";
+    }
+
+    private async Task SelectGameAsync(string gameId)
+    {
+        _selectedGameId = gameId;
+        await LoadOverviewAsync(gameId);
+
+        var target = $"/games/{gameId}";
+        var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (!string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo(target);
+        }
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _errorMessage = null;
+        try
+        {
+            var res = await IngestionService.IngestAsync();
+            if (!res.TryGetValue(out _))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Ingestion failed.";
+                return;
+            }
+
+            await LoadGamesAsync();
+        }
+        finally
+        {
+            _isIngesting = false;
+        }
+    }
+
+    private bool IsFocusTeam(string abbr) =>
+        string.Equals(abbr, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+
+    private bool IsFocusGame(GameListItemDto g) =>
+        IsFocusTeam(g.HomeTeamAbbreviation) || IsFocusTeam(g.AwayTeamAbbreviation);
+}
