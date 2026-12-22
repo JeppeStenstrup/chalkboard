@@ -48,6 +48,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ShotChartService>();
         services.AddScoped<PlayTypePairingService>();
         services.AddScoped<FilmStudyService>();
+        services.AddScoped<PlayerStatsService>();
 
         return services;
     }
