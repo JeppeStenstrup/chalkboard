@@ -31,6 +31,7 @@ app.MapDefaultEndpoints();
 
 app.MapPost("/api/ingest", (NbaDataIngestionService ingestion, CancellationToken ct) =>
     ingestion.IngestAsync(cancellationToken: ct).ToHttpResultAsync());
+app.MapStatsExportEndpoints();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

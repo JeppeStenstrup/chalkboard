@@ -34,6 +34,12 @@
                       OnClick="@(() => SetScope(true))">
                 @Preferences.DefaultTeamAbbreviation Only
             </CbButton>
+            @if (_report is not null)
+            {
+                <a class="cb-export-link" href="@DigestDownloadUrl" download>
+                    Download Digest (.md)
+                </a>
+            }
         </div>
     </Actions>
 </CbPageHeader>
@@ -68,7 +74,21 @@ else if (_report is not null)
         }
     </div>
 
-    @if (_activeTab == "finder")
+    @if (_activeTab == "digest")
+    {
+        <div class="cb-digest-section">
+            <CbCallout Variant="CbVariant.Info" Title="Print or Share Your Fun Stats">
+                Use your browser's <strong>Print / Save as PDF</strong> (<code>Ctrl+P</code>) on any tab for an ink-friendly box-score stat sheet, or copy/download the Markdown digest below.
+            </CbCallout>
+
+            <CbCodePreview Title="Fun Stats &amp; Records Digest (Markdown)"
+                           Method="GET"
+                           Endpoint="@DigestDownloadUrl"
+                           Code="@_markdownDigest"
+                           ShowCopyButton="true" />
+        </div>
+    }
+    else if (_activeTab == "finder")
     {
         <section class="cb-finder-panel cb-no-print">
             <div class="cb-finder-top">
@@ -225,8 +245,12 @@ else if (_report is not null)
         ("oddities", "Single-Game Oddities"),
         ("streaks", "Streaks & Trends"),
         ("finder", "Custom Stat Finder"),
-        ("all", "All Boards")
+        ("all", "All Boards"),
+        ("digest", "Printable / Markdown Digest")
     ];
+
+    private string _markdownDigest = string.Empty;
+    private string DigestDownloadUrl => $"/api/fun-stats/digest.md?focusOnly={(_focusOnly ? "true" : "false")}";
 
     private IReadOnlyList<PlayerSeasonStatDto> _allPlayers = [];
     private IReadOnlyList<PlayerGameLogDto> _allLogs = [];
@@ -306,6 +330,7 @@ else if (_report is not null)
             _allLogs,
             focusTeam: Preferences.DefaultTeamAbbreviation,
             focusTeamOnly: _focusOnly);
+        _markdownDigest = FunStatsEngine.FormatMarkdownDigest(_report);
     }
 
     private void SetScope(bool focusOnly)
