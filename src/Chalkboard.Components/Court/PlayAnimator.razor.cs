@@ -26,6 +26,7 @@ public partial class PlayAnimator : CbComponentBase, IAsyncDisposable
     [Parameter] public bool AutoPlay { get; set; }
     [Parameter] public bool Loop { get; set; } = true;
     [Parameter] public string? HighlightedPlayerId { get; set; }
+    [Parameter] public string? WrongPlayerId { get; set; }
     [Parameter] public EventCallback<int> OnStepChanged { get; set; }
     [Parameter] public EventCallback<string> OnPlayerClick { get; set; }
 

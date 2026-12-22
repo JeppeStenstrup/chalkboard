@@ -851,6 +851,60 @@
               ]
             }
           ]
+        },
+        {
+          "coverage": "Ice",
+          "summary": "X1 jumps to the top side of the screen to force the ball handler away from the middle toward the sideline while X5 drops to protect the rim.",
+          "read_answer": "Reject Screen & Hit Popping 5 or Baseline Drift",
+          "counter_action": "Refuse the screen to attack the sideline downhill, or throw back to 5 popping behind the arc.",
+          "keyframes": [
+            {
+              "step": 0,
+              "caption": "Ice (Blue): X1 shifts above 1 to take away the middle screen while X5 drops toward the nail.",
+              "duration_ms": 1100,
+              "ball_holder_id": "O1",
+              "offense": [
+                { "id": "O1", "label": "1", "x": 165, "y": 230 },
+                { "id": "O2", "label": "2", "x": 225, "y": 20 },
+                { "id": "O3", "label": "3", "x": -185, "y": 175 },
+                { "id": "O4", "label": "4", "x": -225, "y": 20 },
+                { "id": "O5", "label": "5", "x": 120, "y": 215 }
+              ],
+              "defense": [
+                { "id": "D1", "label": "X1", "x": 135, "y": 245 },
+                { "id": "D2", "label": "X2", "x": 185, "y": 35 },
+                { "id": "D3", "label": "X3", "x": -145, "y": 150 },
+                { "id": "D4", "label": "X4", "x": -165, "y": 40 },
+                { "id": "D5", "label": "X5", "x": 95, "y": 125 }
+              ],
+              "actions": [
+                { "type": "screen", "from_player_id": "O5", "to_player_id": "D1", "target_x": 140, "target_y": 235 }
+              ]
+            },
+            {
+              "step": 1,
+              "caption": "X1 walls off the middle and funnels 1 toward the right sideline; 5 pops wide open to the top of the arc.",
+              "duration_ms": 1200,
+              "ball_holder_id": "O5",
+              "offense": [
+                { "id": "O1", "label": "1", "x": 205, "y": 145 },
+                { "id": "O2", "label": "2", "x": 225, "y": 20 },
+                { "id": "O3", "label": "3", "x": -185, "y": 175 },
+                { "id": "O4", "label": "4", "x": -225, "y": 20 },
+                { "id": "O5", "label": "5", "x": 75, "y": 255 }
+              ],
+              "defense": [
+                { "id": "D1", "label": "X1", "x": 170, "y": 185 },
+                { "id": "D2", "label": "X2", "x": 185, "y": 35 },
+                { "id": "D3", "label": "X3", "x": -135, "y": 155 },
+                { "id": "D4", "label": "X4", "x": -140, "y": 50 },
+                { "id": "D5", "label": "X5", "x": 115, "y": 95 }
+              ],
+              "actions": [
+                { "type": "pass", "from_player_id": "O1", "to_player_id": "O5" }
+              ]
+            }
+          ]
         }
       ]
     },
