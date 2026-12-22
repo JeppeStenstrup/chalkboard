@@ -1,6 +1,10 @@
+using System.Text.RegularExpressions;
+
 namespace Chalkboard.Core.Nba;
 
-public static class BasketballGlossary
+public readonly record struct GlossaryTextSegment(string Text, string? Description);
+
+public static partial class BasketballGlossary
 {
     private static readonly Dictionary<string, string> Terms = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -27,6 +31,7 @@ public static class BasketballGlossary
         ["TOV"] = "Turnovers per game (possessions lost to the opponent without a shot).",
         ["PF"] = "Personal Fouls committed per game.",
         ["+/-"] = "Plus-Minus: team point differential while this player is on the court.",
+        ["DD"] = "Double-Double: 10+ in at least two of PTS, REB, AST, STL, BLK.",
         ["DD2"] = "Double-Doubles: games with 10+ in at least two of PTS, REB, AST, STL, BLK.",
         ["TD3"] = "Triple-Doubles: games with 10+ in at least three of PTS, REB, AST, STL, BLK.",
 
@@ -37,6 +42,7 @@ public static class BasketballGlossary
         ["FG%"] = "Field Goal Percentage (FGM divided by FGA).",
         ["3PM"] = "3-Point Field Goals Made per game.",
         ["3PA"] = "3-Point Field Goals Attempted per game.",
+        ["3PT"] = "3-Point Field Goals.",
         ["3P"] = "3-Point Field Goals.",
         ["3P%"] = "3-Point Shooting Percentage (3PM divided by 3PA).",
         ["FTM"] = "Free Throws Made per game.",
@@ -44,6 +50,7 @@ public static class BasketballGlossary
         ["FT%"] = "Free Throw Percentage (FTM divided by FTA).",
         ["FTA/FGA"] = "Free Throw Rate: Free Throw Attempts per Field Goal Attempt (measures how often a scorer draws fouls).",
         ["eFG%"] = "Effective Field Goal %: adjusts FG% for 3-pointers being worth 1.5× a 2-pointer. Formula: (FGM + 0.5 × 3PM) / FGA.",
+        ["eFG"] = "Effective Field Goal %: adjusts FG% for 3-pointers being worth 1.5× a 2-pointer.",
         ["TS%"] = "True Shooting %: overall scoring efficiency accounting for 2PT, 3PT, and free throws.",
         ["TS"] = "True Shooting %: overall scoring efficiency accounting for 2PT, 3PT, and free throws.",
 
@@ -52,6 +59,7 @@ public static class BasketballGlossary
         ["DefRtg"] = "Defensive Rating: opponent points allowed per 100 possessions while on the court (lower is better).",
         ["NetRtg"] = "Net Rating (OffRtg − DefRtg): point differential per 100 possessions while on the court.",
         ["USG%"] = "Usage %: percentage of team plays finished by this player (FGA, FTA, or TOV) while on the floor.",
+        ["USG"] = "Usage %: percentage of team plays finished by this player (FGA, FTA, or TOV) while on the floor.",
         ["AST%"] = "Assist %: percentage of teammate field goals assisted by this player while on the court.",
         ["AST/TO"] = "Assist-to-Turnover Ratio: assists divided by turnovers (higher = cleaner ball security).",
         ["REB%"] = "Rebound %: percentage of available rebounds grabbed by this player while on the court.",
@@ -81,6 +89,10 @@ public static class BasketballGlossary
         ["SM-2"] = "SuperMemo-2 Spaced Repetition algorithm: schedules play-recognition reviews right before you're likely to forget them."
     };
 
+    [GeneratedRegex(
+        @"(?<![A-Za-z0-9%+/])(FTA/FGA|AST/TO|OffRtg|DefRtg|NetRtg|STOCKS|Clutch|poss/g|pts/g|eFG%|TS%|USG%|AST%|REB%|PIE%|FG%|3P%|FT%|GmSc|OREB|DREB|PPG|RPG|APG|MPG|PTS|REB|AST|STL|BLK|TOV|FGM|FGA|3PM|3PA|3PT|FTM|FTA|DD2|TD3|PPP|Freq|%ile|MIN|eFG|USG|PIE|FG|GP|TS|PF|DD|3P|\+/-)(?![A-Za-z0-9%])")]
+    private static partial Regex AbbreviationRegex();
+
     public static string? Describe(string? term)
     {
         if (string.IsNullOrWhiteSpace(term))
@@ -89,5 +101,40 @@ public static class BasketballGlossary
         }
 
         return Terms.TryGetValue(term.Trim(), out var desc) ? desc : null;
+    }
+
+    public static IReadOnlyList<GlossaryTextSegment> Tokenize(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return [];
+        }
+
+        var matches = AbbreviationRegex().Matches(text);
+        if (matches.Count == 0)
+        {
+            return [new GlossaryTextSegment(text, null)];
+        }
+
+        var segments = new List<GlossaryTextSegment>(matches.Count * 2 + 1);
+        var cursor = 0;
+
+        foreach (Match match in matches)
+        {
+            if (match.Index > cursor)
+            {
+                segments.Add(new GlossaryTextSegment(text[cursor..match.Index], null));
+            }
+
+            segments.Add(new GlossaryTextSegment(match.Value, Describe(match.Value)));
+            cursor = match.Index + match.Length;
+        }
+
+        if (cursor < text.Length)
+        {
+            segments.Add(new GlossaryTextSegment(text[cursor..], null));
+        }
+
+        return segments;
     }
 }

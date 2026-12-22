@@ -241,11 +241,12 @@
     content: attr(data-tooltip);
     position: absolute;
     top: calc(100% + 6px);
-    left: 0;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 30;
-    min-width: 180px;
+    width: max-content;
     max-width: 240px;
-    padding: 0.45rem 0.65rem;
+    padding: 0.4rem 0.65rem;
     border-radius: 8px;
     background: #0f172a;
     color: #f8fafc;
@@ -254,7 +255,7 @@
     line-height: 1.35;
     text-transform: none;
     letter-spacing: normal;
-    text-align: left;
+    text-align: center;
     white-space: normal;
     box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
     pointer-events: none;

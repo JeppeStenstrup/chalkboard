@@ -173,7 +173,7 @@ else if (_report is not null)
             <div class="cb-finder-headline">
                 <CbCallout Variant="@(_finderResult.FocusTeamMatches > 0 ? CbVariant.Info : CbVariant.Default)"
                            Title="Stat Finder Headline">
-                    <strong>@_finderResult.Headline</strong>
+                    <strong><CbRichStatText Text="@_finderResult.Headline" /></strong>
                 </CbCallout>
             </div>
 
@@ -193,9 +193,9 @@ else if (_report is not null)
                 <RowTemplate Context="row">
                     <td><strong>@row.PlayerName</strong></td>
                     <td><span class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")">@row.TeamAbbreviation</span></td>
-                    <td class="cb-metric-strong">@row.PrimaryMetric</td>
-                    <td>@row.StatLine</td>
-                    <td class="cb-muted">@(row.Context ?? "—")</td>
+                    <td class="cb-metric-strong"><CbRichStatText Text="@row.PrimaryMetric" /></td>
+                    <td><CbRichStatText Text="@row.StatLine" /></td>
+                    <td class="cb-muted"><CbRichStatText Text="@(row.Context ?? "—")" /></td>
                 </RowTemplate>
             </CbTable>
         }
@@ -214,7 +214,7 @@ else if (_report is not null)
                         </Actions>
                     </CbCardHeader>
                     <CbCardBody>
-                        <p class="cb-board-sub">@board.Subtitle</p>
+                        <p class="cb-board-sub"><CbRichStatText Text="@board.Subtitle" /></p>
 
                         @if (board.Rows.Count == 0)
                         {
@@ -232,12 +232,12 @@ else if (_report is not null)
                                             <div class="cb-board-row-top">
                                                 <span class="cb-board-player">@row.PlayerName</span>
                                                 <span class="cb-team-chip @(row.IsFocusTeam ? "is-nyk" : "")">@row.TeamAbbreviation</span>
-                                                <span class="cb-board-metric">@row.PrimaryMetric</span>
+                                                <span class="cb-board-metric"><CbRichStatText Text="@row.PrimaryMetric" /></span>
                                             </div>
-                                            <div class="cb-board-line">@row.StatLine</div>
+                                            <div class="cb-board-line"><CbRichStatText Text="@row.StatLine" /></div>
                                             @if (!string.IsNullOrWhiteSpace(row.Context))
                                             {
-                                                <div class="cb-board-ctx">@row.Context</div>
+                                                <div class="cb-board-ctx"><CbRichStatText Text="@row.Context" /></div>
                                             }
                                         </div>
                                     </div>

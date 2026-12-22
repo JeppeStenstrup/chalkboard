@@ -13,11 +13,12 @@
     content: attr(data-tooltip);
     position: absolute;
     top: calc(100% + 6px);
-    left: 0;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 30;
-    min-width: 190px;
-    max-width: 260px;
-    padding: 0.45rem 0.65rem;
+    width: max-content;
+    max-width: 240px;
+    padding: 0.4rem 0.65rem;
     border-radius: 8px;
     background: #0f172a;
     color: #f8fafc;
@@ -26,16 +27,25 @@
     line-height: 1.35;
     text-transform: none;
     letter-spacing: normal;
-    text-align: left;
+    text-align: center;
     white-space: normal;
     box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
     pointer-events: none;
 }
 
-.ec-sort-th.has-tooltip.ec-num:hover::after,
-.ec-sort-th.has-tooltip.ec-num:focus-within::after {
+.ec-sort-th.has-tooltip:first-child:hover::after,
+.ec-sort-th.has-tooltip:first-child:focus-within::after {
+    left: 0;
+    transform: none;
+    text-align: left;
+}
+
+.ec-sort-th.has-tooltip:last-child:hover::after,
+.ec-sort-th.has-tooltip:last-child:focus-within::after {
     left: auto;
     right: 0;
+    transform: none;
+    text-align: right;
 }
 
 .ec-sort-btn {
