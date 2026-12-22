@@ -1,0 +1,288 @@
+@page "/playbook"
+@page "/playbook/{Slug}"
+@using Chalkboard.Core.Playbook
+@using Chalkboard.Data.Playbook
+@inject PlaybookService PlaybookService
+@inject NavigationManager Navigation
+
+<PageTitle>Playbook Sandbox — Chalkboard</PageTitle>
+
+<CbPageHeader Title="Playbook Sandbox"
+              Subtitle="Step through classic NBA actions frame by frame and toggle defensive coverages to study the read.">
+    <Badges>
+        <CbBadge Variant="CbVariant.Info">@_allPlays.Count Actions</CbBadge>
+    </Badges>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Could not load Playbook">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_allPlays.Count == 0)
+{
+    <CbEmptyState Title="No plays seeded yet"
+                  Description="Restart the app to run PlaybookSeeder and populate classic NBA actions." />
+}
+else
+{
+    <div class="cb-category-bar" role="tablist" aria-label="Filter plays by category">
+        @foreach (var category in _categories)
+        {
+            var isSelected = string.Equals(_selectedCategory, category, StringComparison.OrdinalIgnoreCase);
+            <button type="button"
+                    class="cb-category-pill @(isSelected ? "active" : "")"
+                    @onclick="@(() => SelectCategory(category))">
+                @category
+            </button>
+        }
+    </div>
+
+    <div class="cb-sandbox-grid">
+        <!-- Left rail: Play list -->
+        <aside class="cb-play-list" aria-label="Curated NBA plays">
+            @foreach (var play in FilteredPlays)
+            {
+                var isSelected = _selectedPlay?.Slug == play.Slug;
+                <button type="button"
+                        class="cb-play-item @(isSelected ? "active" : "")"
+                        @onclick="@(() => SelectPlay(play))">
+                    <div class="cb-play-item-top">
+                        <span class="cb-play-item-name">@play.Name</span>
+                        <CbBadge Variant="@GetDifficultyVariant(play.Difficulty)">@play.Difficulty</CbBadge>
+                    </div>
+                    <div class="cb-play-item-meta">
+                        <span>@play.Category</span>
+                        @if (play.Coverages.Count > 0)
+                        {
+                            <span>• @play.Coverages.Count coverages</span>
+                        }
+                    </div>
+                </button>
+            }
+        </aside>
+
+        <!-- Center stage: Animated half-court -->
+        @if (_selectedPlay is not null)
+        {
+            <section class="cb-court-stage">
+                <CbCard>
+                    <CbCardHeader Title="@_selectedPlay.Name">
+                        <Actions>
+                            <div class="cb-stage-toggles">
+                                <CbButton Variant="@(_theme == CourtTheme.Chalkboard ? CbVariant.Primary : CbVariant.Default)"
+                                          Size="CbSize.Sm"
+                                          OnClick="@ToggleTheme">
+                                    @(_theme == CourtTheme.Chalkboard ? "Chalkboard" : "Hardwood")
+                                </CbButton>
+                                <CbButton Variant="@(_showDefense ? CbVariant.Info : CbVariant.Default)"
+                                          Size="CbSize.Sm"
+                                          OnClick="@(() => _showDefense = !_showDefense)">
+                                    Defense: @(_showDefense ? "On" : "Off")
+                                </CbButton>
+                                <CbButton Variant="@(_showActions ? CbVariant.Info : CbVariant.Default)"
+                                          Size="CbSize.Sm"
+                                          OnClick="@(() => _showActions = !_showActions)">
+                                    Arrows: @(_showActions ? "On" : "Off")
+                                </CbButton>
+                            </div>
+                        </Actions>
+                    </CbCardHeader>
+
+                    <CbCardBody>
+                        @if (_selectedPlay.Coverages.Count > 0)
+                        {
+                            <div class="cb-coverage-bar">
+                                <span class="cb-coverage-label">Defensive Coverage:</span>
+                                <div class="cb-coverage-pills">
+                                    <button type="button"
+                                            class="cb-coverage-pill @(_selectedCoverage is null ? "active" : "")"
+                                            @onclick="@(() => SelectCoverage(null))">
+                                        Base Action
+                                    </button>
+                                    @foreach (var cov in _selectedPlay.Coverages)
+                                    {
+                                        var active = _selectedCoverage?.Coverage == cov.Coverage;
+                                        <button type="button"
+                                                class="cb-coverage-pill @(active ? "active" : "")"
+                                                @onclick="@(() => SelectCoverage(cov))">
+                                            @cov.Coverage
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <PlayAnimator Keyframes="@ActiveKeyframes"
+                                      Theme="@_theme"
+                                      ShowDefense="@_showDefense"
+                                      ShowActions="@_showActions"
+                                      AriaLabel="@($"{_selectedPlay.Name} half-court animation")" />
+                    </CbCardBody>
+                </CbCard>
+            </section>
+
+            <!-- Right panel: Coaching Breakdown -->
+            <aside class="cb-coaching-panel">
+                <CbCard>
+                    <CbCardHeader Title="Coaching Breakdown">
+                        <Actions>
+                            @if (!string.IsNullOrWhiteSpace(_selectedPlay.SynergyPlayType))
+                            {
+                                <CbBadge Variant="CbVariant.Info">Synergy: @_selectedPlay.SynergyPlayType</CbBadge>
+                            }
+                        </Actions>
+                    </CbCardHeader>
+                    <CbCardBody>
+                        <p class="cb-play-summary">@_selectedPlay.Summary</p>
+
+                        @if (_selectedCoverage is not null)
+                        {
+                            <CbCallout Variant="CbVariant.Warning" Title="@($"{_selectedCoverage.Coverage} Coverage Read")">
+                                <p class="cb-callout-line"><strong>Defense:</strong> @_selectedCoverage.Summary</p>
+                                <p class="cb-callout-line"><strong>Primary Read:</strong> @_selectedCoverage.ReadAnswer</p>
+                                <p class="cb-callout-line"><strong>Counter:</strong> @_selectedCoverage.CounterAction</p>
+                            </CbCallout>
+                        }
+                        else
+                        {
+                            <CbCallout Variant="CbVariant.Info" Title="Primary Read">
+                                @_selectedPlay.PrimaryRead
+                            </CbCallout>
+                        }
+
+                        <div class="cb-cues-section">
+                            <h3 class="cb-section-heading">What to Look For</h3>
+                            <ul class="cb-cues-list">
+                                @foreach (var cue in _selectedPlay.KeyCues)
+                                {
+                                    <li>@cue</li>
+                                }
+                            </ul>
+                        </div>
+
+                        <div class="cb-legend-section">
+                            <h3 class="cb-section-heading">Chalkboard Legend</h3>
+                            <div class="cb-legend-grid">
+                                <span class="cb-legend-item"><i class="cb-swatch cb-swatch-cut"></i> Cut / Roll / Pop</span>
+                                <span class="cb-legend-item"><i class="cb-swatch cb-swatch-pass"></i> Pass / Hand-off</span>
+                                <span class="cb-legend-item"><i class="cb-swatch cb-swatch-dribble"></i> Dribble</span>
+                                <span class="cb-legend-item"><i class="cb-swatch cb-swatch-screen"></i> Screen (T-Bar)</span>
+                            </div>
+                        </div>
+                    </CbCardBody>
+                </CbCard>
+            </aside>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string? Slug { get; set; }
+
+    private IReadOnlyList<PlaybookPlay> _allPlays = [];
+    private List<string> _categories = ["All"];
+    private string _selectedCategory = "All";
+    private PlaybookPlay? _selectedPlay;
+    private DefensiveCoverageVariant? _selectedCoverage;
+    private CourtTheme _theme = CourtTheme.Chalkboard;
+    private bool _showDefense = true;
+    private bool _showActions = true;
+    private string? _errorMessage;
+
+    private IEnumerable<PlaybookPlay> FilteredPlays =>
+        string.Equals(_selectedCategory, "All", StringComparison.OrdinalIgnoreCase)
+            ? _allPlays
+            : _allPlays.Where(p => string.Equals(p.Category, _selectedCategory, StringComparison.OrdinalIgnoreCase));
+
+    private IReadOnlyList<PlayKeyframe> ActiveKeyframes =>
+        _selectedCoverage is not null && _selectedCoverage.Keyframes.Count > 0
+            ? _selectedCoverage.Keyframes
+            : _selectedPlay?.Keyframes ?? [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await PlaybookService.GetAllPlaysAsync();
+        if (!result.TryGetValue(out var plays))
+        {
+            _errorMessage = result.TryGetError(out var error)
+                ? error.Description
+                : "Failed to load plays from SQLite.";
+            return;
+        }
+
+        _allPlays = plays;
+        _categories = ["All", .. plays.Select(p => p.Category).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c)];
+        SyncSelectedPlayFromSlug();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_allPlays.Count > 0)
+        {
+            SyncSelectedPlayFromSlug();
+        }
+    }
+
+    private void SyncSelectedPlayFromSlug()
+    {
+        if (!string.IsNullOrWhiteSpace(Slug))
+        {
+            var matched = _allPlays.FirstOrDefault(p =>
+                string.Equals(p.Slug, Slug, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+            {
+                if (_selectedPlay?.Slug != matched.Slug)
+                {
+                    _selectedPlay = matched;
+                    _selectedCoverage = null;
+                }
+                return;
+            }
+        }
+
+        _selectedPlay ??= _allPlays.FirstOrDefault();
+    }
+
+    private void SelectCategory(string category)
+    {
+        _selectedCategory = category;
+        var filtered = FilteredPlays.ToList();
+        if (_selectedPlay is null || !filtered.Any(p => p.Slug == _selectedPlay.Slug))
+        {
+            _selectedPlay = filtered.FirstOrDefault();
+            _selectedCoverage = null;
+        }
+    }
+
+    private void SelectPlay(PlaybookPlay play)
+    {
+        _selectedPlay = play;
+        _selectedCoverage = null;
+        Navigation.NavigateTo($"/playbook/{play.Slug}", replace: true);
+    }
+
+    private void SelectCoverage(DefensiveCoverageVariant? coverage)
+    {
+        _selectedCoverage = coverage;
+        if (coverage is not null)
+        {
+            _showDefense = true;
+        }
+    }
+
+    private void ToggleTheme()
+    {
+        _theme = _theme == CourtTheme.Chalkboard
+            ? CourtTheme.Hardwood
+            : CourtTheme.Chalkboard;
+    }
+
+    private static CbVariant GetDifficultyVariant(string difficulty) => difficulty.ToLowerInvariant() switch
+    {
+        "beginner" => CbVariant.Success,
+        "advanced" => CbVariant.Danger,
+        _ => CbVariant.Warning
+    };
+}

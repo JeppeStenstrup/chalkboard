@@ -1,5 +1,6 @@
 using Chalkboard.Core.Infrastructure;
 using Chalkboard.Data.Ingestion;
+using Chalkboard.Data.Playbook;
 using Chalkboard.Data.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -31,6 +32,7 @@ public static class ServiceCollectionExtensions
             options.UseSqlite(connectionString));
         services.AddScoped<NbaDataIngestionService>();
         services.AddScoped<PlaybookSeeder>();
+        services.AddScoped<PlaybookService>();
 
         return services;
     }
