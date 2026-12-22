@@ -38,7 +38,9 @@ public sealed record PlayerLeagueRankDto(
     int Rank,
     int OutOf);
 
-public sealed class PlayerStatsService(ChalkboardDbContext dbContext)
+public sealed class PlayerStatsService(
+    ChalkboardDbContext dbContext,
+    ChalkboardPreferences preferences)
 {
     public async Task<Result<PlayerStatsFilterOptions>> GetFilterOptionsAsync(
         CancellationToken cancellationToken = default)
@@ -156,7 +158,7 @@ public sealed class PlayerStatsService(ChalkboardDbContext dbContext)
 
         var sorted = ApplySort(filtered, query.SortBy, query.SortDescending).ToList();
         var knicksCount = sorted.Count(p =>
-            string.Equals(p.TeamAbbreviation, ChalkboardPreferences.KnicksAbbreviation, StringComparison.OrdinalIgnoreCase));
+            string.Equals(p.TeamAbbreviation, preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase));
 
         var avgPts = sorted.Count > 0 ? Math.Round(sorted.Average(p => p.Pts), 1) : 0;
         var tsValues = sorted.Where(p => p.TsPct.HasValue).Select(p => p.TsPct!.Value * 100.0).ToList();

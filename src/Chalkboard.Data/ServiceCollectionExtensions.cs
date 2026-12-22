@@ -4,6 +4,7 @@ using Chalkboard.Data.Nba;
 using Chalkboard.Data.Playbook;
 using Chalkboard.Data.Quizzes;
 using Chalkboard.Data.Seeding;
+using Chalkboard.Data.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +34,7 @@ public static class ServiceCollectionExtensions
         var preferences = new ChalkboardPreferences
         {
             DefaultTeamAbbreviation = string.IsNullOrWhiteSpace(defaultTeam)
-                ? ChalkboardPreferences.KnicksAbbreviation
+                ? ChalkboardPreferences.InitialDefaultTeamAbbreviation
                 : defaultTeam.Trim().ToUpperInvariant()
         };
 
@@ -50,6 +51,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<FilmStudyService>();
         services.AddScoped<PlayerStatsService>();
         services.AddScoped<GameOverviewService>();
+        services.AddScoped<UserSettingsService>();
 
         return services;
     }
@@ -71,5 +73,8 @@ public static class ServiceCollectionExtensions
             var ingestion = scope.ServiceProvider.GetRequiredService<NbaDataIngestionService>();
             await ingestion.IngestAsync(cancellationToken: cancellationToken);
         }
+
+        var settingsService = scope.ServiceProvider.GetRequiredService<UserSettingsService>();
+        await settingsService.GetSettingsAsync(cancellationToken);
     }
 }

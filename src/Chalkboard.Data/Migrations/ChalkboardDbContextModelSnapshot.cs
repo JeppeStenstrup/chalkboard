@@ -15,7 +15,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222162556_AddPlayerStats";
+    public override string LastMigrationId => "20261222202754_AddUserSettings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -921,6 +921,29 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Teams");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.UserSettingsEntity", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("FavoritePlayerIdsJson")
+                    .IsRequired()
+                    .HasMaxLength(4000)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("FavoriteTeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedUtc")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("UserSettings");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.PlayByPlayEventEntity", b =>

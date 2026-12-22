@@ -234,3 +234,15 @@ internal sealed class PlayerGameLogConfiguration : IEntityTypeConfiguration<Play
         builder.HasIndex(x => new { x.Season, x.GameDate });
     }
 }
+
+internal sealed class UserSettingsConfiguration : IEntityTypeConfiguration<UserSettingsEntity>
+{
+    public void Configure(EntityTypeBuilder<UserSettingsEntity> builder)
+    {
+        builder.ToTable("UserSettings");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.FavoriteTeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.FavoritePlayerIdsJson).HasMaxLength(4000).IsRequired();
+    }
+}
