@@ -24,7 +24,7 @@
             <CbBadge Variant="CbVariant.Success">@_result.MatchingCount Players</CbBadge>
             @if (_result.MatchingKnicksCount > 0)
             {
-                <CbBadge Variant="CbVariant.Warning">@_result.MatchingKnicksCount NYK</CbBadge>
+                <CbBadge Variant="CbVariant.Warning">@_result.MatchingKnicksCount @Preferences.DefaultTeamAbbreviation</CbBadge>
             }
         }
     </Badges>
@@ -33,7 +33,7 @@
             <CbButton Variant="@(IsKnicksSelected ? CbVariant.Primary : CbVariant.Default)"
                       Size="CbSize.Sm"
                       OnClick="@SelectKnicksAsync">
-                Knicks (@Preferences.DefaultTeamAbbreviation)
+                @Preferences.FavoriteTeamNickname (@Preferences.DefaultTeamAbbreviation)
             </CbButton>
             <CbButton Variant="@(string.IsNullOrWhiteSpace(_selectedTeam) ? CbVariant.Primary : CbVariant.Default)"
                       Size="CbSize.Sm"
@@ -194,7 +194,7 @@ else if (_options is not null)
                  EmptyText="No players match your current filters.">
             <HeaderTemplate>
                 <CbSortableHeader Label="Player" ColumnKey="player" Numeric="false" Title="Player full name" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
-                <CbSortableHeader Label="Team" ColumnKey="team" Numeric="false" Title="NBA team abbreviation (NYK highlighted in orange/blue)" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
+                <CbSortableHeader Label="Team" ColumnKey="team" Numeric="false" Title="NBA team abbreviation (favorite team highlighted)" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
                 <CbSortableHeader Label="GP" ColumnKey="gp" Title="Games Played this season" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
                 <CbSortableHeader Label="MIN" ColumnKey="min" Title="Minutes Played per game (MPG)" ActiveSortKey="@_sortBy" SortDescending="@_sortDescending" OnSort="@ToggleSortAsync" />
 
@@ -257,6 +257,10 @@ else if (_options is not null)
 
             <RowTemplate Context="p">
                 <td class="cb-player-cell">
+                    @if (Preferences.FavoritePlayerIds.Contains(p.PlayerId))
+                    {
+                        <span class="cb-fav-star" title="Favorite player">★ </span>
+                    }
                     <a class="cb-bref-link"
                        href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
                        target="_blank"
@@ -418,7 +422,7 @@ else if (_options is not null)
         :
         [
             new("Matching Players", _result.MatchingCount.ToString("N0"), $"of {_result.TotalLeaguePlayers} in league", CbVariant.Primary),
-            new("Knicks Matched", _result.MatchingKnicksCount.ToString("N0"), Preferences.DefaultTeamAbbreviation, _result.MatchingKnicksCount > 0 ? CbVariant.Warning : CbVariant.Default),
+            new($"{Preferences.FavoriteTeamNickname} Matched", _result.MatchingKnicksCount.ToString("N0"), Preferences.DefaultTeamAbbreviation, _result.MatchingKnicksCount > 0 ? CbVariant.Warning : CbVariant.Default),
             new("Avg PPG", _result.AveragePts.ToString("0.0"), "filtered cohort", CbVariant.Default),
             new("Avg TS%", $"{_result.AverageTsPct:0.0}%", "true shooting", _result.AverageTsPct >= 58 ? CbVariant.Success : CbVariant.Default)
         ];

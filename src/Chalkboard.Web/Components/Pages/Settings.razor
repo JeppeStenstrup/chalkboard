@@ -1,0 +1,214 @@
+@page "/settings"
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@using Chalkboard.Data.Settings
+@inject UserSettingsService SettingsService
+@inject ChalkboardPreferences Preferences
+
+<PageTitle>Settings &amp; Favorites — Chalkboard</PageTitle>
+
+<CbPageHeader Title="Settings &amp; Favorites"
+              Subtitle="Choose your favorite NBA team and players. Your favorite team becomes the default across Games, Player Stats, Fun Stats, Shot Charts, Play-Types, and Film Study.">
+    <Badges>
+        <CbBadge Variant="CbVariant.Warning">Favorite: @Preferences.FavoriteTeamFullName (@Preferences.DefaultTeamAbbreviation)</CbBadge>
+        @if (_selectedPlayerIds.Count > 0)
+        {
+            <CbBadge Variant="CbVariant.Info">@_selectedPlayerIds.Count Favorite Players</CbBadge>
+        }
+    </Badges>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Settings error">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_statusMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Success" Title="Preferences saved">
+        @_statusMessage
+    </CbCallout>
+}
+
+<div class="cb-settings-grid">
+    <CbCard>
+        <CbCardHeader Title="Favorite NBA Team" />
+        <CbCardBody>
+            <p class="cb-settings-desc">
+                Select your default team. Every NBA page, highlight bar, and spotlight corner will automatically follow this team.
+            </p>
+
+            <label class="cb-settings-field">
+                <span>Favorite Team</span>
+                <select class="cb-native-select" @bind="_selectedTeam">
+                    @foreach (var team in _teams)
+                    {
+                        <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
+                    }
+                </select>
+            </label>
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                    @(_isSaving ? "Saving..." : "Save Favorites")
+                </CbButton>
+            </div>
+        </CbCardBody>
+    </CbCard>
+
+    <CbCard>
+        <CbCardHeader Title="Favorite Players">
+            <Actions>
+                <CbBadge Variant="CbVariant.Info">@_selectedPlayerIds.Count Selected</CbBadge>
+            </Actions>
+        </CbCardHeader>
+        <CbCardBody>
+            <p class="cb-settings-desc">
+                Star your favorite players to highlight them with a ★ in the Player Stats DataGrid and keep quick links handy.
+            </p>
+
+            @if (_selectedPlayerIds.Count > 0)
+            {
+                <div class="cb-fav-chips">
+                    @foreach (var player in SelectedPlayerDetails)
+                    {
+                        <span class="cb-fav-chip">
+                            <a class="cb-bref-link"
+                               href="@BasketballReferenceUrl.ForPlayer(player.PlayerName)"
+                               target="_blank"
+                               rel="noopener noreferrer">
+                                ★ @player.PlayerName (@player.TeamAbbreviation)
+                            </a>
+                            <button type="button"
+                                    class="cb-fav-remove"
+                                    @onclick="@(() => TogglePlayer(player.PlayerId))"
+                                    aria-label="Remove @player.PlayerName">×</button>
+                        </span>
+                    }
+                </div>
+            }
+
+            <input type="text"
+                   class="cb-native-input cb-player-search"
+                   placeholder="Search NBA players by name or team (e.g. Brunson, NYK)..."
+                   @bind="_playerSearch"
+                   @bind:event="oninput" />
+
+            <div class="cb-player-picker-list">
+                @foreach (var player in FilteredPlayers.Take(30))
+                {
+                    var isStarred = _selectedPlayerIds.Contains(player.PlayerId);
+                    <button type="button"
+                            class="cb-player-pick-row @(isStarred ? "is-starred" : "")"
+                            @onclick="@(() => TogglePlayer(player.PlayerId))">
+                        <span class="cb-star">@(isStarred ? "★" : "☆")</span>
+                        <span class="cb-pick-name">@player.PlayerName</span>
+                        <span class="cb-pick-team">@player.TeamAbbreviation</span>
+                    </button>
+                }
+            </div>
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                    @(_isSaving ? "Saving..." : "Save Favorites")
+                </CbButton>
+            </div>
+        </CbCardBody>
+    </CbCard>
+</div>
+
+@code {
+    private IReadOnlyList<SettingsTeamOption> _teams = [];
+    private IReadOnlyList<SettingsPlayerOption> _players = [];
+    private string _selectedTeam = ChalkboardPreferences.InitialDefaultTeamAbbreviation;
+    private readonly HashSet<int> _selectedPlayerIds = [];
+    private string _playerSearch = string.Empty;
+    private bool _isSaving;
+    private string? _statusMessage;
+    private string? _errorMessage;
+
+    private IEnumerable<SettingsPlayerOption> SelectedPlayerDetails =>
+        _players.Where(p => _selectedPlayerIds.Contains(p.PlayerId));
+
+    private IEnumerable<SettingsPlayerOption> FilteredPlayers
+    {
+        get
+        {
+            IEnumerable<SettingsPlayerOption> q = _players;
+            if (!string.IsNullOrWhiteSpace(_playerSearch))
+            {
+                var term = _playerSearch.Trim();
+                q = q.Where(p =>
+                    p.PlayerName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || p.TeamAbbreviation.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                // Surface selected team's players first when search is empty.
+                q = q.OrderByDescending(p => string.Equals(p.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase))
+                     .ThenByDescending(p => _selectedPlayerIds.Contains(p.PlayerId));
+            }
+
+            return q;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var teamsRes = await SettingsService.GetTeamOptionsAsync();
+        if (teamsRes.TryGetValue(out var teams))
+        {
+            _teams = teams;
+        }
+
+        var playersRes = await SettingsService.GetPlayerOptionsAsync();
+        if (playersRes.TryGetValue(out var players))
+        {
+            _players = players;
+        }
+
+        var settingsRes = await SettingsService.GetSettingsAsync();
+        if (settingsRes.TryGetValue(out var settings))
+        {
+            _selectedTeam = settings.FavoriteTeamAbbreviation;
+            _selectedPlayerIds.Clear();
+            foreach (var id in settings.FavoritePlayerIds)
+            {
+                _selectedPlayerIds.Add(id);
+            }
+        }
+    }
+
+    private void TogglePlayer(int playerId)
+    {
+        if (!_selectedPlayerIds.Add(playerId))
+        {
+            _selectedPlayerIds.Remove(playerId);
+        }
+
+        _statusMessage = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _isSaving = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        try
+        {
+            var res = await SettingsService.SaveSettingsAsync(_selectedTeam, _selectedPlayerIds);
+            if (!res.TryGetValue(out var saved))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to save settings.";
+                return;
+            }
+
+            _statusMessage = $"Favorite team set to {saved.FavoriteTeamFullName} ({saved.FavoriteTeamAbbreviation}) with {saved.FavoritePlayerIds.Count} favorite player(s).";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}
