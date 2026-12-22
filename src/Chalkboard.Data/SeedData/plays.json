@@ -993,6 +993,962 @@
         }
       ],
       "coverages": []
+    },
+    {
+      "slug": "empty-side-iso",
+      "name": "Empty-Side Clear-Out ISO",
+      "category": "Isolation",
+      "difficulty": "Beginner",
+      "summary": "Four teammates clear to the weak side, leaving the primary creator an empty strong side to attack 1-on-1 with no low-man help.",
+      "synergy_play_type": "Isolation",
+      "primary_read": "Attack the defender's top foot into the empty lane; if the weak-side tagger rotates early, whip the skip pass to the corner shooter.",
+      "key_cues": [
+        "Strong-side corner is completely vacated so there is no dig or tag defender",
+        "Primary handler attacks off a live dribble into the middle or baseline",
+        "Weak-side shooters lift and sink to create clean kick-out passing windows"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "1 receives on the right wing while 2, 3, 4, and 5 overload the left side, emptying the right side of the floor.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 165, "y": 195 },
+            { "id": "O2", "label": "2", "x": -225, "y": 20 },
+            { "id": "O3", "label": "3", "x": -185, "y": 185 },
+            { "id": "O4", "label": "4", "x": -75, "y": 265 },
+            { "id": "O5", "label": "5", "x": -105, "y": 55 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 135, "y": 175 },
+            { "id": "D2", "label": "X2", "x": -175, "y": 35 },
+            { "id": "D3", "label": "X3", "x": -145, "y": 165 },
+            { "id": "D4", "label": "X4", "x": -65, "y": 225 },
+            { "id": "D5", "label": "X5", "x": -65, "y": 65 }
+          ],
+          "actions": [
+            { "type": "dribble", "from_player_id": "O1", "target_x": 95, "target_y": 115 }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "1 beats X1 downhill into the empty right slot, forcing X5 to step across the paint to protect the rim.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 85, "y": 105 },
+            { "id": "O2", "label": "2", "x": -225, "y": 20 },
+            { "id": "O3", "label": "3", "x": -190, "y": 185 },
+            { "id": "O4", "label": "4", "x": -55, "y": 265 },
+            { "id": "O5", "label": "5", "x": -90, "y": 45 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 115, "y": 130 },
+            { "id": "D2", "label": "X2", "x": -145, "y": 40 },
+            { "id": "D3", "label": "X3", "x": -145, "y": 165 },
+            { "id": "D4", "label": "X4", "x": -55, "y": 220 },
+            { "id": "D5", "label": "X5", "x": 15, "y": 65 }
+          ],
+          "actions": [
+            { "type": "dribble", "from_player_id": "O1", "target_x": 45, "target_y": 55 },
+            { "type": "cut", "from_player_id": "O5", "target_x": -55, "target_y": 30 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "1 stops on two feet for a balanced floater/pull-up or dumps off to 5 in the dunker spot as X5 commits.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 45, "y": 65 },
+            { "id": "O2", "label": "2", "x": -225, "y": 20 },
+            { "id": "O3", "label": "3", "x": -195, "y": 185 },
+            { "id": "O4", "label": "4", "x": -45, "y": 265 },
+            { "id": "O5", "label": "5", "x": -55, "y": 30 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 85, "y": 95 },
+            { "id": "D2", "label": "X2", "x": -135, "y": 40 },
+            { "id": "D3", "label": "X3", "x": -145, "y": 165 },
+            { "id": "D4", "label": "X4", "x": -50, "y": 215 },
+            { "id": "D5", "label": "X5", "x": 20, "y": 55 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O1", "to_player_id": "O5" }
+          ]
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "five-out-switch-hunt",
+      "name": "5-Out Switch-Hunt ISO",
+      "category": "Isolation",
+      "difficulty": "Intermediate",
+      "summary": "A guard invites a quick guard-guard or big-guard screen to force a favorable switch, then isolates at the top in 5-out spacing.",
+      "synergy_play_type": "Isolation",
+      "primary_read": "Once the target defender switches onto the ball, use a hesitation or step-back to punish drop-foot leverage or blow by to the rim.",
+      "key_cues": [
+        "All four teammates hug the 3-point arc to stretch help defenders to maximum distance",
+        "Quick slip/ghost screen forces the defense to switch the weakest perimeter defender onto the ball",
+        "Primary creator attacks downhill into a wide-open paint"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "5-out spacing around the arc; 5 sprints up to set a high screen to force X5 onto 1.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 15, "y": 280 },
+            { "id": "O2", "label": "2", "x": -225, "y": 20 },
+            { "id": "O3", "label": "3", "x": 225, "y": 20 },
+            { "id": "O4", "label": "4", "x": -190, "y": 195 },
+            { "id": "O5", "label": "5", "x": 125, "y": 235 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 10, "y": 245 },
+            { "id": "D2", "label": "X2", "x": -195, "y": 30 },
+            { "id": "D3", "label": "X3", "x": 195, "y": 30 },
+            { "id": "D4", "label": "X4", "x": -165, "y": 175 },
+            { "id": "D5", "label": "X5", "x": 95, "y": 215 }
+          ],
+          "actions": [
+            { "type": "screen", "from_player_id": "O5", "to_player_id": "D1", "target_x": 35, "target_y": 250 }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "Defense switches X5 onto 1; 5 pops wide to the right wing to pull X1 away from the lane.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 0, "y": 270 },
+            { "id": "O2", "label": "2", "x": -225, "y": 20 },
+            { "id": "O3", "label": "3", "x": 225, "y": 20 },
+            { "id": "O4", "label": "4", "x": -195, "y": 195 },
+            { "id": "O5", "label": "5", "x": 195, "y": 195 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 165, "y": 175 },
+            { "id": "D2", "label": "X2", "x": -195, "y": 30 },
+            { "id": "D3", "label": "X3", "x": 195, "y": 30 },
+            { "id": "D4", "label": "X4", "x": -165, "y": 175 },
+            { "id": "D5", "label": "X5", "x": 0, "y": 230 }
+          ],
+          "actions": [
+            { "type": "dribble", "from_player_id": "O1", "target_x": -35, "target_y": 110 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "1 blows past X5 down the left lane with four shooters pinned behind the arc.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -25, "y": 65 },
+            { "id": "O2", "label": "2", "x": -225, "y": 20 },
+            { "id": "O3", "label": "3", "x": 225, "y": 20 },
+            { "id": "O4", "label": "4", "x": -195, "y": 195 },
+            { "id": "O5", "label": "5", "x": 195, "y": 195 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 155, "y": 165 },
+            { "id": "D2", "label": "X2", "x": -155, "y": 40 },
+            { "id": "D3", "label": "X3", "x": 165, "y": 40 },
+            { "id": "D4", "label": "X4", "x": -150, "y": 165 },
+            { "id": "D5", "label": "X5", "x": -5, "y": 120 }
+          ],
+          "actions": []
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "low-post-split",
+      "name": "Low-Post Split Action",
+      "category": "Post-Up",
+      "difficulty": "Intermediate",
+      "summary": "Entry pass to a skilled big on the low block triggers an immediate off-ball guard-wing split screen on the strong side.",
+      "synergy_play_type": "Postup",
+      "primary_read": "If the defense stays home on the post, 5 goes to work 1-on-1; if defenders dig or stunt, hit the cutter slipping to the rim or the shooter flaring out.",
+      "key_cues": [
+        "5 seals deep on the left block to command double-team attention",
+        "After the entry pass, 1 sets a quick split screen for 2 on the perimeter",
+        "One cutter dives to the rim while the other pops behind the 3-point line"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "1 enters the ball to 5 on the left low block while 2 lifts toward the left slot.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -185, "y": 175 },
+            { "id": "O2", "label": "2", "x": -35, "y": 270 },
+            { "id": "O3", "label": "3", "x": 225, "y": 25 },
+            { "id": "O4", "label": "4", "x": 175, "y": 200 },
+            { "id": "O5", "label": "5", "x": -105, "y": 65 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -155, "y": 160 },
+            { "id": "D2", "label": "X2", "x": -35, "y": 235 },
+            { "id": "D3", "label": "X3", "x": 180, "y": 40 },
+            { "id": "D4", "label": "X4", "x": 140, "y": 175 },
+            { "id": "D5", "label": "X5", "x": -80, "y": 60 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O1", "to_player_id": "O5" }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "5 catches on the block and faces up; 1 sprints up to screen X2 for a classic split cut.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O5",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -75, "y": 235 },
+            { "id": "O2", "label": "2", "x": -35, "y": 265 },
+            { "id": "O3", "label": "3", "x": 225, "y": 25 },
+            { "id": "O4", "label": "4", "x": 185, "y": 195 },
+            { "id": "O5", "label": "5", "x": -105, "y": 65 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -95, "y": 205 },
+            { "id": "D2", "label": "X2", "x": -50, "y": 225 },
+            { "id": "D3", "label": "X3", "x": 170, "y": 45 },
+            { "id": "D4", "label": "X4", "x": 135, "y": 165 },
+            { "id": "D5", "label": "X5", "x": -80, "y": 60 }
+          ],
+          "actions": [
+            { "type": "screen", "from_player_id": "O1", "to_player_id": "D2", "target_x": -65, "target_y": 230 },
+            { "type": "cut", "from_player_id": "O2", "target_x": -190, "target_y": 180 },
+            { "type": "cut", "from_player_id": "O1", "target_x": -15, "target_y": 55 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "2 curls out to the wing for a catch-and-shoot 3 while 1 slips to the rim; 5 chooses the open read or scores inside.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O2",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -15, "y": 55 },
+            { "id": "O2", "label": "2", "x": -190, "y": 180 },
+            { "id": "O3", "label": "3", "x": 225, "y": 25 },
+            { "id": "O4", "label": "4", "x": 185, "y": 195 },
+            { "id": "O5", "label": "5", "x": -105, "y": 65 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -35, "y": 85 },
+            { "id": "D2", "label": "X2", "x": -135, "y": 165 },
+            { "id": "D3", "label": "X3", "x": 170, "y": 45 },
+            { "id": "D4", "label": "X4", "x": 135, "y": 165 },
+            { "id": "D5", "label": "X5", "x": -80, "y": 60 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O5", "to_player_id": "O2" }
+          ]
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "elbow-post-hub",
+      "name": "Elbow Post Hub",
+      "category": "Post-Up",
+      "difficulty": "Beginner",
+      "summary": "A playmaking big catches at the high elbow to face up, attack a slower center, or feed backdoor cutters along the baseline.",
+      "synergy_play_type": "Postup",
+      "primary_read": "Read X5's cushion at the elbow: shoot the face-up jumper if they sag, drive if they crowd, or hit the backdoor cutter if X3 overplays.",
+      "key_cues": [
+        "5 flashes to the right elbow with clear vision of the entire half-court",
+        "Weak-side wing threatens a backdoor cut whenever the defender turns their head",
+        "Face-up threat forces the opposing center out of the paint"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "1 hits 5 flashing to the right elbow while 2 and 3 hold deep wing/corner spacing.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -25, "y": 275 },
+            { "id": "O2", "label": "2", "x": 215, "y": 145 },
+            { "id": "O3", "label": "3", "x": -215, "y": 145 },
+            { "id": "O4", "label": "4", "x": -220, "y": 20 },
+            { "id": "O5", "label": "5", "x": 85, "y": 165 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -25, "y": 240 },
+            { "id": "D2", "label": "X2", "x": 180, "y": 135 },
+            { "id": "D3", "label": "X3", "x": -180, "y": 145 },
+            { "id": "D4", "label": "X4", "x": -185, "y": 30 },
+            { "id": "D5", "label": "X5", "x": 65, "y": 135 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O1", "to_player_id": "O5" }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "5 pivots and faces up at the elbow; 3 reads X3 overplaying the passing lane and cuts hard backdoor.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O5",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -45, "y": 275 },
+            { "id": "O2", "label": "2", "x": 225, "y": 35 },
+            { "id": "O3", "label": "3", "x": -165, "y": 130 },
+            { "id": "O4", "label": "4", "x": -220, "y": 20 },
+            { "id": "O5", "label": "5", "x": 85, "y": 165 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -35, "y": 235 },
+            { "id": "D2", "label": "X2", "x": 185, "y": 45 },
+            { "id": "D3", "label": "X3", "x": -165, "y": 155 },
+            { "id": "D4", "label": "X4", "x": -175, "y": 35 },
+            { "id": "D5", "label": "X5", "x": 70, "y": 140 }
+          ],
+          "actions": [
+            { "type": "cut", "from_player_id": "O3", "target_x": -15, "target_y": 35 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "5 delivers a bounce pass right onto 3's backdoor cut for an uncontested rim finish.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O3",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -45, "y": 275 },
+            { "id": "O2", "label": "2", "x": 225, "y": 35 },
+            { "id": "O3", "label": "3", "x": -15, "y": 35 },
+            { "id": "O4", "label": "4", "x": -220, "y": 20 },
+            { "id": "O5", "label": "5", "x": 85, "y": 165 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -35, "y": 235 },
+            { "id": "D2", "label": "X2", "x": 175, "y": 50 },
+            { "id": "D3", "label": "X3", "x": -85, "y": 95 },
+            { "id": "D4", "label": "X4", "x": -155, "y": 40 },
+            { "id": "D5", "label": "X5", "x": 70, "y": 140 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O5", "to_player_id": "O3" }
+          ]
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "double-drag-transition",
+      "name": "Double Drag Early Offense",
+      "category": "Transition",
+      "difficulty": "Beginner",
+      "summary": "In early transition, both trailing bigs set staggered ball screens on the wing/slot before the defense can get matched up.",
+      "synergy_play_type": "Transition",
+      "primary_read": "Turn the corner off two consecutive screens: hit the rolling 5, the popping 4 behind the arc, or pull up in the pocket.",
+      "key_cues": [
+        "Shooters sprint straight to both deep corners to widen the transition floor",
+        "First screener (5) rolls hard to the rim while second screener (4) pops behind the 3-point arc",
+        "Defense is forced to communicate two screens in a row while backpedaling"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "1 pushes in transition down the right slot as 5 and 4 sprint into a staggered double-drag screen.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 115, "y": 305 },
+            { "id": "O2", "label": "2", "x": -225, "y": 20 },
+            { "id": "O3", "label": "3", "x": 225, "y": 20 },
+            { "id": "O4", "label": "4", "x": 15, "y": 270 },
+            { "id": "O5", "label": "5", "x": 65, "y": 270 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 100, "y": 265 },
+            { "id": "D2", "label": "X2", "x": -185, "y": 35 },
+            { "id": "D3", "label": "X3", "x": 185, "y": 35 },
+            { "id": "D4", "label": "X4", "x": 10, "y": 225 },
+            { "id": "D5", "label": "X5", "x": 55, "y": 215 }
+          ],
+          "actions": [
+            { "type": "screen", "from_player_id": "O5", "to_player_id": "D1", "target_x": 75, "target_y": 270 },
+            { "type": "screen", "from_player_id": "O4", "to_player_id": "D1", "target_x": 25, "target_y": 265 }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "1 snakes across both screens toward the left slot; 5 dives to the rim while 4 pops behind the arc.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -45, "y": 245 },
+            { "id": "O2", "label": "2", "x": -225, "y": 20 },
+            { "id": "O3", "label": "3", "x": 225, "y": 20 },
+            { "id": "O4", "label": "4", "x": 75, "y": 265 },
+            { "id": "O5", "label": "5", "x": 35, "y": 135 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 5, "y": 255 },
+            { "id": "D2", "label": "X2", "x": -175, "y": 40 },
+            { "id": "D3", "label": "X3", "x": 175, "y": 40 },
+            { "id": "D4", "label": "X4", "x": 55, "y": 200 },
+            { "id": "D5", "label": "X5", "x": 15, "y": 145 }
+          ],
+          "actions": [
+            { "type": "dribble", "from_player_id": "O1", "target_x": -75, "target_y": 155 },
+            { "type": "roll", "from_player_id": "O5", "target_x": 15, "target_y": 45 },
+            { "type": "pop", "from_player_id": "O4", "target_x": 85, "target_y": 275 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "X4 sinks to tag the rolling 5, leaving 4 wide open for a trailing transition 3-pointer.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O4",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -75, "y": 155 },
+            { "id": "O2", "label": "2", "x": -225, "y": 20 },
+            { "id": "O3", "label": "3", "x": 225, "y": 20 },
+            { "id": "O4", "label": "4", "x": 85, "y": 275 },
+            { "id": "O5", "label": "5", "x": 15, "y": 45 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -55, "y": 195 },
+            { "id": "D2", "label": "X2", "x": -165, "y": 40 },
+            { "id": "D3", "label": "X3", "x": 165, "y": 40 },
+            { "id": "D4", "label": "X4", "x": 55, "y": 120 },
+            { "id": "D5", "label": "X5", "x": -15, "y": 100 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O1", "to_player_id": "O4" }
+          ]
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "hit-ahead-rim-run",
+      "name": "Hit-Ahead Rim Run",
+      "category": "Transition",
+      "difficulty": "Beginner",
+      "summary": "A rebounding wing pushes the break and fires a hit-ahead pass to the sideline while the center sprints straight down the middle to seal the rim.",
+      "synergy_play_type": "Transition",
+      "primary_read": "Hit the rim-running 5 early if the defense fails to stop the ball; if the paint collapses, kick out to the trailing shooter.",
+      "key_cues": [
+        "Rebounder immediately pushes pace before defenders cross half-court",
+        "5 runs directly rim-to-rim to collapse transition defenders to the paint",
+        "Wing hit-ahead creates a 2-on-1 or wide-open trail 3"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "4 pushes off the defensive glass and looks ahead to 2 streaking down the right sideline as 5 sprints to the rim.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O4",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -175, "y": 275 },
+            { "id": "O2", "label": "2", "x": 205, "y": 215 },
+            { "id": "O3", "label": "3", "x": -215, "y": 115 },
+            { "id": "O4", "label": "4", "x": 15, "y": 315 },
+            { "id": "O5", "label": "5", "x": 0, "y": 155 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -125, "y": 240 },
+            { "id": "D2", "label": "X2", "x": 145, "y": 185 },
+            { "id": "D3", "label": "X3", "x": -145, "y": 115 },
+            { "id": "D4", "label": "X4", "x": 15, "y": 245 },
+            { "id": "D5", "label": "X5", "x": 15, "y": 95 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O4", "to_player_id": "O2" },
+            { "type": "cut", "from_player_id": "O5", "target_x": 0, "target_y": 35 }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "2 catches on the wing and attacks downhill; 5 pins X5 deep under the rim while 1 trails to the top.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O2",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -85, "y": 265 },
+            { "id": "O2", "label": "2", "x": 165, "y": 135 },
+            { "id": "O3", "label": "3", "x": -225, "y": 25 },
+            { "id": "O4", "label": "4", "x": 45, "y": 265 },
+            { "id": "O5", "label": "5", "x": -5, "y": 35 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -85, "y": 205 },
+            { "id": "D2", "label": "X2", "x": 130, "y": 140 },
+            { "id": "D3", "label": "X3", "x": -155, "y": 40 },
+            { "id": "D4", "label": "X4", "x": 55, "y": 185 },
+            { "id": "D5", "label": "X5", "x": 20, "y": 55 }
+          ],
+          "actions": [
+            { "type": "dribble", "from_player_id": "O2", "target_x": 105, "target_y": 85 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "2 draws X5 at the charge circle and drops a lob to 5 for the transition dunk.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O5",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -85, "y": 265 },
+            { "id": "O2", "label": "2", "x": 105, "y": 85 },
+            { "id": "O3", "label": "3", "x": -225, "y": 25 },
+            { "id": "O4", "label": "4", "x": 45, "y": 265 },
+            { "id": "O5", "label": "5", "x": -5, "y": 30 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -75, "y": 195 },
+            { "id": "D2", "label": "X2", "x": 115, "y": 110 },
+            { "id": "D3", "label": "X3", "x": -150, "y": 40 },
+            { "id": "D4", "label": "X4", "x": 45, "y": 155 },
+            { "id": "D5", "label": "X5", "x": 55, "y": 65 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O2", "to_player_id": "O5" }
+          ]
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "pistol-21-series",
+      "name": "Pistol (21) Series",
+      "category": "Pick & Roll",
+      "difficulty": "Intermediate",
+      "summary": "Early-clock guard-to-wing entry into an immediate hand-off or keep-action flowing directly into a side ball screen.",
+      "synergy_play_type": "PRBallHandler",
+      "primary_read": "If X2 cheats over the hand-off, 2 keeps and attacks baseline; otherwise 1 curls off the DHO straight into 5's ball screen.",
+      "key_cues": [
+        "1 passes to 2 on the wing and immediately chases the pass for a DHO",
+        "5 trails behind the play ready to set an instant secondary ball screen",
+        "Creates two rapid screening actions in under 4 seconds"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "1 passes ahead to 2 on the right wing and sprints straight toward 2 for a Pistol hand-off.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 45, "y": 280 },
+            { "id": "O2", "label": "2", "x": 195, "y": 190 },
+            { "id": "O3", "label": "3", "x": -220, "y": 25 },
+            { "id": "O4", "label": "4", "x": -185, "y": 195 },
+            { "id": "O5", "label": "5", "x": 65, "y": 175 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 45, "y": 245 },
+            { "id": "D2", "label": "X2", "x": 165, "y": 175 },
+            { "id": "D3", "label": "X3", "x": -185, "y": 35 },
+            { "id": "D4", "label": "X4", "x": -155, "y": 175 },
+            { "id": "D5", "label": "X5", "x": 55, "y": 145 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O1", "to_player_id": "O2" },
+            { "type": "cut", "from_player_id": "O1", "target_x": 165, "target_y": 205 }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "2 hands off to 1 curling back toward the middle as 5 steps up to set the second screen.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 150, "y": 210 },
+            { "id": "O2", "label": "2", "x": 220, "y": 55 },
+            { "id": "O3", "label": "3", "x": -220, "y": 25 },
+            { "id": "O4", "label": "4", "x": -185, "y": 195 },
+            { "id": "O5", "label": "5", "x": 85, "y": 215 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 170, "y": 225 },
+            { "id": "D2", "label": "X2", "x": 190, "y": 95 },
+            { "id": "D3", "label": "X3", "x": -180, "y": 35 },
+            { "id": "D4", "label": "X4", "x": -155, "y": 175 },
+            { "id": "D5", "label": "X5", "x": 65, "y": 165 }
+          ],
+          "actions": [
+            { "type": "screen", "from_player_id": "O5", "to_player_id": "D1", "target_x": 95, "target_y": 215 },
+            { "type": "dribble", "from_player_id": "O1", "target_x": 25, "target_y": 165 },
+            { "type": "roll", "from_player_id": "O5", "target_x": 20, "target_y": 55 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "1 turns the corner off 5's screen into the middle of the floor with a downhill pull-up or roll pass to 5.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 25, "y": 165 },
+            { "id": "O2", "label": "2", "x": 225, "y": 25 },
+            { "id": "O3", "label": "3", "x": -220, "y": 25 },
+            { "id": "O4", "label": "4", "x": -185, "y": 195 },
+            { "id": "O5", "label": "5", "x": 20, "y": 55 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 75, "y": 195 },
+            { "id": "D2", "label": "X2", "x": 190, "y": 35 },
+            { "id": "D3", "label": "X3", "x": -160, "y": 40 },
+            { "id": "D4", "label": "X4", "x": -155, "y": 175 },
+            { "id": "D5", "label": "X5", "x": 15, "y": 115 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O1", "to_player_id": "O5" }
+          ]
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "ram-screen-pnr",
+      "name": "Ram Screen Pick-and-Roll",
+      "category": "Pick & Roll",
+      "difficulty": "Advanced",
+      "summary": "A wing sets a down-screen for the center before the center sprints into a ball screen, neutralizing blitz and show coverages.",
+      "synergy_play_type": "PRBallHandler",
+      "primary_read": "Because X5 is delayed by the Ram screen, 1 comes off the ball screen with a clean runway to pull up or attack downhill.",
+      "key_cues": [
+        "4 sets a pindown ('Ram') screen on X5 near the elbow",
+        "5 pops off the Ram screen straight into a high ball screen for 1",
+        "X5 arrives late, preventing a hard hedge or blitz"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "4 sets a Ram screen on X5 at the left elbow so 5 can sprint cleanly into a ball screen for 1.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 20, "y": 285 },
+            { "id": "O2", "label": "2", "x": 225, "y": 25 },
+            { "id": "O3", "label": "3", "x": -225, "y": 25 },
+            { "id": "O4", "label": "4", "x": -85, "y": 175 },
+            { "id": "O5", "label": "5", "x": -95, "y": 85 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 15, "y": 250 },
+            { "id": "D2", "label": "X2", "x": 190, "y": 35 },
+            { "id": "D3", "label": "X3", "x": -190, "y": 35 },
+            { "id": "D4", "label": "X4", "x": -65, "y": 155 },
+            { "id": "D5", "label": "X5", "x": -75, "y": 80 }
+          ],
+          "actions": [
+            { "type": "screen", "from_player_id": "O4", "to_player_id": "D5", "target_x": -80, "target_y": 165 },
+            { "type": "cut", "from_player_id": "O5", "target_x": -15, "target_y": 250 }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "5 sets the ball screen for 1 while X5 is trailing behind 4's Ram screen; 4 pops out to the left wing.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 20, "y": 280 },
+            { "id": "O2", "label": "2", "x": 225, "y": 25 },
+            { "id": "O3", "label": "3", "x": -225, "y": 25 },
+            { "id": "O4", "label": "4", "x": -185, "y": 190 },
+            { "id": "O5", "label": "5", "x": -15, "y": 250 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 15, "y": 250 },
+            { "id": "D2", "label": "X2", "x": 190, "y": 35 },
+            { "id": "D3", "label": "X3", "x": -190, "y": 35 },
+            { "id": "D4", "label": "X4", "x": -155, "y": 175 },
+            { "id": "D5", "label": "X5", "x": -55, "y": 165 }
+          ],
+          "actions": [
+            { "type": "screen", "from_player_id": "O5", "to_player_id": "D1", "target_x": -10, "target_y": 250 },
+            { "type": "dribble", "from_player_id": "O1", "target_x": -65, "target_y": 185 },
+            { "type": "roll", "from_player_id": "O5", "target_x": 10, "target_y": 60 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "1 attacks downhill uncontested into the left elbow for an open pull-up jumper or pocket pass to 5.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -65, "y": 185 },
+            { "id": "O2", "label": "2", "x": 225, "y": 25 },
+            { "id": "O3", "label": "3", "x": -225, "y": 25 },
+            { "id": "O4", "label": "4", "x": -185, "y": 190 },
+            { "id": "O5", "label": "5", "x": 10, "y": 60 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -15, "y": 220 },
+            { "id": "D2", "label": "X2", "x": 175, "y": 40 },
+            { "id": "D3", "label": "X3", "x": -185, "y": 40 },
+            { "id": "D4", "label": "X4", "x": -155, "y": 175 },
+            { "id": "D5", "label": "X5", "x": -20, "y": 120 }
+          ],
+          "actions": []
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "empty-corner-pick-and-pop",
+      "name": "Empty-Corner Pick-and-Pop",
+      "category": "Pick & Roll",
+      "difficulty": "Intermediate",
+      "summary": "A side ball screen with an empty strong-side corner paired with a shooting 5 popping above the break (signature Brunson-KAT action).",
+      "synergy_play_type": "PRRollman",
+      "primary_read": "If X5 drops to protect the empty baseline, kick back to 5 for a rhythm 3; if X5 stays attached to 5, 1 drives all the way to the rim.",
+      "key_cues": [
+        "Strong-side corner is empty so no defender can help on the baseline drive",
+        "Shooting big (5) pops cleanly behind the 3-point arc instead of rolling",
+        "Forces drop-coverage centers into an impossible two-way choice"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "1 dribbles to the right wing with an empty right corner while 5 arrives to set a flat side ball screen.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 195, "y": 175 },
+            { "id": "O2", "label": "2", "x": -225, "y": 25 },
+            { "id": "O3", "label": "3", "x": -185, "y": 185 },
+            { "id": "O4", "label": "4", "x": -45, "y": 270 },
+            { "id": "O5", "label": "5", "x": 145, "y": 195 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 165, "y": 160 },
+            { "id": "D2", "label": "X2", "x": -185, "y": 35 },
+            { "id": "D3", "label": "X3", "x": -155, "y": 165 },
+            { "id": "D4", "label": "X4", "x": -40, "y": 235 },
+            { "id": "D5", "label": "X5", "x": 115, "y": 165 }
+          ],
+          "actions": [
+            { "type": "screen", "from_player_id": "O5", "to_player_id": "D1", "target_x": 155, "target_y": 180 }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "1 drives hard toward the right elbow drawing X5 into drop coverage; 5 pops wide open to the right slot 3-point line.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 95, "y": 135 },
+            { "id": "O2", "label": "2", "x": -225, "y": 25 },
+            { "id": "O3", "label": "3", "x": -185, "y": 185 },
+            { "id": "O4", "label": "4", "x": -55, "y": 270 },
+            { "id": "O5", "label": "5", "x": 135, "y": 245 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 125, "y": 160 },
+            { "id": "D2", "label": "X2", "x": -170, "y": 40 },
+            { "id": "D3", "label": "X3", "x": -150, "y": 165 },
+            { "id": "D4", "label": "X4", "x": -45, "y": 225 },
+            { "id": "D5", "label": "X5", "x": 65, "y": 115 }
+          ],
+          "actions": [
+            { "type": "pop", "from_player_id": "O5", "target_x": 140, "target_y": 250 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "1 snaps the kick-back pass to 5 for an uncontested pick-and-pop 3-pointer.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O5",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 85, "y": 120 },
+            { "id": "O2", "label": "2", "x": -225, "y": 25 },
+            { "id": "O3", "label": "3", "x": -185, "y": 185 },
+            { "id": "O4", "label": "4", "x": -55, "y": 270 },
+            { "id": "O5", "label": "5", "x": 140, "y": 250 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 110, "y": 145 },
+            { "id": "D2", "label": "X2", "x": -170, "y": 40 },
+            { "id": "D3", "label": "X3", "x": -150, "y": 165 },
+            { "id": "D4", "label": "X4", "x": -45, "y": 220 },
+            { "id": "D5", "label": "X5", "x": 85, "y": 165 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O1", "to_player_id": "O5" }
+          ]
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "five-out-delay",
+      "name": "5-Out Delay Action",
+      "category": "Hand-Off",
+      "difficulty": "Intermediate",
+      "summary": "Center catches at the top of the key in 5-out spacing to trigger backdoor cuts, wing pindowns, or a downhill DHO.",
+      "synergy_play_type": "Handoff",
+      "primary_read": "If X2 top-locks the wing, 2 cuts backdoor for a layup; if X2 trails, 2 sprints into a full-speed hand-off from 5.",
+      "key_cues": [
+        "5 catches above the 3-point arc, pulling the rim protector 26 feet from the basket",
+        "1 clears to the weak-side corner after entering to 5",
+        "2 and 3 run simultaneous pindown / DHO reads off 5's pivot"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "1 enters to 5 at the top of the key and cuts through to the left corner.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -95, "y": 260 },
+            { "id": "O2", "label": "2", "x": 205, "y": 155 },
+            { "id": "O3", "label": "3", "x": 225, "y": 25 },
+            { "id": "O4", "label": "4", "x": -220, "y": 30 },
+            { "id": "O5", "label": "5", "x": 0, "y": 270 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -80, "y": 225 },
+            { "id": "D2", "label": "X2", "x": 175, "y": 145 },
+            { "id": "D3", "label": "X3", "x": 190, "y": 35 },
+            { "id": "D4", "label": "X4", "x": -185, "y": 40 },
+            { "id": "D5", "label": "X5", "x": 0, "y": 230 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O1", "to_player_id": "O5" },
+            { "type": "cut", "from_player_id": "O1", "target_x": -190, "target_y": 175 }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "5 dribbles toward the right wing as 2 curls up into a full-speed Delay DHO.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O5",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -190, "y": 175 },
+            { "id": "O2", "label": "2", "x": 145, "y": 215 },
+            { "id": "O3", "label": "3", "x": 225, "y": 25 },
+            { "id": "O4", "label": "4", "x": -220, "y": 30 },
+            { "id": "O5", "label": "5", "x": 95, "y": 240 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -155, "y": 160 },
+            { "id": "D2", "label": "X2", "x": 165, "y": 190 },
+            { "id": "D3", "label": "X3", "x": 190, "y": 35 },
+            { "id": "D4", "label": "X4", "x": -185, "y": 40 },
+            { "id": "D5", "label": "X5", "x": 75, "y": 205 }
+          ],
+          "actions": [
+            { "type": "handoff", "from_player_id": "O5", "to_player_id": "O2" },
+            { "type": "roll", "from_player_id": "O5", "target_x": 15, "target_y": 60 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "2 explodes downhill into an empty paint off 5's Delay hand-off while 5 dives behind.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O2",
+          "offense": [
+            { "id": "O1", "label": "1", "x": -190, "y": 175 },
+            { "id": "O2", "label": "2", "x": 35, "y": 135 },
+            { "id": "O3", "label": "3", "x": 225, "y": 25 },
+            { "id": "O4", "label": "4", "x": -220, "y": 30 },
+            { "id": "O5", "label": "5", "x": 15, "y": 60 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": -155, "y": 160 },
+            { "id": "D2", "label": "X2", "x": 85, "y": 180 },
+            { "id": "D3", "label": "X3", "x": 180, "y": 40 },
+            { "id": "D4", "label": "X4", "x": -175, "y": 40 },
+            { "id": "D5", "label": "X5", "x": 20, "y": 100 }
+          ],
+          "actions": []
+        }
+      ],
+      "coverages": []
+    },
+    {
+      "slug": "ghost-screen-pop",
+      "name": "Ghost Screen Pop",
+      "category": "Off-Ball Screens",
+      "difficulty": "Intermediate",
+      "summary": "A perimeter shooter sprints to set a ball screen, then slips ('ghosts') out to the 3-point arc before making contact to punish switching defenses.",
+      "synergy_play_type": "Spotup",
+      "primary_read": "When both defenders hesitate or switch onto the ball handler, hit the ghosting shooter wide open behind the 3-point line.",
+      "key_cues": [
+        "Shooter (2) sprints directly at X1 like a normal guard-guard ball screen",
+        "2 never stops to make contact — immediately slips backward behind the arc",
+        "Creates instant defensive miscommunication between X1 and X2"
+      ],
+      "keyframes": [
+        {
+          "step": 0,
+          "caption": "1 dribbles at the right slot while 2 sprints up from the wing to fake a guard-guard ball screen.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 85, "y": 270 },
+            { "id": "O2", "label": "2", "x": 195, "y": 165 },
+            { "id": "O3", "label": "3", "x": -225, "y": 25 },
+            { "id": "O4", "label": "4", "x": -185, "y": 195 },
+            { "id": "O5", "label": "5", "x": -95, "y": 45 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 75, "y": 235 },
+            { "id": "D2", "label": "X2", "x": 165, "y": 155 },
+            { "id": "D3", "label": "X3", "x": -190, "y": 35 },
+            { "id": "D4", "label": "X4", "x": -155, "y": 175 },
+            { "id": "D5", "label": "X5", "x": -65, "y": 55 }
+          ],
+          "actions": [
+            { "type": "cut", "from_player_id": "O2", "target_x": 115, "target_y": 235 }
+          ]
+        },
+        {
+          "step": 1,
+          "caption": "X2 jumps out to switch onto 1's drive; 2 immediately ghosts back out to the right wing 3-point line.",
+          "duration_ms": 1100,
+          "ball_holder_id": "O1",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 45, "y": 205 },
+            { "id": "O2", "label": "2", "x": 185, "y": 210 },
+            { "id": "O3", "label": "3", "x": -225, "y": 25 },
+            { "id": "O4", "label": "4", "x": -185, "y": 195 },
+            { "id": "O5", "label": "5", "x": -95, "y": 45 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 85, "y": 215 },
+            { "id": "D2", "label": "X2", "x": 65, "y": 185 },
+            { "id": "D3", "label": "X3", "x": -185, "y": 35 },
+            { "id": "D4", "label": "X4", "x": -155, "y": 175 },
+            { "id": "D5", "label": "X5", "x": -55, "y": 60 }
+          ],
+          "actions": [
+            { "type": "dribble", "from_player_id": "O1", "target_x": 35, "target_y": 175 },
+            { "type": "pop", "from_player_id": "O2", "target_x": 205, "target_y": 190 }
+          ]
+        },
+        {
+          "step": 2,
+          "caption": "With both defenders glued to the ball, 1 whips the pass out to 2 for a wide-open spot-up 3.",
+          "duration_ms": 1200,
+          "ball_holder_id": "O2",
+          "offense": [
+            { "id": "O1", "label": "1", "x": 35, "y": 175 },
+            { "id": "O2", "label": "2", "x": 205, "y": 190 },
+            { "id": "O3", "label": "3", "x": -225, "y": 25 },
+            { "id": "O4", "label": "4", "x": -185, "y": 195 },
+            { "id": "O5", "label": "5", "x": -95, "y": 45 }
+          ],
+          "defense": [
+            { "id": "D1", "label": "X1", "x": 110, "y": 200 },
+            { "id": "D2", "label": "X2", "x": 55, "y": 165 },
+            { "id": "D3", "label": "X3", "x": -185, "y": 35 },
+            { "id": "D4", "label": "X4", "x": -155, "y": 175 },
+            { "id": "D5", "label": "X5", "x": -55, "y": 60 }
+          ],
+          "actions": [
+            { "type": "pass", "from_player_id": "O1", "to_player_id": "O2" }
+          ]
+        }
+      ],
+      "coverages": []
     }
   ]
 }
