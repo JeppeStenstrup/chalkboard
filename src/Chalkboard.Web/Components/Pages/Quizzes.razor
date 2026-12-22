@@ -3,7 +3,9 @@
 @using Chalkboard.Core.Playbook
 @using Chalkboard.Core.Quizzes
 @using Chalkboard.Data.Playbook
+@using Chalkboard.Data.Quizzes
 @inject PlaybookService PlaybookService
+@inject QuizProgressService QuizProgressService
 @inject NavigationManager Navigation
 
 <PageTitle>Play Recognition Quizzes — Chalkboard</PageTitle>
@@ -12,6 +14,10 @@
               Subtitle="Test your recognition on animated actions, live passing reads, and pick-and-roll defensive coverages.">
     <Badges>
         <CbBadge Variant="CbVariant.Info">@GetModeDisplayName(_activeMode)</CbBadge>
+        @if (_isDueReviewSession)
+        {
+            <CbBadge Variant="CbVariant.Warning">Due Review Queue (@_dueQueue.Count left)</CbBadge>
+        }
         @if (_answeredCount > 0)
         {
             <CbBadge Variant="CbVariant.Success">@_correctCount / @_answeredCount Correct</CbBadge>
@@ -120,7 +126,7 @@ else
                             <button type="button"
                                     class="cb-quiz-option @optionClass"
                                     disabled="@_isAnswered"
-                                    @onclick="@(() => SubmitAnswer(option.Value))">
+                                    @onclick="@(() => SubmitAnswerAsync(option.Value))">
                                 <span class="cb-quiz-option-label">@option.Label</span>
                                 @if (!string.IsNullOrWhiteSpace(option.Subtitle))
                                 {
@@ -136,6 +142,12 @@ else
                             <CbCallout Variant="@(_isCorrect ? CbVariant.Success : CbVariant.Danger)"
                                        Title="@(_isCorrect ? "Correct!" : $"Not quite — {_currentQuestion.CorrectLabel}")">
                                 <p class="cb-feedback-text">@_currentQuestion.Explanation</p>
+                                @if (_lastMastery is not null)
+                                {
+                                    <p class="cb-feedback-text" style="margin-top: 0.4rem; font-size: 0.82rem; opacity: 0.9;">
+                                        <strong>Mastery:</strong> @_lastMastery.CorrectAttempts/@_lastMastery.TotalAttempts (@_lastMastery.AccuracyPct.ToString("0")%) • Streak @_lastMastery.Streak • @FormatNextReview(_lastMastery)
+                                    </p>
+                                }
                             </CbCallout>
 
                             <div class="cb-feedback-cues">
@@ -171,9 +183,16 @@ else
     [SupplyParameterFromQuery(Name = "play")]
     public string? PlaySlug { get; set; }
 
+    [SupplyParameterFromQuery(Name = "review")]
+    public string? ReviewMode { get; set; }
+
     private IReadOnlyList<PlaybookPlay> _allPlays = [];
+    private Queue<string> _dueQueue = new();
+    private bool _isDueReviewSession;
     private string _activeMode = QuizModes.IdentifyAction;
     private QuizQuestion? _currentQuestion;
+    private PlayMasterySummary? _lastMastery;
+    private DateTime _questionStartedUtc = DateTime.UtcNow;
     private string? _selectedAnswer;
     private bool _isAnswered;
     private bool _isCorrect;
@@ -208,7 +227,17 @@ else
         _activeMode = NormalizeMode(Mode);
 
         PlaybookPlay? initialTarget = null;
-        if (!string.IsNullOrWhiteSpace(PlaySlug))
+        if (string.Equals(ReviewMode, "due", StringComparison.OrdinalIgnoreCase))
+        {
+            _isDueReviewSession = true;
+            var dueResult = await QuizProgressService.GetDueReviewSlugsAsync();
+            if (dueResult.TryGetValue(out var dueSlugs) && dueSlugs.Count > 0)
+            {
+                _dueQueue = new Queue<string>(dueSlugs);
+                initialTarget = DequeueNextDuePlay();
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(PlaySlug))
         {
             initialTarget = _allPlays.FirstOrDefault(p =>
                 string.Equals(p.Slug, PlaySlug, StringComparison.OrdinalIgnoreCase));
@@ -276,12 +305,14 @@ else
         _lastSlug = question.Play.Slug;
         _lastCoverage = question.CoverageName;
         _selectedAnswer = null;
+        _lastMastery = null;
         _isAnswered = false;
         _isCorrect = false;
+        _questionStartedUtc = DateTime.UtcNow;
         _animationKey++;
     }
 
-    private void HandleCourtPlayerClick(string playerId)
+    private async Task HandleCourtPlayerClick(string playerId)
     {
         if (_isAnswered || _currentQuestion is null || !_currentQuestion.IsCourtClickTarget)
         {
@@ -294,10 +325,10 @@ else
             return;
         }
 
-        SubmitAnswer(playerId);
+        await SubmitAnswerAsync(playerId);
     }
 
-    private void SubmitAnswer(string value)
+    private async Task SubmitAnswerAsync(string value)
     {
         if (_isAnswered || _currentQuestion is null)
         {
@@ -317,15 +348,67 @@ else
         else
         {
             _streak = 0;
+            if (_isDueReviewSession)
+            {
+                _dueQueue.Enqueue(_currentQuestion.Play.Slug);
+            }
         }
 
         if (_currentQuestion.RevealKeyframes is { Count: > 0 })
         {
             _animationKey++;
         }
+
+        var elapsedMs = (int)Math.Clamp((DateTime.UtcNow - _questionStartedUtc).TotalMilliseconds, 0, 600_000);
+        var recordResult = await QuizProgressService.RecordAttemptAsync(
+            playSlug: _currentQuestion.Play.Slug,
+            quizMode: _currentQuestion.Mode,
+            isCorrect: _isCorrect,
+            selectedAnswer: value,
+            correctAnswer: _currentQuestion.CorrectValue,
+            responseTimeMs: elapsedMs);
+
+        if (recordResult.TryGetValue(out var mastery))
+        {
+            _lastMastery = mastery;
+        }
     }
 
-    private void NextQuestion() => LoadQuestion();
+    private void NextQuestion()
+    {
+        var nextDue = _isDueReviewSession && _activeMode != QuizModes.ReadCoverage
+            ? DequeueNextDuePlay()
+            : null;
+        LoadQuestion(nextDue);
+    }
+
+    private PlaybookPlay? DequeueNextDuePlay()
+    {
+        while (_dueQueue.Count > 0)
+        {
+            var slug = _dueQueue.Dequeue();
+            var match = _allPlays.FirstOrDefault(p =>
+                string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return null;
+    }
+
+    private static string FormatNextReview(PlayMasterySummary mastery)
+    {
+        if (mastery.IntervalDays <= 0)
+        {
+            return "Resurfacing in ~10 min";
+        }
+
+        return mastery.IntervalDays == 1
+            ? "Next review in 1 day"
+            : $"Next review in {mastery.IntervalDays} days";
+    }
 
     private void ReplayAnimation() => _animationKey++;
 

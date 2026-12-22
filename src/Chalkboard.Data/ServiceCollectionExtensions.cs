@@ -1,6 +1,7 @@
 using Chalkboard.Core.Infrastructure;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Data.Playbook;
+using Chalkboard.Data.Quizzes;
 using Chalkboard.Data.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -33,6 +34,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<NbaDataIngestionService>();
         services.AddScoped<PlaybookSeeder>();
         services.AddScoped<PlaybookService>();
+        services.AddScoped<QuizProgressService>();
 
         return services;
     }
