@@ -1,5 +1,4 @@
 .cb-abbr {
-    position: relative;
     display: inline-block;
     font: inherit;
     color: inherit;
@@ -11,29 +10,4 @@
     text-decoration: underline dotted currentColor;
     text-underline-offset: 2px;
     text-decoration-thickness: 1px;
-}
-
-.cb-abbr.has-tip:hover::after,
-.cb-abbr.has-tip:focus::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    bottom: calc(100% + 6px);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 40;
-    width: max-content;
-    max-width: 250px;
-    padding: 0.4rem 0.65rem;
-    border-radius: 8px;
-    background: #0f172a;
-    color: #f8fafc;
-    font-size: 0.74rem;
-    font-weight: 500;
-    line-height: 1.35;
-    text-transform: none;
-    letter-spacing: normal;
-    text-align: center;
-    white-space: normal;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.24);
-    pointer-events: none;
 }

@@ -231,34 +231,9 @@
 }
 
 .cb-th-tip {
-    position: relative;
     cursor: help;
     text-decoration: underline dotted var(--ec-border, #94a3b8);
     text-underline-offset: 3px;
-}
-
-.cb-th-tip:hover::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 30;
-    width: max-content;
-    max-width: 240px;
-    padding: 0.4rem 0.65rem;
-    border-radius: 8px;
-    background: #0f172a;
-    color: #f8fafc;
-    font-size: 0.74rem;
-    font-weight: 500;
-    line-height: 1.35;
-    text-transform: none;
-    letter-spacing: normal;
-    text-align: center;
-    white-space: normal;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
-    pointer-events: none;
 }
 
 .cb-stat-hint {
