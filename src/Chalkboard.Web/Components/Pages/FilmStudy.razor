@@ -1,8 +1,13 @@
 @page "/film-study"
+@using Chalkboard.Core.Court
+@using Chalkboard.Core.Nba
+@using Chalkboard.Core.Playbook
 @using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
+@using Chalkboard.Data.Playbook
 @inject FilmStudyService FilmStudyService
+@inject PlaybookService PlaybookService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
 
@@ -54,6 +59,23 @@ else if (_activeTab == "pbp")
     }
     else if (_games is not null)
     {
+        <div class="cb-concluded-games">
+            <span class="cb-games-heading">Concluded Games (@_games.Count)</span>
+            <div class="cb-games-strip">
+                @foreach (var g in _games.Take(12))
+                {
+                    var isNyk = IsFocusTeamGame(g);
+                    var isCurrent = string.Equals(_selectedGameId, g.GameId, StringComparison.OrdinalIgnoreCase);
+                    <button type="button"
+                            class="cb-game-pill @(isCurrent ? "active" : "") @(isNyk ? "is-nyk" : "")"
+                            @onclick="@(() => SelectGameAsync(g.GameId))">
+                        <span class="cb-game-pill-matchup">@g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore</span>
+                        <span class="cb-game-pill-date">@g.GameDate • @g.EventCount plays</span>
+                    </button>
+                }
+            </div>
+        </div>
+
         <div class="cb-film-controls">
             <label class="cb-film-field">
                 <span>Game</span>
@@ -161,6 +183,137 @@ else if (_activeTab == "pbp")
                 </section>
 
                 <aside class="cb-film-tagger">
+                    @if (_selectedEvent is not null)
+                    {
+                        <CbCard Class="cb-visualizer-card">
+                            <CbCardHeader Title="Play Visualizer &amp; Video Timestamp">
+                                <Actions>
+                                    <div class="cb-step-nav">
+                                        <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" Disabled="@(!CanStepPrev)" OnClick="@StepPrevEvent">
+                                            ← Prev
+                                        </CbButton>
+                                        <CbButton Variant="CbVariant.Default" Size="CbSize.Sm" Disabled="@(!CanStepNext)" OnClick="@StepNextEvent">
+                                            Next →
+                                        </CbButton>
+                                    </div>
+                                </Actions>
+                            </CbCardHeader>
+                            <CbCardBody>
+                                <div class="cb-video-timestamp-box">
+                                    <div class="cb-ts-top">
+                                        <span class="cb-ts-clock-badge">
+                                            @PlayByPlayPlayMatcher.FormatInGameTimestamp(_selectedEvent.Period, _selectedEvent.FormattedClock)
+                                        </span>
+                                        <span class="cb-ts-score">
+                                            @_timeline.Game.AwayTeamAbbreviation @_selectedEvent.ScoreAway – @_selectedEvent.ScoreHome @_timeline.Game.HomeTeamAbbreviation
+                                        </span>
+                                        <a class="cb-nba-video-link"
+                                           href="@PlayByPlayPlayMatcher.BuildNbaPlayByPlayUrl(_timeline.Game.GameId, _selectedEvent.Period)"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           title="Open this quarter on NBA.com Play-by-Play to watch video">
+                                            NBA.com Video ↗
+                                        </a>
+                                    </div>
+                                    <div class="cb-ts-cue">
+                                        <code>@SelectedVideoLookupCue</code>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(_selectedEvent.PlayerName))
+                                    {
+                                        <div class="cb-ts-player">
+                                            Player:
+                                            <a class="cb-bref-link"
+                                               href="@BasketballReferenceUrl.ForPlayer(_selectedEvent.PlayerName)"
+                                               target="_blank"
+                                               rel="noopener noreferrer"
+                                               title="Open @_selectedEvent.PlayerName on Basketball-Reference">
+                                                <strong>@_selectedEvent.PlayerName</strong>
+                                            </a>
+                                            @if (!string.IsNullOrWhiteSpace(_selectedEvent.SubType))
+                                            {
+                                                <span>• @_selectedEvent.SubType</span>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="cb-vis-mode-tabs">
+                                    <button type="button"
+                                            class="cb-vis-tab @(_visualizerMode == "playbook" ? "active" : "")"
+                                            @onclick="@(() => _visualizerMode = "playbook")">
+                                        Playbook Diagram
+                                    </button>
+                                    <button type="button"
+                                            class="cb-vis-tab @(_visualizerMode == "court" ? "active" : "")"
+                                            @onclick="@(() => _visualizerMode = "court")">
+                                        Real Shot Location @(_selectedEvent.XLegacy.HasValue ? "(Plotted)" : "(N/A)")
+                                    </button>
+                                </div>
+
+                                @if (_visualizerMode == "playbook")
+                                {
+                                    @if (ActiveVisualizedPlay is not null)
+                                    {
+                                        <div class="cb-vis-match-bar">
+                                            <CbBadge Variant="@(IsTaggedPlayVisualized ? CbVariant.Success : CbVariant.Info)">
+                                                @(IsTaggedPlayVisualized ? "Tagged Playbook Set" : "Auto-Matched Play")
+                                            </CbBadge>
+                                            <span class="cb-vis-reason">@ActiveVisualizedReason</span>
+                                        </div>
+
+                                        <PlayAnimator @key="ActiveVisualizedPlay.Slug"
+                                                      Play="@ActiveVisualizedPlay"
+                                                      Theme="CourtTheme.Chalkboard" />
+                                    }
+                                    else
+                                    {
+                                        <p class="cb-muted">No Playbook diagram matched this non-shot event. Pick any field goal or select a Playbook Action below to visualize it.</p>
+                                    }
+                                }
+                                else
+                                {
+                                    @if (_selectedEvent.XLegacy.HasValue && _selectedEvent.YLegacy.HasValue)
+                                    {
+                                        var (sx, sy) = NbaCourtGeometry.ToSvg(_selectedEvent.XLegacy.Value, _selectedEvent.YLegacy.Value);
+                                        var isMade = string.Equals(_selectedEvent.ShotResult, "Made", StringComparison.OrdinalIgnoreCase);
+                                        <HalfCourt Theme="CourtTheme.Chalkboard" MarkerPrefix="film" AriaLabel="Concluded game shot location">
+                                            <g>
+                                                @foreach (var other in PeriodShotEvents)
+                                                {
+                                                    if (other.ActionNumber == _selectedEvent.ActionNumber || !other.XLegacy.HasValue || !other.YLegacy.HasValue)
+                                                    {
+                                                        continue;
+                                                    }
+
+                                                    var (ox, oy) = NbaCourtGeometry.ToSvg(other.XLegacy.Value, other.YLegacy.Value);
+                                                    var otherMade = string.Equals(other.ShotResult, "Made", StringComparison.OrdinalIgnoreCase);
+                                                    <circle cx="@ox.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                            cy="@oy.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                            r="4.5"
+                                                            fill="@(otherMade ? "rgba(34, 197, 94, 0.35)" : "rgba(239, 68, 68, 0.28)")"
+                                                            stroke="none" />
+                                                }
+                                                <circle cx="@sx.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                        cy="@sy.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                        r="10"
+                                                        fill="@(isMade ? "#22c55e" : "#ef4444")"
+                                                        stroke="#ffffff"
+                                                        stroke-width="2.5" />
+                                            </g>
+                                        </HalfCourt>
+                                        <p class="cb-vis-court-caption">
+                                            Highlighted marker: <strong>@(_selectedEvent.ShotResult ?? "Shot")</strong> at (@_selectedEvent.XLegacy, @_selectedEvent.YLegacy) with @PeriodShotEvents.Count total shots from @PlayByPlayPlayMatcher.FormatPeriod(_selectedEvent.Period).
+                                        </p>
+                                    }
+                                    else
+                                    {
+                                        <p class="cb-muted">This event does not have court shot coordinates. Select a field goal event to plot its exact court location.</p>
+                                    }
+                                }
+                            </CbCardBody>
+                        </CbCard>
+                    }
+
                     <CbCard>
                         <CbCardHeader Title="Possession Tagger">
                             <Actions>
@@ -341,9 +494,11 @@ else
     private string _activeTab = "pbp";
     private IReadOnlyList<FilmGameSummary>? _games;
     private IReadOnlyList<PlayTagOption> _playOptions = [];
+    private Dictionary<string, PlaybookPlay> _playsBySlug = new(StringComparer.OrdinalIgnoreCase);
     private string? _selectedGameId;
     private GameTimelineResult? _timeline;
     private PlayByPlayEventDto? _selectedEvent;
+    private string _visualizerMode = "playbook";
     private IReadOnlyList<PossessionTagDto> _allTaggedLog = [];
 
     private string _leverageFilter = "all";
@@ -364,6 +519,78 @@ else
     private IEnumerable<int> AvailablePeriods => _timeline is null
         ? []
         : _timeline.Events.Select(e => e.Period).Distinct().OrderBy(p => p);
+
+    private IReadOnlyList<PlayByPlayEventDto> PeriodShotEvents => _timeline is null || _selectedEvent is null
+        ? []
+        : _timeline.Events.Where(e => e.Period == _selectedEvent.Period && e.XLegacy.HasValue && e.YLegacy.HasValue).ToList();
+
+    private int SelectedEventIndex => _selectedEvent is null
+        ? -1
+        : FilteredEvents.ToList().FindIndex(e => e.ActionNumber == _selectedEvent.ActionNumber);
+
+    private bool CanStepPrev => SelectedEventIndex > 0;
+    private bool CanStepNext => SelectedEventIndex >= 0 && SelectedEventIndex < FilteredEvents.Count - 1;
+
+    private string SelectedVideoLookupCue => _timeline is null || _selectedEvent is null
+        ? string.Empty
+        : PlayByPlayPlayMatcher.FormatVideoLookupCue(
+            _timeline.Game.GameDate,
+            _timeline.Game.AwayTeamAbbreviation,
+            _timeline.Game.HomeTeamAbbreviation,
+            _selectedEvent.Period,
+            _selectedEvent.FormattedClock,
+            _selectedEvent.ScoreAway,
+            _selectedEvent.ScoreHome,
+            _selectedEvent.ActionNumber);
+
+    private bool IsTaggedPlayVisualized =>
+        _selectedEvent?.Tags.Any(t => !string.IsNullOrWhiteSpace(t.PlaySlug) && _playsBySlug.ContainsKey(t.PlaySlug)) == true;
+
+    private PlaybookPlay? ActiveVisualizedPlay
+    {
+        get
+        {
+            if (_selectedEvent is null) return null;
+
+            var taggedSlug = _selectedEvent.Tags.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.PlaySlug))?.PlaySlug;
+            if (!string.IsNullOrWhiteSpace(taggedSlug) && _playsBySlug.TryGetValue(taggedSlug, out var taggedPlay))
+            {
+                return taggedPlay;
+            }
+
+            if (_selectedPlayId.HasValue)
+            {
+                var opt = _playOptions.FirstOrDefault(p => p.Id == _selectedPlayId.Value);
+                if (opt is not null && _playsBySlug.TryGetValue(opt.Slug, out var selectedPlay))
+                {
+                    return selectedPlay;
+                }
+            }
+
+            if (_selectedEvent.SuggestedPlay is not null
+                && _playsBySlug.TryGetValue(_selectedEvent.SuggestedPlay.PlaySlug, out var suggested))
+            {
+                return suggested;
+            }
+
+            return null;
+        }
+    }
+
+    private string ActiveVisualizedReason
+    {
+        get
+        {
+            if (_selectedEvent is null) return string.Empty;
+            var tagged = _selectedEvent.Tags.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.PlaySlug));
+            if (tagged is not null)
+            {
+                return $"Tagged as {tagged.TagLabel}";
+            }
+
+            return _selectedEvent.SuggestedPlay?.Reason ?? "Matched Playbook concept";
+        }
+    }
 
     private IReadOnlyList<PlayByPlayEventDto> FilteredEvents
     {
@@ -418,6 +645,12 @@ else
             _playOptions = playOpts;
         }
 
+        var allPlaysResult = await PlaybookService.GetAllPlaysAsync();
+        if (allPlaysResult.TryGetValue(out var allPlays))
+        {
+            _playsBySlug = allPlays.ToDictionary(p => p.Slug, StringComparer.OrdinalIgnoreCase);
+        }
+
         var gamesResult = await FilmStudyService.GetGamesAsync();
         if (!gamesResult.TryGetValue(out var games))
         {
@@ -456,14 +689,44 @@ else
 
     private async Task OnGameChangedAsync(ChangeEventArgs e)
     {
-        _selectedGameId = e.Value?.ToString();
-        _selectedPeriod = 0;
-        _tagStatusMessage = null;
-        if (!string.IsNullOrWhiteSpace(_selectedGameId))
+        var gameId = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(gameId))
         {
-            await LoadTimelineAsync(_selectedGameId);
+            await SelectGameAsync(gameId);
         }
     }
+
+    private async Task SelectGameAsync(string gameId)
+    {
+        _selectedGameId = gameId;
+        _selectedPeriod = 0;
+        _tagStatusMessage = null;
+        await LoadTimelineAsync(_selectedGameId);
+    }
+
+    private void StepPrevEvent()
+    {
+        var list = FilteredEvents;
+        var idx = SelectedEventIndex;
+        if (idx > 0)
+        {
+            SelectEvent(list[idx - 1]);
+        }
+    }
+
+    private void StepNextEvent()
+    {
+        var list = FilteredEvents;
+        var idx = SelectedEventIndex;
+        if (idx >= 0 && idx < list.Count - 1)
+        {
+            SelectEvent(list[idx + 1]);
+        }
+    }
+
+    private bool IsFocusTeamGame(FilmGameSummary g) =>
+        string.Equals(g.HomeTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(g.AwayTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
 
     private void SelectEvent(PlayByPlayEventDto ev)
     {

@@ -42,12 +42,18 @@ public sealed record PlayByPlayEventDto(
     string? TeamAbbreviation,
     string? PlayerName,
     string ActionType,
+    string? SubType,
     string Description,
     int ScoreHome,
     int ScoreAway,
     int ScoreMargin,
+    bool IsFieldGoal,
+    string? ShotResult,
+    int? XLegacy,
+    int? YLegacy,
     bool IsClutch,
     string? ScoringRunLabel,
+    PlayMatchSuggestion? SuggestedPlay,
     IReadOnlyList<PossessionTagDto> Tags);
 
 public sealed record GameTimelineResult(
@@ -200,6 +206,13 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
 
             tagsByAction.TryGetValue(ev.ActionNumber, out var eventTags);
 
+            var suggestedPlay = PlayByPlayPlayMatcher.MatchEvent(
+                ev.ActionType,
+                ev.SubType,
+                ev.Description,
+                ev.XLegacy,
+                ev.YLegacy);
+
             events.Add(new PlayByPlayEventDto(
                 Id: ev.Id,
                 GameId: ev.GameId,
@@ -209,12 +222,18 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
                 TeamAbbreviation: ev.TeamAbbreviation,
                 PlayerName: ev.PlayerName,
                 ActionType: ev.ActionType,
+                SubType: ev.SubType,
                 Description: ev.Description,
                 ScoreHome: ev.ScoreHome,
                 ScoreAway: ev.ScoreAway,
                 ScoreMargin: ev.ScoreMargin,
+                IsFieldGoal: ev.IsFieldGoal,
+                ShotResult: ev.ShotResult,
+                XLegacy: ev.XLegacy,
+                YLegacy: ev.YLegacy,
                 IsClutch: isClutch,
                 ScoringRunLabel: runLabel,
+                SuggestedPlay: suggestedPlay,
                 Tags: eventTags ?? []));
         }
 
