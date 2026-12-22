@@ -43,6 +43,7 @@ public static class ServiceCollectionExtensions
         services.AddDbContext<ChalkboardDbContext>(options =>
             options.UseSqlite(connectionString));
         services.AddScoped<NbaDataIngestionService>();
+        services.AddScoped<NbaScraperRunnerService>();
         services.AddScoped<PlaybookSeeder>();
         services.AddScoped<PlaybookService>();
         services.AddScoped<QuizProgressService>();
@@ -51,7 +52,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<FilmStudyService>();
         services.AddScoped<PlayerStatsService>();
         services.AddScoped<TeamStatsService>();
+        services.AddScoped<TeamHubService>();
         services.AddScoped<GameOverviewService>();
+        services.AddScoped<GamePrepService>();
         services.AddScoped<UserSettingsService>();
 
         return services;

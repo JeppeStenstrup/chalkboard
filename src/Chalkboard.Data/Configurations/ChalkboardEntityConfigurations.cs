@@ -244,6 +244,8 @@ internal sealed class UserSettingsConfiguration : IEntityTypeConfiguration<UserS
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.FavoriteTeamAbbreviation).HasMaxLength(8).IsRequired();
         builder.Property(x => x.FavoritePlayerIdsJson).HasMaxLength(4000).IsRequired();
+        builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired().HasDefaultValue("America/New_York");
+        builder.Property(x => x.Use24HourClock).HasDefaultValue(false);
     }
 }
 
@@ -264,5 +266,27 @@ internal sealed class ScheduledGameConfiguration : IEntityTypeConfiguration<Sche
         builder.Property(x => x.ArenaCity).HasMaxLength(80);
         builder.Property(x => x.Broadcaster).HasMaxLength(64);
         builder.HasIndex(x => new { x.Season, x.GameStatus, x.GameDate });
+    }
+}
+
+internal sealed class PlayerInjuryConfiguration : IEntityTypeConfiguration<PlayerInjuryEntity>
+{
+    public void Configure(EntityTypeBuilder<PlayerInjuryEntity> builder)
+    {
+        builder.ToTable("PlayerInjuries");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.InjuryId).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.TeamName).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.PlayerName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.Position).HasMaxLength(16);
+        builder.Property(x => x.Status).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.InjuryType).HasMaxLength(120);
+        builder.Property(x => x.ReturnDate).HasMaxLength(32);
+        builder.Property(x => x.ShortComment).HasMaxLength(1000);
+        builder.Property(x => x.UpdatedUtc).HasMaxLength(32);
+        builder.HasIndex(x => new { x.Season, x.TeamAbbreviation });
+        builder.HasIndex(x => x.InjuryId);
     }
 }

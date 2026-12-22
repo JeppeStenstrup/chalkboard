@@ -286,3 +286,65 @@
     color: var(--ec-text-muted, #64748b);
     line-height: 1.35;
 }
+
+.cb-team-streak {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.cb-team-streak.is-win {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.cb-team-streak.is-loss {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.cb-splits-cell {
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #475569);
+    font-variant-numeric: tabular-nums;
+}
+
+.cb-table-wl-strip {
+    display: inline-flex;
+    gap: 0.18rem;
+    align-items: center;
+}
+
+.cb-table-wl-dot {
+    width: 19px;
+    height: 19px;
+    border-radius: 4px;
+    font-size: 0.64rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    transition: transform 110ms ease, box-shadow 110ms ease;
+}
+
+.cb-table-wl-dot.is-win {
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #86efac;
+}
+
+.cb-table-wl-dot.is-loss {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
+}
+
+.cb-table-wl-dot.is-link:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.16);
+}

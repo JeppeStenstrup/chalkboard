@@ -1,8 +1,11 @@
 @page "/settings"
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
+@using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Settings
 @inject UserSettingsService SettingsService
+@inject NbaDataIngestionService IngestionService
+@inject NbaScraperRunnerService ScraperRunner
 @inject ChalkboardPreferences Preferences
 
 <PageTitle>Settings &amp; Favorites — Chalkboard</PageTitle>
@@ -52,6 +55,51 @@ else if (_statusMessage is not null)
             <div class="cb-settings-actions">
                 <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
                     @(_isSaving ? "Saving..." : "Save Favorites")
+                </CbButton>
+            </div>
+        </CbCardBody>
+    </CbCard>
+
+    <CbCard>
+        <CbCardHeader Title="Clock &amp; Timezone" />
+        <CbCardBody>
+            <p class="cb-settings-desc">
+                Choose your preferred clock format and timezone. Upcoming NBA tip-off times and game dates across Game Prep, Games, and Team Hubs will automatically convert to your local time.
+            </p>
+
+            <div class="cb-settings-field">
+                <span>Clock Format</span>
+                <div class="cb-settings-actions">
+                    <CbButton Variant="@(!_use24HourClock ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@(() => _use24HourClock = false)">
+                        12-hour (7:30 PM)
+                    </CbButton>
+                    <CbButton Variant="@(_use24HourClock ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@(() => _use24HourClock = true)">
+                        24-hour (19:30)
+                    </CbButton>
+                </div>
+            </div>
+
+            <label class="cb-settings-field">
+                <span>Timezone</span>
+                <select class="cb-native-select" @bind="_selectedTimeZoneId">
+                    @foreach (var tz in GameTimeFormatter.CommonTimeZones)
+                    {
+                        <option value="@tz.Id">@tz.Label</option>
+                    }
+                </select>
+            </label>
+
+            <p class="cb-settings-desc">
+                Current time preview: <strong>@GameTimeFormatter.FormatPreviewNow(_selectedTimeZoneId, _use24HourClock)</strong>
+            </p>
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                    @(_isSaving ? "Saving..." : "Save Settings")
                 </CbButton>
             </div>
         </CbCardBody>
@@ -116,6 +164,47 @@ else if (_statusMessage is not null)
             </div>
         </CbCardBody>
     </CbCard>
+
+    <CbCard>
+        <CbCardHeader Title="NBA Data Scraper &amp; Ingestion" />
+        <CbCardBody>
+            <p class="cb-settings-desc">
+                Fetch fresh NBA data via <code>./scraper/run</code> (teams, stats, play-by-play, schedule, and live injuries) and re-ingest into SQLite, or re-ingest existing files from disk.
+            </p>
+
+            @if (_scrapeSummary is not null)
+            {
+                <CbCallout Variant="CbVariant.Success" Title="@($"Scraped & Re-Ingested {_scrapeSummary.Season}")">
+                    Scraper finished in @_scrapeSummary.ScrapeDuration.TotalSeconds.ToString("0.0")s •
+                    Ingested @_scrapeSummary.Ingestion.FilesIngested files (<strong>@_scrapeSummary.Ingestion.RecordsUpserted.ToString("N0")</strong> records upserted in @((long)_scrapeSummary.Ingestion.Duration.TotalMilliseconds) ms).
+                </CbCallout>
+            }
+            else if (_ingestSummary is not null)
+            {
+                <CbCallout Variant="CbVariant.Success" Title="@($"Ingested {_ingestSummary.Season}")">
+                    @_ingestSummary.FilesIngested ingested, @_ingestSummary.FilesSkipped skipped (@_ingestSummary.FilesScanned scanned) —
+                    <strong>@_ingestSummary.RecordsUpserted.ToString("N0")</strong> records upserted in @((long)_ingestSummary.Duration.TotalMilliseconds) ms.
+                </CbCallout>
+            }
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@RunFullScrapeAndIngestAsync">
+                    @(_isScraping ? "Running Scraper & Re-Ingesting..." : "Run Scraper & Force Re-Ingest")
+                </CbButton>
+                <CbButton Variant="CbVariant.Neutral" Disabled="@_isIngesting" OnClick="@(() => RunIngestAsync(force: false))">
+                    @(_isIngesting && !_isScraping && !_isForceIngest ? "Ingesting..." : "Ingest New / Changed")
+                </CbButton>
+                <CbButton Variant="CbVariant.Warning" Disabled="@_isIngesting" OnClick="@(() => RunIngestAsync(force: true))">
+                    @(_isIngesting && !_isScraping && _isForceIngest ? "Force Re-Ingesting..." : "Force Re-Ingest (Disk Only)")
+                </CbButton>
+            </div>
+
+            @if (_scraperLogs.Count > 0)
+            {
+                <pre class="cb-scraper-log">@string.Join("\n", _scraperLogs)</pre>
+            }
+        </CbCardBody>
+    </CbCard>
 </div>
 
 @code {
@@ -123,8 +212,16 @@ else if (_statusMessage is not null)
     private IReadOnlyList<SettingsPlayerOption> _players = [];
     private string _selectedTeam = ChalkboardPreferences.InitialDefaultTeamAbbreviation;
     private readonly HashSet<int> _selectedPlayerIds = [];
+    private bool _use24HourClock;
+    private string _selectedTimeZoneId = GameTimeFormatter.DefaultTimeZoneId;
     private string _playerSearch = string.Empty;
     private bool _isSaving;
+    private bool _isIngesting;
+    private bool _isForceIngest;
+    private bool _isScraping;
+    private IngestionSummary? _ingestSummary;
+    private ScrapeAndIngestSummary? _scrapeSummary;
+    private readonly List<string> _scraperLogs = [];
     private string? _statusMessage;
     private string? _errorMessage;
 
@@ -172,6 +269,8 @@ else if (_statusMessage is not null)
         if (settingsRes.TryGetValue(out var settings))
         {
             _selectedTeam = settings.FavoriteTeamAbbreviation;
+            _use24HourClock = settings.Use24HourClock;
+            _selectedTimeZoneId = settings.TimeZoneId;
             _selectedPlayerIds.Clear();
             foreach (var id in settings.FavoritePlayerIds)
             {
@@ -197,18 +296,89 @@ else if (_statusMessage is not null)
         _statusMessage = null;
         try
         {
-            var res = await SettingsService.SaveSettingsAsync(_selectedTeam, _selectedPlayerIds);
+            var res = await SettingsService.SaveSettingsAsync(
+                _selectedTeam,
+                _selectedPlayerIds,
+                use24HourClock: _use24HourClock,
+                timeZoneId: _selectedTimeZoneId);
             if (!res.TryGetValue(out var saved))
             {
                 _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to save settings.";
                 return;
             }
 
-            _statusMessage = $"Favorite team set to {saved.FavoriteTeamFullName} ({saved.FavoriteTeamAbbreviation}) with {saved.FavoritePlayerIds.Count} favorite player(s).";
+            _statusMessage = $"Saved: {saved.FavoriteTeamFullName} ({saved.FavoriteTeamAbbreviation}), {saved.FavoritePlayerIds.Count} favorite player(s), {(saved.Use24HourClock ? "24-hour" : "12-hour")} clock ({saved.TimeZoneId}).";
         }
         finally
         {
             _isSaving = false;
+        }
+    }
+
+    private async Task RunIngestAsync(bool force)
+    {
+        _isIngesting = true;
+        _isForceIngest = force;
+        _errorMessage = null;
+        _ingestSummary = null;
+        _scrapeSummary = null;
+        try
+        {
+            var res = await IngestionService.IngestAsync(force: force);
+            if (!res.TryGetValue(out var summary))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Data ingestion failed.";
+                return;
+            }
+
+            _ingestSummary = summary;
+        }
+        finally
+        {
+            _isIngesting = false;
+            _isForceIngest = false;
+        }
+    }
+
+    private async Task RunFullScrapeAndIngestAsync()
+    {
+        _isIngesting = true;
+        _isScraping = true;
+        _errorMessage = null;
+        _ingestSummary = null;
+        _scrapeSummary = null;
+        _scraperLogs.Clear();
+
+        try
+        {
+            var res = await ScraperRunner.RunScraperAndIngestAsync(
+                forceIngest: true,
+                maxGames: 10,
+                onOutputLine: line =>
+                {
+                    _ = InvokeAsync(() =>
+                    {
+                        _scraperLogs.Add(line);
+                        if (_scraperLogs.Count > 25)
+                        {
+                            _scraperLogs.RemoveAt(0);
+                        }
+                        StateHasChanged();
+                    });
+                });
+
+            if (!res.TryGetValue(out var summary))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Scrape and re-ingest failed.";
+                return;
+            }
+
+            _scrapeSummary = summary;
+        }
+        finally
+        {
+            _isScraping = false;
+            _isIngesting = false;
         }
     }
 }

@@ -228,3 +228,20 @@ public sealed class ScheduledGameEntity
     public string? ArenaCity { get; set; }
     public string? Broadcaster { get; set; }
 }
+
+public sealed class PlayerInjuryEntity
+{
+    public long Id { get; set; }
+    public string InjuryId { get; set; } = string.Empty;
+    public string Season { get; set; } = string.Empty;
+    public string TeamAbbreviation { get; set; } = string.Empty;
+    public string TeamName { get; set; } = string.Empty;
+    public string PlayerName { get; set; } = string.Empty;
+    public string? Position { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string? InjuryType { get; set; }
+    public string? ReturnDate { get; set; }
+    public string? ShortComment { get; set; }
+    public string? UpdatedUtc { get; set; }
+    public DateTime IngestedUtc { get; set; }
+}

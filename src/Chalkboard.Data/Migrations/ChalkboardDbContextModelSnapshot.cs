@@ -15,7 +15,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222212001_AddScheduledGames";
+    public override string LastMigrationId => "20261222222004_AddClockAndTimezoneSettings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -506,6 +506,74 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Season", "TeamAbbreviation");
 
                 b.ToTable("PlayerGameLogs");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.PlayerInjuryEntity", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("IngestedUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("InjuryId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("InjuryType")
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("PlayerName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Position")
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ReturnDate")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ShortComment")
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TeamName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("UpdatedUtc")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("InjuryId");
+
+                b.HasIndex("Season", "TeamAbbreviation");
+
+                b.ToTable("PlayerInjuries");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.PlayerSeasonStatEntity", b =>
@@ -1001,8 +1069,20 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(8)
                     .HasColumnType("TEXT");
 
+                b.Property<string>("TimeZoneId")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasDefaultValue("America/New_York");
+
                 b.Property<DateTime>("UpdatedUtc")
                     .HasColumnType("TEXT");
+
+                b.Property<bool>("Use24HourClock")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(false);
 
                 b.HasKey("Id");
 

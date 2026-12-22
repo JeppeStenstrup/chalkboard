@@ -19,85 +19,137 @@ public sealed class NbaDataIngestionService(
 
     public async Task<Result<IngestionSummary>> IngestAsync(
         string? dataDirectoryOverride = null,
+        bool force = false,
         CancellationToken cancellationToken = default)
     {
         var stopwatch = Stopwatch.StartNew();
         var dataDir = Path.GetFullPath(dataDirectoryOverride ?? options.ScraperDataDir);
-        var manifestPath = Path.Combine(dataDir, "manifest.json");
 
-        var manifestResult = await ReadJsonAsync<ScraperManifest>(manifestPath, cancellationToken);
-        if (!manifestResult.TryGetValue(out var manifest))
-            return Result.Failure<IngestionSummary>(manifestResult.TryGetError(out var manifestError) ? manifestError : Error.Failure("Ingestion.Unknown", "Failed to read manifest."));
+        // Prefer the latest season subdirectory (e.g. 2026-27/manifest.json) when present
+        // alongside root manifest.json, so Refresh Data ingests the active season quickly.
+        var manifestDirs = new List<(string Dir, string KeyPrefix)>();
+        if (Directory.Exists(dataDir))
+        {
+            var latestSeasonDir = Directory.GetDirectories(dataDir)
+                .Select(d => (Path: d, Name: Path.GetFileName(d)))
+                .Where(x => x.Name.Length == 7 && x.Name[4] == '-'
+                            && File.Exists(Path.Combine(x.Path, "manifest.json")))
+                .OrderByDescending(x => x.Name, StringComparer.Ordinal)
+                .FirstOrDefault();
+
+            if (!string.IsNullOrEmpty(latestSeasonDir.Path))
+            {
+                manifestDirs.Add((latestSeasonDir.Path, latestSeasonDir.Name + "/"));
+            }
+        }
+
+        if (manifestDirs.Count == 0 && File.Exists(Path.Combine(dataDir, "manifest.json")))
+        {
+            manifestDirs.Add((dataDir, string.Empty));
+        }
+
+        if (manifestDirs.Count == 0)
+        {
+            return Result.Failure<IngestionSummary>(
+                Error.NotFound("Ingestion.FileNotFound", $"Expected scraper file not found: '{Path.Combine(dataDir, "manifest.json")}'."));
+        }
+
         var existingFiles = await dbContext.IngestedFiles
             .ToDictionaryAsync(x => x.RelativePath, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
-        // Ingest parent tables (teams, players, games) before dependent tables (shots, pbp).
-        var orderedEntries = manifest.Files
-            .OrderBy(e => GetDatasetPriority(e.Dataset))
-            .ThenBy(e => e.RelativePath, StringComparer.Ordinal)
-            .ToList();
-
+        var filesScanned = 0;
         var ingestedCount = 0;
         var skippedCount = 0;
         var totalRecords = 0;
+        var latestSeason = string.Empty;
 
-        foreach (var entry in orderedEntries)
+        foreach (var (dir, keyPrefix) in manifestDirs)
         {
-            if (existingFiles.TryGetValue(entry.RelativePath, out var existing)
-                && string.Equals(existing.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                skippedCount++;
-                continue;
-            }
+            var manifestPath = Path.Combine(dir, "manifest.json");
+            var manifestResult = await ReadJsonAsync<ScraperManifest>(manifestPath, cancellationToken);
+            if (!manifestResult.TryGetValue(out var manifest))
+                return Result.Failure<IngestionSummary>(manifestResult.TryGetError(out var manifestError) ? manifestError : Error.Failure("Ingestion.Unknown", "Failed to read manifest."));
 
-            var fullPath = Path.Combine(dataDir, entry.RelativePath);
-            var ingestResult = entry.Dataset switch
-            {
-                "teams" => await IngestTeamsAsync(fullPath, cancellationToken),
-                "players" => await IngestPlayersAsync(fullPath, cancellationToken),
-                "shots" => await IngestShotsAsync(fullPath, cancellationToken),
-                "play_types" => await IngestPlayTypesAsync(fullPath, cancellationToken),
-                "games" => await IngestGamesAsync(fullPath, cancellationToken),
-                "pbp" => await IngestPbpAsync(fullPath, manifest.Season, cancellationToken),
-                "player_season_stats" => await IngestPlayerSeasonStatsAsync(fullPath, cancellationToken),
-                "player_game_logs" => await IngestPlayerGameLogsAsync(fullPath, cancellationToken),
-                "schedule" => await IngestScheduleAsync(fullPath, cancellationToken),
-                _ => Result.Success(0)
-            };
+            latestSeason = manifest.Season;
 
-            if (!ingestResult.TryGetValue(out var upsertedRecords))
-                return Result.Failure<IngestionSummary>(ingestResult.TryGetError(out var ingestError) ? ingestError : Error.Failure("Ingestion.Unknown", "Failed to ingest dataset."));
+            // Ingest parent tables (teams, players, games) before dependent tables (shots, pbp).
+            var orderedEntries = manifest.Files
+                .OrderBy(e => GetDatasetPriority(e.Dataset))
+                .ThenBy(e => e.RelativePath, StringComparer.Ordinal)
+                .ToList();
 
-            if (existing is null)
+            filesScanned += orderedEntries.Count;
+
+            foreach (var entry in orderedEntries)
             {
-                dbContext.IngestedFiles.Add(new IngestedFileEntity
+                var trackedKey = string.IsNullOrEmpty(keyPrefix)
+                    ? entry.RelativePath
+                    : $"{keyPrefix}{entry.RelativePath}";
+
+                if (!force
+                    && ((existingFiles.TryGetValue(trackedKey, out var existing)
+                         && string.Equals(existing.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase))
+                        || (existingFiles.TryGetValue(entry.RelativePath, out var legacyExisting)
+                            && string.Equals(legacyExisting.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase))))
                 {
-                    RelativePath = entry.RelativePath,
-                    Dataset = entry.Dataset,
-                    Season = manifest.Season,
-                    Sha256 = entry.Sha256,
-                    RecordCount = upsertedRecords,
-                    IngestedUtc = DateTime.UtcNow
-                });
-            }
-            else
-            {
-                existing.Dataset = entry.Dataset;
-                existing.Season = manifest.Season;
-                existing.Sha256 = entry.Sha256;
-                existing.RecordCount = upsertedRecords;
-                existing.IngestedUtc = DateTime.UtcNow;
-            }
+                    skippedCount++;
+                    continue;
+                }
 
-            await dbContext.SaveChangesAsync(cancellationToken);
-            ingestedCount++;
-            totalRecords += upsertedRecords;
+                existingFiles.TryGetValue(trackedKey, out existing);
+
+                var fullPath = Path.Combine(dir, entry.RelativePath);
+                var ingestResult = entry.Dataset switch
+                {
+                    "teams" => await IngestTeamsAsync(fullPath, cancellationToken),
+                    "players" => await IngestPlayersAsync(fullPath, cancellationToken),
+                    "shots" => await IngestShotsAsync(fullPath, cancellationToken),
+                    "play_types" => await IngestPlayTypesAsync(fullPath, cancellationToken),
+                    "games" => await IngestGamesAsync(fullPath, cancellationToken),
+                    "pbp" => await IngestPbpAsync(fullPath, manifest.Season, cancellationToken),
+                    "player_season_stats" => await IngestPlayerSeasonStatsAsync(fullPath, cancellationToken),
+                    "player_game_logs" => await IngestPlayerGameLogsAsync(fullPath, cancellationToken),
+                    "schedule" => await IngestScheduleAsync(fullPath, cancellationToken),
+                    "injuries" => await IngestInjuriesAsync(fullPath, cancellationToken),
+                    _ => Result.Success(0)
+                };
+
+                if (!ingestResult.TryGetValue(out var upsertedRecords))
+                    return Result.Failure<IngestionSummary>(ingestResult.TryGetError(out var ingestError) ? ingestError : Error.Failure("Ingestion.Unknown", "Failed to ingest dataset."));
+
+                if (existing is null)
+                {
+                    var added = new IngestedFileEntity
+                    {
+                        RelativePath = trackedKey,
+                        Dataset = entry.Dataset,
+                        Season = manifest.Season,
+                        Sha256 = entry.Sha256,
+                        RecordCount = upsertedRecords,
+                        IngestedUtc = DateTime.UtcNow
+                    };
+                    dbContext.IngestedFiles.Add(added);
+                    existingFiles[trackedKey] = added;
+                }
+                else
+                {
+                    existing.Dataset = entry.Dataset;
+                    existing.Season = manifest.Season;
+                    existing.Sha256 = entry.Sha256;
+                    existing.RecordCount = upsertedRecords;
+                    existing.IngestedUtc = DateTime.UtcNow;
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                ingestedCount++;
+                totalRecords += upsertedRecords;
+            }
         }
 
         stopwatch.Stop();
         var summary = new IngestionSummary(
-            Season: manifest.Season,
-            FilesScanned: orderedEntries.Count,
+            Season: latestSeason,
+            FilesScanned: filesScanned,
             FilesIngested: ingestedCount,
             FilesSkipped: skippedCount,
             RecordsUpserted: totalRecords,
@@ -565,17 +617,62 @@ public sealed class NbaDataIngestionService(
         return Result.Success(entities.Count);
     }
 
+    private async Task<Result<int>> IngestInjuriesAsync(
+        string filePath,
+        CancellationToken cancellationToken)
+    {
+        var read = await ReadJsonAsync<InjuriesFile>(filePath, cancellationToken);
+        if (!read.TryGetValue(out var file))
+            return Result.Failure<int>(read.TryGetError(out var err)
+                ? err
+                : Error.Failure("Ingestion.Injuries", "Failed to read injuries."));
+
+        await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await dbContext.PlayerInjuries
+            .Where(x => x.Season == file.Season)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var now = DateTime.UtcNow;
+        var entities = file.Injuries
+            .GroupBy(i => (i.TeamAbbreviation.ToUpperInvariant(), i.PlayerName.Trim().ToLowerInvariant()))
+            .Select(g => g.First())
+            .Select(i => new PlayerInjuryEntity
+            {
+                InjuryId = i.InjuryId,
+                Season = file.Season,
+                TeamAbbreviation = i.TeamAbbreviation.Trim().ToUpperInvariant(),
+                TeamName = i.TeamName,
+                PlayerName = i.PlayerName.Trim(),
+                Position = i.Position,
+                Status = i.Status,
+                InjuryType = i.InjuryType,
+                ReturnDate = i.ReturnDate,
+                ShortComment = i.ShortComment,
+                UpdatedUtc = i.UpdatedUtc ?? file.FetchedUtc,
+                IngestedUtc = now
+            })
+            .ToList();
+
+        await dbContext.PlayerInjuries.AddRangeAsync(entities, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+
+        return Result.Success(entities.Count);
+    }
+
     private static int GetDatasetPriority(string dataset) => dataset switch
     {
         "teams" => 1,
         "players" => 2,
         "games" => 3,
         "schedule" => 4,
-        "play_types" => 5,
-        "player_season_stats" => 6,
-        "shots" => 7,
-        "pbp" => 8,
-        "player_game_logs" => 9,
+        "injuries" => 5,
+        "play_types" => 6,
+        "player_season_stats" => 7,
+        "shots" => 8,
+        "pbp" => 9,
+        "player_game_logs" => 10,
         _ => 99
     };
 

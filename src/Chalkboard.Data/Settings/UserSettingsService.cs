@@ -21,6 +21,8 @@ public sealed record UserSettingsDto(
     string FavoriteTeamNickname,
     string FavoriteTeamFullName,
     IReadOnlyList<int> FavoritePlayerIds,
+    bool Use24HourClock,
+    string TimeZoneId,
     DateTime UpdatedUtc);
 
 public sealed class UserSettingsService(
@@ -47,20 +49,28 @@ public sealed class UserSettingsService(
 
         var nickname = team?.Nickname ?? abbr;
         var fullName = team?.FullName ?? abbr;
+        var use24Hour = entity?.Use24HourClock ?? preferences.Use24HourClock;
+        var timeZoneId = !string.IsNullOrWhiteSpace(entity?.TimeZoneId)
+            ? entity.TimeZoneId.Trim()
+            : preferences.TimeZoneId;
 
-        ApplyToPreferences(abbr, nickname, fullName, playerIds);
+        ApplyToPreferences(abbr, nickname, fullName, playerIds, use24Hour, timeZoneId);
 
         return Result.Success(new UserSettingsDto(
             FavoriteTeamAbbreviation: abbr,
             FavoriteTeamNickname: nickname,
             FavoriteTeamFullName: fullName,
             FavoritePlayerIds: playerIds,
+            Use24HourClock: use24Hour,
+            TimeZoneId: timeZoneId,
             UpdatedUtc: entity?.UpdatedUtc ?? DateTime.UtcNow));
     }
 
     public async Task<Result<UserSettingsDto>> SaveSettingsAsync(
         string favoriteTeamAbbreviation,
         IReadOnlyCollection<int> favoritePlayerIds,
+        bool? use24HourClock = null,
+        string? timeZoneId = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(favoriteTeamAbbreviation))
@@ -86,6 +96,11 @@ public sealed class UserSettingsService(
         var entity = await dbContext.UserSettings
             .FirstOrDefaultAsync(x => x.Id == SingletonRowId, cancellationToken);
 
+        var resolved24Hour = use24HourClock ?? entity?.Use24HourClock ?? preferences.Use24HourClock;
+        var resolvedTz = !string.IsNullOrWhiteSpace(timeZoneId)
+            ? timeZoneId.Trim()
+            : (!string.IsNullOrWhiteSpace(entity?.TimeZoneId) ? entity.TimeZoneId : preferences.TimeZoneId);
+
         if (entity is null)
         {
             entity = new UserSettingsEntity
@@ -93,6 +108,8 @@ public sealed class UserSettingsService(
                 Id = SingletonRowId,
                 FavoriteTeamAbbreviation = abbr,
                 FavoritePlayerIdsJson = idsJson,
+                Use24HourClock = resolved24Hour,
+                TimeZoneId = resolvedTz,
                 UpdatedUtc = now
             };
             dbContext.UserSettings.Add(entity);
@@ -101,6 +118,8 @@ public sealed class UserSettingsService(
         {
             entity.FavoriteTeamAbbreviation = abbr;
             entity.FavoritePlayerIdsJson = idsJson;
+            entity.Use24HourClock = resolved24Hour;
+            entity.TimeZoneId = resolvedTz;
             entity.UpdatedUtc = now;
         }
 
@@ -108,13 +127,15 @@ public sealed class UserSettingsService(
 
         var nickname = team?.Nickname ?? abbr;
         var fullName = team?.FullName ?? abbr;
-        ApplyToPreferences(abbr, nickname, fullName, normalizedIds);
+        ApplyToPreferences(abbr, nickname, fullName, normalizedIds, resolved24Hour, resolvedTz);
 
         return Result.Success(new UserSettingsDto(
             FavoriteTeamAbbreviation: abbr,
             FavoriteTeamNickname: nickname,
             FavoriteTeamFullName: fullName,
             FavoritePlayerIds: normalizedIds,
+            Use24HourClock: resolved24Hour,
+            TimeZoneId: resolvedTz,
             UpdatedUtc: now));
     }
 
@@ -165,12 +186,16 @@ public sealed class UserSettingsService(
         string abbr,
         string nickname,
         string fullName,
-        IReadOnlyList<int> playerIds)
+        IReadOnlyList<int> playerIds,
+        bool use24HourClock,
+        string timeZoneId)
     {
         preferences.DefaultTeamAbbreviation = abbr;
         preferences.FavoriteTeamNickname = nickname;
         preferences.FavoriteTeamFullName = fullName;
         preferences.FavoritePlayerIds = new HashSet<int>(playerIds);
+        preferences.Use24HourClock = use24HourClock;
+        preferences.TimeZoneId = timeZoneId;
     }
 
     private static List<int> ParsePlayerIds(string? json)

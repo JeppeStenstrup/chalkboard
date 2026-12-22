@@ -1,0 +1,823 @@
+@page "/game-prep"
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nba
+@inject GamePrepService GamePrepService
+@inject NbaDataIngestionService IngestionService
+@inject ChalkboardPreferences Preferences
+
+<PageTitle>Game Prep — Chalkboard</PageTitle>
+
+<CbPageHeader Title="@PageTitleText"
+              Subtitle="Season pulse, injury reports, and explainable matchup predictions for your favorite team's upcoming slate.">
+    <Badges>
+        @if (_overview?.FavoritePulse is not null)
+        {
+            var pulse = _overview.FavoritePulse;
+            <CbBadge Variant="CbVariant.Success">@pulse.Season</CbBadge>
+            <CbBadge Variant="CbVariant.Info">@pulse.SeasonWindow.Wins-@pulse.SeasonWindow.Losses</CbBadge>
+            @if (pulse.ConferenceRank > 0)
+            {
+                <CbBadge Variant="CbVariant.Neutral">#@pulse.ConferenceRank @pulse.Conference</CbBadge>
+            }
+        }
+    </Badges>
+    <Actions>
+        <CbButton Href="/settings" Variant="CbVariant.Neutral" Size="CbSize.Sm">
+            Change Team
+        </CbButton>
+        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+            @(_isIngesting ? "Ingesting..." : "Refresh Data")
+        </CbButton>
+    </Actions>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Game Prep error">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_isLoading)
+{
+    <CbCard>
+        <CbCardBody>
+            <p class="cb-prep-muted">Loading game prep data for @Preferences.DefaultTeamAbbreviation...</p>
+        </CbCardBody>
+    </CbCard>
+}
+else if (_overview is null || _overview.FavoritePulse is null)
+{
+    <CbEmptyState Title="No team data available yet"
+                  Description="Run the NBA scraper and ingest data/nba/ to populate team stats, schedule, and injury reports.">
+        <Actions>
+            <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+                @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")
+            </CbButton>
+        </Actions>
+    </CbEmptyState>
+}
+else
+{
+    var pulse = _overview.FavoritePulse;
+
+    <div class="cb-prep-page">
+        @if (!_overview.HasInjuryData)
+        {
+            <CbCallout Variant="CbVariant.Info" Title="Injury report not yet ingested">
+                Run the scraper with <code>--jobs injuries</code> and click <strong>Refresh Data</strong> to include live player injury lists in matchup assessments and predictions.
+            </CbCallout>
+        }
+
+        <!-- 1. Favorite Team Season Pulse -->
+        <CbCard Class="cb-pulse-card">
+            <CbCardBody>
+                <div class="cb-pulse-header">
+                    <div class="cb-pulse-identity">
+                        <div class="cb-pulse-title-row">
+                            <a class="cb-pulse-team-link" href="@($"/teams/{pulse.TeamAbbreviation.ToLowerInvariant()}")">
+                                @pulse.FullName
+                            </a>
+                            <span class="cb-streak-pill @(pulse.CurrentStreak.StartsWith('W') ? "is-win" : pulse.CurrentStreak.StartsWith('L') ? "is-loss" : "")"
+                                  title="@DescribeStreak(pulse.CurrentStreak)">
+                                Streak: @pulse.CurrentStreak
+                            </span>
+                        </div>
+                        <div class="cb-pulse-sub">
+                            <span>Home <strong>@pulse.HomeWins-@pulse.HomeLosses</strong></span>
+                            <span>•</span>
+                            <span>Away <strong>@pulse.AwayWins-@pulse.AwayLosses</strong></span>
+                            <span>•</span>
+                            <span>
+                                @if (pulse.ActiveInjuries.Count == 0)
+                                {
+                                    <text>Healthy (0 listed)</text>
+                                }
+                                else
+                                {
+                                    <strong>@pulse.ActiveInjuries.Count</strong><text> on injury list</text>
+                                }
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="cb-window-tabs" role="tablist" aria-label="Season pulse window">
+                        <button type="button"
+                                role="tab"
+                                aria-selected="@(_pulseWindow == PulseWindow.Season)"
+                                class="cb-window-tab @(_pulseWindow == PulseWindow.Season ? "active" : "")"
+                                @onclick="@(() => _pulseWindow = PulseWindow.Season)">
+                            Whole Season
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                aria-selected="@(_pulseWindow == PulseWindow.Last10)"
+                                class="cb-window-tab @(_pulseWindow == PulseWindow.Last10 ? "active" : "")"
+                                @onclick="@(() => _pulseWindow = PulseWindow.Last10)">
+                            Last 10
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                aria-selected="@(_pulseWindow == PulseWindow.LastGame)"
+                                class="cb-window-tab @(_pulseWindow == PulseWindow.LastGame ? "active" : "")"
+                                @onclick="@(() => _pulseWindow = PulseWindow.LastGame)">
+                            Last Game
+                        </button>
+                    </div>
+                </div>
+
+                @if (_pulseWindow == PulseWindow.Season)
+                {
+                    @RenderWindowStats(pulse.SeasonWindow, baseline: null)
+                    @RenderPulseSpotlight("Season Leaders", pulse.SeasonLeaders)
+                }
+                else if (_pulseWindow == PulseWindow.Last10)
+                {
+                    @RenderWindowStats(pulse.Last10Window, baseline: pulse.SeasonWindow)
+                    @RenderPulseSpotlight("Hot Hand — Last 10 Games", pulse.HotHandPlayers)
+                }
+                else if (_pulseWindow == PulseWindow.LastGame)
+                {
+                    @if (pulse.LastGame is null)
+                    {
+                        <p class="cb-prep-muted">No completed games found for @pulse.TeamAbbreviation yet.</p>
+                    }
+                    else
+                    {
+                        var lg = pulse.LastGame;
+                        var margin = lg.TeamScore - lg.OpponentScore;
+                        var marginStr = margin >= 0 ? $"+{margin}" : $"{margin}";
+
+                        <div class="cb-stat-grid">
+                            <div class="cb-stat-tile">
+                                <span class="cb-stat-label">Result</span>
+                                <span class="cb-stat-value cb-stat-compact @(lg.Won ? "cb-pos" : "cb-neg")">
+                                    @(lg.Won ? "W" : "L") @lg.TeamScore–@lg.OpponentScore
+                                </span>
+                                <span class="cb-stat-sub">@(lg.IsHome ? "vs" : "@") @lg.OpponentAbbreviation • @lg.GameDate</span>
+                            </div>
+                            <div class="cb-stat-tile">
+                                <span class="cb-stat-label">PTS</span>
+                                <span class="cb-stat-value">@lg.TeamScore</span>
+                                <span class="cb-stat-sub">Team total</span>
+                            </div>
+                            <div class="cb-stat-tile">
+                                <span class="cb-stat-label">Opp PTS</span>
+                                <span class="cb-stat-value">@lg.OpponentScore</span>
+                                <span class="cb-stat-sub">@lg.OpponentAbbreviation total</span>
+                            </div>
+                            <div class="cb-stat-tile">
+                                <span class="cb-stat-label">Margin</span>
+                                <span class="cb-stat-value @(margin >= 0 ? "cb-pos" : "cb-neg")">@marginStr</span>
+                                <span class="cb-stat-sub">@(lg.Won ? "Win margin" : "Loss margin")</span>
+                            </div>
+                            <div class="cb-stat-tile">
+                                <span class="cb-stat-label">FG%</span>
+                                <span class="cb-stat-value">@lg.FgPct.ToString("0.0")%</span>
+                                <span class="cb-stat-sub">Field goals</span>
+                            </div>
+                            <div class="cb-stat-tile">
+                                <span class="cb-stat-label">3P%</span>
+                                <span class="cb-stat-value">@lg.Fg3Pct.ToString("0.0")%</span>
+                                <span class="cb-stat-sub">3-pointers</span>
+                            </div>
+                            <div class="cb-stat-tile">
+                                <span class="cb-stat-label">TS%</span>
+                                <span class="cb-stat-value">@lg.TsPct.ToString("0.0")%</span>
+                                <span class="cb-stat-sub">True shooting</span>
+                            </div>
+                            <div class="cb-stat-tile">
+                                <span class="cb-stat-label">REB · AST · TOV</span>
+                                <span class="cb-stat-value cb-stat-compact">@lg.Reb / @lg.Ast / @lg.Tov</span>
+                                <span class="cb-stat-sub">Game totals</span>
+                            </div>
+                        </div>
+
+                        <div class="cb-hot-hand-section">
+                            <div class="cb-hot-hand-head">
+                                <span class="cb-section-eyebrow">Top Performers — Last Game</span>
+                                <a class="cb-lg-link" href="@($"/games/{lg.GameId}")">View Game Breakdown ↗</a>
+                            </div>
+                            <div class="cb-hot-hand-grid">
+                                @foreach (var perf in lg.TopPerformers)
+                                {
+                                    <div class="cb-hot-hand-card">
+                                        <div class="cb-hot-hand-top">
+                                            <a class="cb-hot-hand-name cb-bref-link"
+                                               href="@BasketballReferenceUrl.ForPlayer(perf.PlayerName)"
+                                               target="_blank"
+                                               rel="noopener noreferrer">
+                                                @perf.PlayerName
+                                            </a>
+                                            <span class="cb-hot-hand-gp">@perf.Minutes.ToString("0")m</span>
+                                        </div>
+                                        <div class="cb-hot-hand-line">
+                                            <strong>@perf.Pts</strong> PTS • <strong>@perf.Reb</strong> REB • <strong>@perf.Ast</strong> AST
+                                        </div>
+                                        <div class="cb-hot-hand-meta">
+                                            <span>@perf.Fgm/@perf.Fga FG • @perf.Fg3m/@perf.Fg3a 3P</span>
+                                            <span class="@(perf.PlusMinus >= 0 ? "cb-pos" : "cb-neg")">
+                                                @(perf.PlusMinus >= 0 ? $"+{perf.PlusMinus}" : $"{perf.PlusMinus}")
+                                            </span>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            </CbCardBody>
+        </CbCard>
+
+        <!-- 2. Next Game Spotlight -->
+        @if (_overview.NextGame is null)
+        {
+            <CbEmptyState Title="No upcoming games scheduled"
+                          Description="Run the schedule scraper (--jobs schedule) and refresh data to see upcoming matchups for your favorite team." />
+        }
+        else
+        {
+            var next = _overview.NextGame;
+            <section class="cb-spotlight-section" aria-label="Next game spotlight">
+                <div class="cb-section-header">
+                    <div>
+                        <span class="cb-section-eyebrow">Next Game Spotlight</span>
+                        <h2 class="cb-section-title">
+                            @(next.FavoriteIsHome ? $"{next.FavoriteTeam.Nickname} vs {next.OpponentTeam.Nickname}" : $"{next.FavoriteTeam.Nickname} @ {next.OpponentTeam.Nickname}")
+                        </h2>
+                    </div>
+                    <div class="cb-spotlight-meta">
+                        <CbBadge Variant="CbVariant.Info">@GameTimeFormatter.FormatGameDate(next.GameTimeUtc, next.GameDate, Preferences.TimeZoneId)</CbBadge>
+                        @if (!string.IsNullOrWhiteSpace(next.GameTimeUtc) || !string.IsNullOrWhiteSpace(next.StatusText))
+                        {
+                            <CbBadge Variant="CbVariant.Neutral">@GameTimeFormatter.FormatTipoff(next.GameTimeUtc, next.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</CbBadge>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(next.Broadcaster))
+                        {
+                            <CbBadge Variant="CbVariant.Neutral">TV: @next.Broadcaster</CbBadge>
+                        }
+                    </div>
+                </div>
+
+                <CbCard Class="cb-spotlight-card">
+                    <CbCardBody>
+                        @RenderGameAssessment(next)
+                    </CbCardBody>
+                </CbCard>
+            </section>
+        }
+
+        <!-- 3. Upcoming Slate (Expandable Cards) -->
+        @if (_overview.UpcomingGames.Count > 0)
+        {
+            var visibleUpcoming = _showAllUpcoming
+                ? _overview.UpcomingGames
+                : _overview.UpcomingGames.Take(DefaultUpcomingCount).ToList();
+
+            <section class="cb-slate-section" aria-label="Upcoming games slate">
+                <div class="cb-section-header">
+                    <div>
+                        <span class="cb-section-eyebrow">Coming Up Next</span>
+                        <h2 class="cb-section-title">Upcoming Schedule (@_overview.UpcomingGames.Count more)</h2>
+                    </div>
+                    @if (_overview.UpcomingGames.Count > DefaultUpcomingCount)
+                    {
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@ToggleShowAllUpcoming">
+                            @(_showAllUpcoming ? $"Show Next {DefaultUpcomingCount}" : $"Show All ({_overview.UpcomingGames.Count})")
+                        </CbButton>
+                    }
+                </div>
+
+                <div class="cb-slate-list">
+                    @foreach (var game in visibleUpcoming)
+                    {
+                        var isExpanded = _expandedGameIds.Contains(game.GameId);
+                        var favFavored = game.Prediction.FavoriteWinProbabilityPct >= 50.0;
+                        <div class="cb-slate-card @(isExpanded ? "is-expanded" : "")">
+                            <button type="button"
+                                    class="cb-slate-row"
+                                    aria-expanded="@isExpanded"
+                                    @onclick="@(() => ToggleGameExpanded(game.GameId))">
+                                <div class="cb-slate-date">
+                                    <span class="cb-slate-date-main">@GameTimeFormatter.FormatGameDate(game.GameTimeUtc, game.GameDate, Preferences.TimeZoneId)</span>
+                                    <span class="cb-slate-date-sub">@GameTimeFormatter.FormatTipoff(game.GameTimeUtc, game.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</span>
+                                </div>
+
+                                <div class="cb-slate-matchup">
+                                    <span class="cb-home-away-chip @(game.FavoriteIsHome ? "is-home" : "is-away")">
+                                        @(game.FavoriteIsHome ? "HOME" : "AWAY")
+                                    </span>
+                                    <span class="cb-slate-opp">
+                                        @(game.FavoriteIsHome ? "vs" : "@") <strong>@game.OpponentTeam.FullName</strong>
+                                    </span>
+                                    <span class="cb-slate-record">(@game.OpponentTeam.Wins-@game.OpponentTeam.Losses)</span>
+                                </div>
+
+                                <div class="cb-slate-badges">
+                                    @if (game.FavoriteTeam.IsBackToBack)
+                                    {
+                                        <span class="cb-mini-pill is-warn">@game.FavoriteTeam.Abbreviation B2B</span>
+                                    }
+                                    @if (game.OpponentTeam.IsBackToBack)
+                                    {
+                                        <span class="cb-mini-pill is-good">@game.OpponentTeam.Abbreviation B2B</span>
+                                    }
+                                    <span class="cb-mini-pill">
+                                        Inj: @game.FavoriteTeam.Injuries.Count / @game.OpponentTeam.Injuries.Count
+                                    </span>
+                                    <span class="cb-prob-pill @(favFavored ? "is-fav" : "is-dog")">
+                                        @game.Prediction.FavoriteWinProbabilityPct.ToString("0")% @game.FavoriteTeam.Abbreviation
+                                    </span>
+                                    <span class="cb-chevron">@(isExpanded ? "▴" : "▾")</span>
+                                </div>
+                            </button>
+
+                            @if (isExpanded)
+                            {
+                                <div class="cb-slate-body">
+                                    @RenderGameAssessment(game)
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private const int DefaultUpcomingCount = 6;
+
+    private enum PulseWindow
+    {
+        Season,
+        Last10,
+        LastGame
+    }
+
+    private GamePrepOverviewDto? _overview;
+    private PulseWindow _pulseWindow = PulseWindow.Season;
+    private bool _isLoading = true;
+    private bool _isIngesting;
+    private bool _showAllUpcoming;
+    private string? _errorMessage;
+
+    private readonly HashSet<string> _expandedGameIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _expandedInjuryKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    private string PageTitleText =>
+        _overview?.FavoritePulse is not null
+            ? $"Game Prep — {_overview.FavoritePulse.FullName}"
+            : $"Game Prep — {Preferences.FavoriteTeamFullName}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOverviewAsync();
+    }
+
+    private async Task LoadOverviewAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+
+        var result = await GamePrepService.GetOverviewAsync();
+        if (result.TryGetValue(out var overview))
+        {
+            _overview = overview;
+        }
+        else if (result.TryGetError(out var error))
+        {
+            _errorMessage = error.Description;
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _errorMessage = null;
+
+        var ingestResult = await IngestionService.IngestAsync();
+        if (ingestResult.TryGetError(out var error))
+        {
+            _errorMessage = error.Description;
+            _isIngesting = false;
+            return;
+        }
+
+        _isIngesting = false;
+        await LoadOverviewAsync();
+    }
+
+    private void ToggleShowAllUpcoming() => _showAllUpcoming = !_showAllUpcoming;
+
+    private void ToggleGameExpanded(string gameId)
+    {
+        if (!_expandedGameIds.Add(gameId))
+        {
+            _expandedGameIds.Remove(gameId);
+        }
+    }
+
+    private void ToggleInjuries(string gameId, string teamAbbr)
+    {
+        var key = $"{gameId}:{teamAbbr}";
+        if (!_expandedInjuryKeys.Add(key))
+        {
+            _expandedInjuryKeys.Remove(key);
+        }
+    }
+
+    private bool IsInjuriesExpanded(string gameId, string teamAbbr) =>
+        _expandedInjuryKeys.Contains($"{gameId}:{teamAbbr}");
+
+    private static string DescribeStreak(string streak)
+    {
+        if (string.IsNullOrWhiteSpace(streak) || streak.Length < 2)
+            return "Current streak";
+        var count = streak[1..];
+        return streak[0] switch
+        {
+            'W' => $"{count}-game winning streak",
+            'L' => $"{count}-game losing streak",
+            _ => "Current streak"
+        };
+    }
+
+    private static RenderFragment RenderPulseSpotlight(string title, IReadOnlyList<HotHandPlayerDto> players) => __builder =>
+    {
+        <div class="cb-hot-hand-section">
+            <div class="cb-hot-hand-head">
+                <span class="cb-section-eyebrow">@title</span>
+            </div>
+            <div class="cb-hot-hand-grid">
+                @foreach (var p in players)
+                {
+                    <div class="cb-hot-hand-card">
+                        <div class="cb-hot-hand-top">
+                            <a class="cb-hot-hand-name cb-bref-link"
+                               href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
+                               target="_blank"
+                               rel="noopener noreferrer">
+                                @p.PlayerName
+                            </a>
+                            <span class="cb-hot-hand-gp">@p.GamesPlayed GP</span>
+                        </div>
+                        <div class="cb-hot-hand-line">
+                            <strong>@p.PtsPerGame.ToString("0.0")</strong> PTS •
+                            <strong>@p.RebPerGame.ToString("0.0")</strong> REB •
+                            <strong>@p.AstPerGame.ToString("0.0")</strong> AST
+                        </div>
+                        <div class="cb-hot-hand-meta">
+                            <span>TS @p.TsPct.ToString("0.0")%</span>
+                            <span class="@(p.PlusMinusPerGame >= 0 ? "cb-pos" : "cb-neg")">
+                                @(p.PlusMinusPerGame >= 0 ? $"+{p.PlusMinusPerGame:0.0}" : $"{p.PlusMinusPerGame:0.0}") +/-
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    };
+
+    private RenderFragment RenderWindowStats(TeamPulseWindowDto window, TeamPulseWindowDto? baseline) => __builder =>
+    {
+        <div class="cb-stat-grid">
+            <div class="cb-stat-tile">
+                <span class="cb-stat-label">Record</span>
+                <span class="cb-stat-value">@window.Wins-@window.Losses</span>
+                <span class="cb-stat-sub">@window.WinPct.ToString("0.0")% Win</span>
+            </div>
+            <div class="cb-stat-tile">
+                <span class="cb-stat-label">PPG</span>
+                <span class="cb-stat-value">@window.PtsPerGame.ToString("0.0")</span>
+                @RenderDelta(window.PtsPerGame, baseline?.PtsPerGame, lowerIsBetter: false)
+            </div>
+            <div class="cb-stat-tile">
+                <span class="cb-stat-label">Opp PPG</span>
+                <span class="cb-stat-value">@(window.OppPtsPerGame.HasValue ? window.OppPtsPerGame.Value.ToString("0.0") : "—")</span>
+                @RenderDelta(window.OppPtsPerGame, baseline?.OppPtsPerGame, lowerIsBetter: true)
+            </div>
+            <div class="cb-stat-tile">
+                <span class="cb-stat-label">Point Diff</span>
+                <span class="cb-stat-value @(window.PointDiff >= 0 ? "cb-pos" : "cb-neg")">
+                    @(window.PointDiff >= 0 ? $"+{window.PointDiff:0.0}" : $"{window.PointDiff:0.0}")
+                </span>
+                @RenderDelta(window.PointDiff, baseline?.PointDiff, lowerIsBetter: false)
+            </div>
+            <div class="cb-stat-tile">
+                <span class="cb-stat-label">FG%</span>
+                <span class="cb-stat-value">@window.FgPct.ToString("0.0")%</span>
+                @RenderDelta(window.FgPct, baseline?.FgPct, lowerIsBetter: false)
+            </div>
+            <div class="cb-stat-tile">
+                <span class="cb-stat-label">3P%</span>
+                <span class="cb-stat-value">@window.Fg3Pct.ToString("0.0")%</span>
+                @RenderDelta(window.Fg3Pct, baseline?.Fg3Pct, lowerIsBetter: false)
+            </div>
+            <div class="cb-stat-tile">
+                <span class="cb-stat-label">TS%</span>
+                <span class="cb-stat-value">@window.TsPct.ToString("0.0")%</span>
+                @RenderDelta(window.TsPct, baseline?.TsPct, lowerIsBetter: false)
+            </div>
+            <div class="cb-stat-tile">
+                <span class="cb-stat-label">REB / AST / TOV</span>
+                <span class="cb-stat-value cb-stat-compact">
+                    @window.RebPerGame.ToString("0.0") / @window.AstPerGame.ToString("0.0") / @window.TovPerGame.ToString("0.0")
+                </span>
+            </div>
+        </div>
+    };
+
+    private static RenderFragment RenderDelta(double? current, double? baseline, bool lowerIsBetter) => __builder =>
+    {
+        if (!current.HasValue || !baseline.HasValue)
+        {
+            return;
+        }
+
+        var diff = Math.Round(current.Value - baseline.Value, 1);
+        if (Math.Abs(diff) < 0.05)
+        {
+            <span class="cb-stat-sub">Even vs season</span>
+            return;
+        }
+
+        var isPositiveOutcome = lowerIsBetter ? diff < 0 : diff > 0;
+        var css = isPositiveOutcome ? "cb-pos" : "cb-neg";
+        var formatted = diff > 0 ? $"+{diff:0.0}" : $"{diff:0.0}";
+        <span class="cb-stat-sub @css">@formatted vs season</span>
+    };
+
+    private RenderFragment RenderGameAssessment(UpcomingPrepGameDto game) => __builder =>
+    {
+        var fav = game.FavoriteTeam;
+        var opp = game.OpponentTeam;
+        var pred = game.Prediction;
+        var favInjExpanded = IsInjuriesExpanded(game.GameId, fav.Abbreviation);
+        var oppInjExpanded = IsInjuriesExpanded(game.GameId, opp.Abbreviation);
+
+        <div class="cb-assessment">
+            <!-- Venue / Season H2H bar -->
+            <div class="cb-assessment-meta">
+                @if (!string.IsNullOrWhiteSpace(game.ArenaName) || !string.IsNullOrWhiteSpace(game.ArenaCity))
+                {
+                    <span>@string.Join(", ", new[] { game.ArenaName, game.ArenaCity }.Where(s => !string.IsNullOrWhiteSpace(s)))</span>
+                }
+
+                <div class="cb-h2h-bar">
+                    @if (game.HeadToHead.Games.Count == 0)
+                    {
+                        <span class="cb-h2h-pill is-first">
+                            Season H2H: <strong>0–0</strong> (First meeting this season)
+                        </span>
+                    }
+                    else
+                    {
+                        var avgMargin = Math.Round(game.HeadToHead.Games.Average(m => m.FavoriteScore - m.OpponentScore), 1);
+                        var marginText = avgMargin >= 0 ? $"+{avgMargin:0.0}" : $"{avgMargin:0.0}";
+                        <span class="cb-h2h-pill">
+                            Season H2H: <strong>@fav.Abbreviation @game.HeadToHead.FavoriteWins–@game.HeadToHead.OpponentWins @opp.Abbreviation</strong>
+                            <span class="cb-h2h-avg @(avgMargin >= 0 ? "cb-pos" : "cb-neg")">(@marginText avg)</span>
+                        </span>
+                        <div class="cb-h2h-chips">
+                            @foreach (var m in game.HeadToHead.Games.AsEnumerable().Reverse())
+                            {
+                                var matchup = m.FavoriteIsHome
+                                    ? $"{opp.Abbreviation} @ {fav.Abbreviation}"
+                                    : $"{fav.Abbreviation} @ {opp.Abbreviation}";
+                                var tip = $"{matchup} • {(m.FavoriteWon ? "W" : "L")} {m.FavoriteScore}-{m.OpponentScore} • {m.GameDate}";
+                                <a href="@($"/games/{m.GameId}")"
+                                   class="cb-h2h-chip @(m.FavoriteWon ? "is-win" : "is-loss")"
+                                   title="@tip">
+                                    @(m.FavoriteWon ? "W" : "L") @m.FavoriteScore–@m.OpponentScore
+                                </a>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Team vs Team Snapshot + Expandable Injury Lists -->
+            <div class="cb-teams-compare">
+                @RenderTeamSnapshotBox(game.GameId, fav, isFavorite: true, favInjExpanded)
+                @RenderTeamSnapshotBox(game.GameId, opp, isFavorite: false, oppInjExpanded)
+            </div>
+
+            <!-- Prediction Panel -->
+            <div class="cb-prediction-panel">
+                <div class="cb-prediction-header">
+                    <div>
+                        <span class="cb-section-eyebrow">Matchup Prediction</span>
+                        <div class="cb-prediction-headline">
+                            <strong>@pred.FavoredTeamAbbreviation</strong>
+                            <span>
+                                @(Math.Abs(pred.ProjectedFavoriteMargin) < 0.3
+                                    ? "Pick'em (0.0)"
+                                    : $"projected by {Math.Abs(pred.ProjectedFavoriteMargin):0.0} pts")
+                            </span>
+                        </div>
+                    </div>
+                    <CbBadge Variant="@(pred.FavoredTeamAbbreviation == fav.Abbreviation ? CbVariant.Success : CbVariant.Warning)">
+                        @pred.ConfidenceLabel
+                    </CbBadge>
+                </div>
+
+                <!-- Win Probability Bar -->
+                <div class="cb-prob-bar-wrap">
+                    <div class="cb-prob-labels">
+                        <span class="cb-prob-team">
+                            <strong>@fav.Abbreviation</strong> @pred.FavoriteWinProbabilityPct.ToString("0.0")%
+                        </span>
+                        <span class="cb-prob-team">
+                            @pred.OpponentWinProbabilityPct.ToString("0.0")% <strong>@opp.Abbreviation</strong>
+                        </span>
+                    </div>
+                    <div class="cb-prob-track" role="img" aria-label="@($"{fav.Abbreviation} {pred.FavoriteWinProbabilityPct:0.0}% vs {opp.Abbreviation} {pred.OpponentWinProbabilityPct:0.0}%")">
+                        <div class="cb-prob-fill-fav" style="width: @($"{pred.FavoriteWinProbabilityPct:0.0}%")"></div>
+                        <div class="cb-prob-fill-opp" style="width: @($"{pred.OpponentWinProbabilityPct:0.0}%")"></div>
+                    </div>
+                </div>
+
+                <!-- 5-Factor Breakdown -->
+                <div class="cb-factors-list">
+                    @foreach (var factor in pred.Factors)
+                    {
+                        var deltaClass = factor.FavoriteDelta > 0.05
+                            ? "cb-pos"
+                            : factor.FavoriteDelta < -0.05
+                                ? "cb-neg"
+                                : "cb-neutral";
+                        var deltaStr = factor.FavoriteDelta > 0.05
+                            ? $"+{factor.FavoriteDelta:0.0}"
+                            : $"{factor.FavoriteDelta:0.0}";
+                        <div class="cb-factor-row">
+                            <span class="cb-factor-name">@factor.Name</span>
+                            <span class="cb-factor-summary">@factor.Summary</span>
+                            <span class="cb-factor-delta @deltaClass">@deltaStr</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    };
+
+    private RenderFragment RenderTeamSnapshotBox(
+        string gameId,
+        TeamMatchupSnapshotDto team,
+        bool isFavorite,
+        bool injuriesExpanded) => __builder =>
+    {
+        var outCount = team.Injuries.Count(i => i.Status.Contains("Out", StringComparison.OrdinalIgnoreCase));
+
+        <div class="cb-team-box @(isFavorite ? "is-fav" : "")">
+            <div class="cb-team-box-top">
+                <div>
+                    <div class="cb-team-box-title">
+                        <a class="cb-team-link" href="@($"/teams/{team.Abbreviation.ToLowerInvariant()}")">@team.Abbreviation</a>
+                        <span class="cb-team-fullname">@team.FullName</span>
+                    </div>
+                    <div class="cb-team-box-tags">
+                        <span class="cb-mini-pill">@team.SplitLabel</span>
+                        @if (team.IsBackToBack)
+                        {
+                            <span class="cb-mini-pill is-warn">Back-to-Back</span>
+                        }
+                        else if (team.RestDays.HasValue)
+                        {
+                            <span class="cb-mini-pill">@team.RestDays d rest</span>
+                        }
+                    </div>
+                </div>
+                <div class="cb-team-record-big">
+                    <span>@team.Wins-@team.Losses</span>
+                    <span class="cb-team-record-sub">@team.WinPct.ToString("0.0")%</span>
+                </div>
+            </div>
+
+            <div class="cb-team-mini-stats">
+                <div>
+                    <span class="cb-mini-label">Last 10</span>
+                    <strong>@team.Last10Wins-@team.Last10Losses</strong>
+                </div>
+                <div>
+                    <span class="cb-mini-label">@team.SplitLabel</span>
+                    <strong>@team.SplitWins-@team.SplitLosses</strong>
+                </div>
+                <div>
+                    <span class="cb-mini-label">PPG / Opp</span>
+                    <strong>@team.PtsPerGame.ToString("0.0") / @(team.OppPtsPerGame.HasValue ? team.OppPtsPerGame.Value.ToString("0.0") : "—")</strong>
+                </div>
+                <div>
+                    <span class="cb-mini-label">Diff</span>
+                    <strong class="@(team.PointDiff >= 0 ? "cb-pos" : "cb-neg")">
+                        @(team.PointDiff >= 0 ? $"+{team.PointDiff:0.0}" : $"{team.PointDiff:0.0}")
+                    </strong>
+                </div>
+            </div>
+
+            @if (team.RecentGames.Count > 0)
+            {
+                <div class="cb-wl-history-row">
+                    <span class="cb-wl-history-label">Last @team.RecentGames.Count</span>
+                    <div class="cb-wl-strip" aria-label="@($"{team.Abbreviation} recent win-loss history")">
+                        @foreach (var g in team.RecentGames)
+                        {
+                            if (g.HasGameDetail)
+                            {
+                                <a href="@($"/games/{g.GameId}")"
+                                   class="cb-wl-dot @(g.Won ? "is-win" : "is-loss") is-link"
+                                   title="@g.Tooltip">
+                                    @(g.Won ? "W" : "L")
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="cb-wl-dot @(g.Won ? "is-win" : "is-loss")"
+                                      title="@g.Tooltip">
+                                    @(g.Won ? "W" : "L")
+                                </span>
+                            }
+                        }
+                    </div>
+                </div>
+            }
+
+            <!-- Expandable Injury List Toggle -->
+            <div class="cb-injury-block">
+                @if (team.Injuries.Count == 0)
+                {
+                    <div class="cb-injury-healthy">Healthy — 0 on injury list</div>
+                }
+                else
+                {
+                    <button type="button"
+                            class="cb-injury-toggle @(outCount > 0 ? "has-out" : "")"
+                            aria-expanded="@injuriesExpanded"
+                            @onclick="@(() => ToggleInjuries(gameId, team.Abbreviation))">
+                        <span>
+                            <strong>@team.Injuries.Count</strong> on injury list
+                            @if (outCount > 0)
+                            {
+                                <span class="cb-injury-out-note">(@outCount Out)</span>
+                            }
+                        </span>
+                        <span class="cb-chevron">@(injuriesExpanded ? "▴" : "▾")</span>
+                    </button>
+
+                    @if (injuriesExpanded)
+                    {
+                        <div class="cb-injury-list">
+                            @foreach (var inj in team.Injuries)
+                            {
+                                var statusCss = inj.Status.Contains("Out", StringComparison.OrdinalIgnoreCase)
+                                    ? "is-out"
+                                    : inj.Status.Contains("Doubtful", StringComparison.OrdinalIgnoreCase) || inj.Status.Contains("Questionable", StringComparison.OrdinalIgnoreCase)
+                                        ? "is-q"
+                                        : "is-dtd";
+                                <div class="cb-injury-item">
+                                    <div class="cb-injury-item-top">
+                                        <span class="cb-injury-player">
+                                            <a class="cb-bref-link"
+                                               href="@BasketballReferenceUrl.ForPlayer(inj.PlayerName)"
+                                               target="_blank"
+                                               rel="noopener noreferrer">
+                                                @inj.PlayerName
+                                            </a>
+                                            @if (!string.IsNullOrWhiteSpace(inj.Position))
+                                            {
+                                                <span class="cb-injury-pos">@inj.Position</span>
+                                            }
+                                        </span>
+                                        <span class="cb-injury-status @statusCss">@inj.Status</span>
+                                    </div>
+                                    <div class="cb-injury-item-meta">
+                                        @if (!string.IsNullOrWhiteSpace(inj.InjuryType))
+                                        {
+                                            <span>@inj.InjuryType</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(inj.ReturnDate))
+                                        {
+                                            <span>• Est. return @inj.ReturnDate</span>
+                                        }
+                                        @if (inj.SeasonPtsPerGame.HasValue && inj.SeasonMinutesPerGame.HasValue)
+                                        {
+                                            <span>• @inj.SeasonPtsPerGame.Value.ToString("0.0") PPG / @inj.SeasonMinutesPerGame.Value.ToString("0.0") MPG</span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(inj.ShortComment))
+                                    {
+                                        <div class="cb-injury-comment">@inj.ShortComment</div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    };
+}
