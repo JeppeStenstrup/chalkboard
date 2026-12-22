@@ -224,7 +224,7 @@ public sealed class GameOverviewService(
         var today = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd");
         var scheduled = await dbContext.ScheduledGames
             .AsNoTracking()
-            .Where(g => g.GameStatus == 1 && string.Compare(g.GameDate, today, StringComparison.Ordinal) >= 0)
+            .Where(g => g.GameStatus == 1 && string.Compare(g.GameDate, today) >= 0)
             .OrderBy(g => g.GameTimeUtc ?? g.GameDate)
             .ThenBy(g => g.GameId)
             .ToListAsync(cancellationToken);
