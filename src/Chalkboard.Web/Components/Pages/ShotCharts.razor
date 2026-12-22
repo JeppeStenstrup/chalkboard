@@ -1,0 +1,363 @@
+@page "/shots"
+@using Chalkboard.Core.Court
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nba
+@inject ShotChartService ShotChartService
+@inject NbaDataIngestionService IngestionService
+
+<PageTitle>NBA Shot Charts — Chalkboard</PageTitle>
+
+<CbPageHeader Title="NBA Shot Charts"
+              Subtitle="Explore real scraped NBA shot locations overlaid on the regulation half-court.">
+    <Badges>
+        @if (_result is not null && _result.TotalMatchingShots > 0)
+        {
+            <CbBadge Variant="CbVariant.Info">@_result.TotalMatchingShots.ToString("N0") Shots</CbBadge>
+        }
+    </Badges>
+    <Actions>
+        <CbButton Variant="@(_theme == CourtTheme.Chalkboard ? CbVariant.Primary : CbVariant.Default)"
+                  Size="CbSize.Sm"
+                  OnClick="@ToggleTheme">
+            @(_theme == CourtTheme.Chalkboard ? "Chalkboard" : "Hardwood")
+        </CbButton>
+    </Actions>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Shot chart error">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_options is not null && _options.Teams.Count == 0)
+{
+    <CbEmptyState Title="No NBA shot data ingested yet"
+                  Description="Run ingestion to import the scraped JSON datasets from data/nba/ into SQLite.">
+        <Actions>
+            <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+                @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")
+            </CbButton>
+        </Actions>
+    </CbEmptyState>
+}
+else if (_options is not null)
+{
+    <div class="cb-shots-filters">
+        <label class="cb-filter-field">
+            <span>Team</span>
+            <select class="cb-native-select" value="@(_selectedTeamId?.ToString() ?? "")" @onchange="OnTeamChangedAsync">
+                <option value="">All Teams</option>
+                @foreach (var team in _options.Teams)
+                {
+                    <option value="@team.TeamId">@team.FullName (@team.Abbreviation)</option>
+                }
+            </select>
+        </label>
+
+        <label class="cb-filter-field">
+            <span>Player</span>
+            <select class="cb-native-select" value="@(_selectedPlayerId?.ToString() ?? "")" @onchange="OnPlayerChangedAsync">
+                <option value="">All Players (@_options.Players.Count)</option>
+                @foreach (var player in _options.Players)
+                {
+                    <option value="@player.PlayerId">@player.PlayerName (@player.ShotCount)</option>
+                }
+            </select>
+        </label>
+
+        <label class="cb-filter-field">
+            <span>Shot Zone</span>
+            <select class="cb-native-select" value="@(_selectedZone ?? "")" @onchange="OnZoneChangedAsync">
+                <option value="">All Zones</option>
+                @foreach (var zone in _options.Zones)
+                {
+                    <option value="@zone">@zone</option>
+                }
+            </select>
+        </label>
+
+        <div class="cb-filter-field">
+            <span>Outcome</span>
+            <div class="cb-outcome-pills">
+                <button type="button" class="cb-outcome-pill @(_madeFilter is null ? "active" : "")" @onclick="@(() => SetMadeFilterAsync(null))">All</button>
+                <button type="button" class="cb-outcome-pill @(_madeFilter == true ? "active is-made" : "")" @onclick="@(() => SetMadeFilterAsync(true))">Made</button>
+                <button type="button" class="cb-outcome-pill @(_madeFilter == false ? "active is-miss" : "")" @onclick="@(() => SetMadeFilterAsync(false))">Missed</button>
+            </div>
+        </div>
+    </div>
+
+    @if (_result is not null)
+    {
+        <div class="cb-shots-strip">
+            <CbSummaryStrip Items="@SummaryItems" />
+        </div>
+
+        <div class="cb-shots-grid">
+            <section class="cb-shots-court">
+                <CbCard>
+                    <CbCardHeader Title="Half-Court Shot Chart">
+                        <Actions>
+                            <div class="cb-shot-legend">
+                                <span class="cb-legend-chip"><i class="cb-dot-made"></i> Made</span>
+                                <span class="cb-legend-chip"><i class="cb-dot-miss"></i> Missed</span>
+                                @if (_result.TotalMatchingShots > _result.Shots.Count)
+                                {
+                                    <CbBadge Variant="CbVariant.Neutral">Showing @_result.Shots.Count of @_result.TotalMatchingShots.ToString("N0")</CbBadge>
+                                }
+                            </div>
+                        </Actions>
+                    </CbCardHeader>
+
+                    <CbCardBody>
+                        <HalfCourt Theme="@_theme" MarkerPrefix="shots" AriaLabel="NBA shot chart overlay">
+                            <g class="cb-shots-layer">
+                                @foreach (var shot in _result.Shots)
+                                {
+                                    var (sx, sy) = NbaCourtGeometry.ToSvg(shot.LocX, shot.LocY);
+                                    var isSelected = _selectedShot?.Id == shot.Id;
+                                    <g @key="shot.Id"
+                                       class="cb-shot-marker @(shot.Made ? "is-made" : "is-missed") @(isSelected ? "is-selected" : "")"
+                                       transform="translate(@NbaCourtGeometry.Fmt(sx), @NbaCourtGeometry.Fmt(sy))"
+                                       @onclick="@(() => SelectShot(shot))"
+                                       @onmouseover="@(() => SelectShot(shot))">
+                                        <title>@shot.PlayerName — @(shot.Made ? "Made" : "Missed") @shot.ActionType (@(shot.ShotDistance) ft, Q@shot.Period @shot.MinutesRemaining:@shot.SecondsRemaining.ToString("00"))</title>
+                                        @if (shot.Made)
+                                        {
+                                            <circle cx="0" cy="0" r="@(isSelected ? 6.5 : 4.2)" class="cb-shot-made" />
+                                        }
+                                        else
+                                        {
+                                            <circle cx="0" cy="0" r="6" class="cb-shot-hit" />
+                                            <line x1="-3.5" y1="-3.5" x2="3.5" y2="3.5" class="cb-shot-miss" />
+                                            <line x1="3.5" y1="-3.5" x2="-3.5" y2="3.5" class="cb-shot-miss" />
+                                        }
+                                        @if (isSelected)
+                                        {
+                                            <circle cx="0" cy="0" r="9.5" class="cb-shot-ring" />
+                                        }
+                                    </g>
+                                }
+                            </g>
+                        </HalfCourt>
+                    </CbCardBody>
+                </CbCard>
+            </section>
+
+            <aside class="cb-shots-sidebar">
+                <CbCard>
+                    <CbCardHeader Title="Shot Inspector">
+                        <Actions>
+                            @if (_selectedShot is not null)
+                            {
+                                <CbBadge Variant="@(_selectedShot.Made ? CbVariant.Success : CbVariant.Danger)">
+                                    @(_selectedShot.Made ? "Made" : "Missed")
+                                </CbBadge>
+                            }
+                        </Actions>
+                    </CbCardHeader>
+                    <CbCardBody>
+                        @if (_selectedShot is null)
+                        {
+                            <p class="cb-muted">Hover or click any shot marker on the half-court to inspect game, clock, action type, and shot zone.</p>
+                        }
+                        else
+                        {
+                            <div class="cb-shot-detail-header">
+                                <span class="cb-shot-player">@_selectedShot.PlayerName</span>
+                                <span class="cb-shot-action">@_selectedShot.ActionType</span>
+                            </div>
+
+                            <dl class="cb-shot-meta-grid">
+                                <div>
+                                    <dt>Game</dt>
+                                    <dd>@FormatGameDate(_selectedShot.GameDate) (@_selectedShot.GameId)</dd>
+                                </div>
+                                <div>
+                                    <dt>Clock</dt>
+                                    <dd>Q@_selectedShot.Period • @_selectedShot.MinutesRemaining:@_selectedShot.SecondsRemaining.ToString("00")</dd>
+                                </div>
+                                <div>
+                                    <dt>Shot Type</dt>
+                                    <dd>@_selectedShot.ShotType</dd>
+                                </div>
+                                <div>
+                                    <dt>Distance</dt>
+                                    <dd>@_selectedShot.ShotDistance ft</dd>
+                                </div>
+                                <div>
+                                    <dt>Zone</dt>
+                                    <dd>@_selectedShot.ShotZoneBasic</dd>
+                                </div>
+                                <div>
+                                    <dt>Area</dt>
+                                    <dd>@_selectedShot.ShotZoneArea</dd>
+                                </div>
+                            </dl>
+                        }
+                    </CbCardBody>
+                </CbCard>
+
+                <CbCard>
+                    <CbCardHeader Title="Efficiency by Zone" />
+                    <CbCardBody>
+                        @if (_result.Zones.Count == 0)
+                        {
+                            <p class="cb-muted">No shots match the current filters.</p>
+                        }
+                        else
+                        {
+                            <div class="cb-zone-list">
+                                @foreach (var zone in _result.Zones)
+                                {
+                                    <button type="button"
+                                            class="cb-zone-row @(_selectedZone == zone.Zone ? "active" : "")"
+                                            @onclick="@(() => ToggleZoneRowAsync(zone.Zone))">
+                                        <span class="cb-zone-name">@zone.Zone</span>
+                                        <span class="cb-zone-nums">@zone.Made/@zone.Attempts (@zone.FgPct.ToString("0.0")%)</span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </CbCardBody>
+                </CbCard>
+            </aside>
+        </div>
+    }
+}
+
+@code {
+    private ShotFilterOptions? _options;
+    private ShotChartResult? _result;
+    private ShotMarkerDto? _selectedShot;
+    private int? _selectedTeamId;
+    private int? _selectedPlayerId;
+    private bool? _madeFilter;
+    private string? _selectedZone;
+    private CourtTheme _theme = CourtTheme.Chalkboard;
+    private bool _isIngesting;
+    private string? _errorMessage;
+
+    private IReadOnlyList<CbSummaryItem> SummaryItems => _result is null
+        ? []
+        :
+        [
+            new("Field Goals", $"{_result.MadeCount}/{_result.TotalMatchingShots}", $"{_result.FieldGoalPct:0.0}% FG", _result.FieldGoalPct >= 47 ? CbVariant.Success : CbVariant.Primary),
+            new("3-Point", $"{_result.ThreePointMade}/{_result.ThreePointAttempts}", $"{_result.ThreePointPct:0.0}% 3P", _result.ThreePointPct >= 36 ? CbVariant.Success : CbVariant.Default),
+            new("Avg Distance", $"{_result.AverageDistanceFeet:0.0} ft", "from rim", CbVariant.Default),
+            new("Plotted", _result.Shots.Count.ToString("N0"), "interactive markers", CbVariant.Primary)
+        ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOptionsAndShotsAsync();
+    }
+
+    private async Task LoadOptionsAndShotsAsync()
+    {
+        _errorMessage = null;
+        var optResult = await ShotChartService.GetFilterOptionsAsync(_selectedTeamId);
+        if (!optResult.TryGetValue(out var options))
+        {
+            _errorMessage = optResult.TryGetError(out var err) ? err.Description : "Failed to load shot chart filters.";
+            return;
+        }
+
+        _options = options;
+
+        if (_selectedTeamId is null && options.Teams.Count == 1)
+        {
+            _selectedTeamId = options.Teams[0].TeamId;
+        }
+
+        await ReloadShotsAsync();
+    }
+
+    private async Task ReloadShotsAsync()
+    {
+        var queryResult = await ShotChartService.QueryShotsAsync(new ShotChartFilter(
+            TeamId: _selectedTeamId,
+            PlayerId: _selectedPlayerId,
+            Made: _madeFilter,
+            ShotZoneBasic: _selectedZone,
+            MaxMarkers: 600));
+
+        if (!queryResult.TryGetValue(out var res))
+        {
+            _errorMessage = queryResult.TryGetError(out var err) ? err.Description : "Failed to query shots.";
+            return;
+        }
+
+        _result = res;
+        _selectedShot = res.Shots.FirstOrDefault();
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _errorMessage = null;
+        try
+        {
+            var ingestResult = await IngestionService.IngestAsync();
+            if (!ingestResult.TryGetValue(out _))
+            {
+                _errorMessage = ingestResult.TryGetError(out var err)
+                    ? err.Description
+                    : "Ingestion failed.";
+                return;
+            }
+
+            await LoadOptionsAndShotsAsync();
+        }
+        finally
+        {
+            _isIngesting = false;
+        }
+    }
+
+    private async Task OnTeamChangedAsync(ChangeEventArgs e)
+    {
+        _selectedTeamId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        _selectedPlayerId = null;
+        await LoadOptionsAndShotsAsync();
+    }
+
+    private async Task OnPlayerChangedAsync(ChangeEventArgs e)
+    {
+        _selectedPlayerId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        await ReloadShotsAsync();
+    }
+
+    private async Task OnZoneChangedAsync(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString();
+        _selectedZone = string.IsNullOrWhiteSpace(val) ? null : val;
+        await ReloadShotsAsync();
+    }
+
+    private async Task SetMadeFilterAsync(bool? made)
+    {
+        _madeFilter = made;
+        await ReloadShotsAsync();
+    }
+
+    private async Task ToggleZoneRowAsync(string zone)
+    {
+        _selectedZone = string.Equals(_selectedZone, zone, StringComparison.OrdinalIgnoreCase) ? null : zone;
+        await ReloadShotsAsync();
+    }
+
+    private void SelectShot(ShotMarkerDto shot) => _selectedShot = shot;
+
+    private void ToggleTheme()
+    {
+        _theme = _theme == CourtTheme.Chalkboard
+            ? CourtTheme.Hardwood
+            : CourtTheme.Chalkboard;
+    }
+
+    private static string FormatGameDate(string raw) =>
+        raw.Length == 8
+            ? $"{raw[..4]}-{raw[4..6]}-{raw[6..8]}"
+            : raw;
+}

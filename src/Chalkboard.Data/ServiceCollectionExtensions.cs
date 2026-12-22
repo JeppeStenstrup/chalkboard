@@ -1,5 +1,6 @@
 using Chalkboard.Core.Infrastructure;
 using Chalkboard.Data.Ingestion;
+using Chalkboard.Data.Nba;
 using Chalkboard.Data.Playbook;
 using Chalkboard.Data.Quizzes;
 using Chalkboard.Data.Seeding;
@@ -35,6 +36,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PlaybookSeeder>();
         services.AddScoped<PlaybookService>();
         services.AddScoped<QuizProgressService>();
+        services.AddScoped<ShotChartService>();
 
         return services;
     }
