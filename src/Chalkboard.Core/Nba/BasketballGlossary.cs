@@ -16,6 +16,8 @@ public static partial class BasketballGlossary
         ["MIN"] = "Minutes Played per game (MPG).",
         ["MPG"] = "Minutes Played per game.",
         ["PTS"] = "Points scored per game (or in a single game).",
+        ["OPP PTS"] = "Opponent Points Allowed per game (lower is better defense).",
+        ["DIFF"] = "Average Point Differential per game (PTS scored minus OPP PTS allowed).",
         ["PPG"] = "Points Per Game.",
         ["pts/g"] = "Points Per Game on this play type.",
         ["REB"] = "Total Rebounds per game (offensive + defensive).",
