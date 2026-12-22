@@ -1,0 +1,231 @@
+.cb-shots-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 0.85rem;
+    margin-top: 1.15rem;
+    padding: 0.9rem 1rem;
+    border-radius: var(--ec-radius-md, 10px);
+    background: var(--ec-surface-1, #ffffff);
+    border: 1px solid var(--ec-border, #e2e8f0);
+}
+
+.cb-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-native-select {
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--ec-border, #cbd5e1);
+    background: var(--ec-surface-1, #ffffff);
+    color: var(--ec-text, #0f172a);
+    font-size: 0.88rem;
+    font-weight: 500;
+}
+
+.cb-outcome-pills {
+    display: inline-flex;
+    gap: 0.35rem;
+}
+
+.cb-outcome-pill {
+    flex: 1;
+    border: 1px solid var(--ec-border, #cbd5e1);
+    background: var(--ec-surface-1, #ffffff);
+    color: var(--ec-text-muted, #475569);
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 0.4rem 0.6rem;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.cb-outcome-pill.active {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #f8fafc;
+}
+
+.cb-outcome-pill.active.is-made {
+    background: #16a34a;
+    border-color: #16a34a;
+}
+
+.cb-outcome-pill.active.is-miss {
+    background: #dc2626;
+    border-color: #dc2626;
+}
+
+.cb-shots-strip {
+    margin-top: 1rem;
+}
+
+.cb-shots-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.85fr);
+    gap: 1.25rem;
+    margin-top: 1.15rem;
+    align-items: start;
+}
+
+@media (max-width: 1020px) {
+    .cb-shots-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.cb-shots-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.cb-shot-legend {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-legend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 600;
+}
+
+.cb-dot-made {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #22c55e;
+}
+
+.cb-dot-miss {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: #f43f5e;
+}
+
+/* SVG shot markers */
+.cb-shot-marker {
+    cursor: pointer;
+}
+
+.cb-shot-made {
+    fill: rgba(34, 197, 94, 0.82);
+    stroke: #dcfce7;
+    stroke-width: 1;
+}
+
+.cb-shot-hit {
+    fill: transparent;
+}
+
+.cb-shot-miss {
+    stroke: rgba(244, 63, 94, 0.82);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
+
+.cb-shot-ring {
+    fill: none;
+    stroke: #facc15;
+    stroke-width: 2.2;
+}
+
+.cb-muted {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-shot-detail-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    margin-bottom: 0.85rem;
+}
+
+.cb-shot-player {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ec-text, #0f172a);
+}
+
+.cb-shot-action {
+    font-size: 0.86rem;
+    color: var(--ec-text-muted, #475569);
+}
+
+.cb-shot-meta-grid {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.cb-shot-meta-grid dt {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-shot-meta-grid dd {
+    margin: 0.15rem 0 0;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ec-text, #0f172a);
+}
+
+.cb-zone-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.cb-zone-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    background: var(--ec-surface-2, #f8fafc);
+    cursor: pointer;
+    text-align: left;
+    font-size: 0.84rem;
+}
+
+.cb-zone-row:hover {
+    border-color: #0284c7;
+}
+
+.cb-zone-row.active {
+    border-color: #0284c7;
+    background: rgba(2, 132, 199, 0.08);
+}
+
+.cb-zone-name {
+    font-weight: 600;
+    color: var(--ec-text, #0f172a);
+}
+
+.cb-zone-nums {
+    font-weight: 700;
+    color: var(--ec-text-muted, #475569);
+}
