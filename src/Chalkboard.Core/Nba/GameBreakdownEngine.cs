@@ -453,9 +453,7 @@ public static class GameBreakdownEngine
             highlights.Add(new GameHighlightItem(
                 Badge: "Best Executed",
                 Title: $"{best.PlayName}: {best.Made}/{best.Attempts} ({best.FgPct:0.0}% FG)",
-                Detail: $"Generated {best.Points} PTS — e.g. {best.SampleDescription}",
-                ActionNumber: best.SampleActionNumber,
-                Timestamp: best.SampleTimestamp));
+                Detail: $"Generated {best.Points} PTS across {best.Attempts} possessions."));
 
             var coldest = qualifiedPlays.OrderBy(p => p.FgPct).ThenByDescending(p => p.Attempts).First();
             if (!string.Equals(coldest.PlaySlug, best.PlaySlug, StringComparison.OrdinalIgnoreCase))
@@ -463,9 +461,7 @@ public static class GameBreakdownEngine
                 highlights.Add(new GameHighlightItem(
                     Badge: "Toughest Look",
                     Title: $"{coldest.PlayName}: {coldest.Made}/{coldest.Attempts} ({coldest.FgPct:0.0}% FG)",
-                    Detail: $"Coldest high-volume action ({coldest.Attempts} attempts).",
-                    ActionNumber: coldest.SampleActionNumber,
-                    Timestamp: coldest.SampleTimestamp));
+                    Detail: $"Coldest high-volume action ({coldest.Attempts} attempts)."));
             }
         }
 

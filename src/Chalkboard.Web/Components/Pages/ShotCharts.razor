@@ -178,7 +178,11 @@ else if (_options is not null)
                             <dl class="cb-shot-meta-grid">
                                 <div>
                                     <dt>Game</dt>
-                                    <dd>@FormatGameDate(_selectedShot.GameDate) (@_selectedShot.GameId)</dd>
+                                    <dd>
+                                        <a class="cb-bref-link" href="@($"/games/{_selectedShot.GameId}")" title="Open game overview">
+                                            @FormatGameDate(_selectedShot.GameDate) (@_selectedShot.GameId)
+                                        </a>
+                                    </dd>
                                 </div>
                                 <div>
                                     <dt>Clock</dt>
