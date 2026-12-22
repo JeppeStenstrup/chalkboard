@@ -1,9 +1,11 @@
 @page "/shots"
 @using Chalkboard.Core.Court
+@using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
 @inject ShotChartService ShotChartService
 @inject NbaDataIngestionService IngestionService
+@inject ChalkboardPreferences Preferences
 
 <PageTitle>NBA Shot Charts — Chalkboard</PageTitle>
 
@@ -236,6 +238,7 @@ else if (_options is not null)
     private string? _selectedZone;
     private CourtTheme _theme = CourtTheme.Chalkboard;
     private bool _isIngesting;
+    private bool _appliedDefaultTeam;
     private string? _errorMessage;
 
     private IReadOnlyList<CbSummaryItem> SummaryItems => _result is null
@@ -265,9 +268,25 @@ else if (_options is not null)
 
         _options = options;
 
-        if (_selectedTeamId is null && options.Teams.Count == 1)
+        if (!_appliedDefaultTeam && _selectedTeamId is null && options.Teams.Count > 0)
         {
-            _selectedTeamId = options.Teams[0].TeamId;
+            _appliedDefaultTeam = true;
+            var preferredTeam = options.Teams.FirstOrDefault(t =>
+                string.Equals(t.Abbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase));
+
+            if (preferredTeam is not null)
+            {
+                _selectedTeamId = preferredTeam.TeamId;
+                var teamOptResult = await ShotChartService.GetFilterOptionsAsync(_selectedTeamId);
+                if (teamOptResult.TryGetValue(out var teamOptions))
+                {
+                    _options = teamOptions;
+                }
+            }
+            else if (options.Teams.Count == 1)
+            {
+                _selectedTeamId = options.Teams[0].TeamId;
+            }
         }
 
         await ReloadShotsAsync();
