@@ -13,4 +13,7 @@ public partial class CbTable<TItem>
     [Parameter] public RenderFragment? EmptyContent { get; set; }
     [Parameter] public string EmptyText { get; set; } = "No data found.";
     [Parameter] public bool Card { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public bool StickyFirstColumn { get; set; }
+    [Parameter] public Func<TItem, string?>? RowClass { get; set; }
 }

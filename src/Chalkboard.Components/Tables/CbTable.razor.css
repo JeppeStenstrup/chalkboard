@@ -65,6 +65,49 @@
     border-bottom: none;
 }
 
+.ec-table.ec-table-compact ::deep th,
+.ec-table.ec-table-compact ::deep td {
+    padding: 0.5rem 0.65rem;
+    font-size: 0.84rem;
+}
+
+.ec-table.ec-table-compact ::deep thead th {
+    padding: 0.5rem 0.65rem;
+}
+
+.ec-table ::deep .ec-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ec-table.ec-table-sticky-first ::deep th:first-child,
+.ec-table.ec-table-sticky-first ::deep td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--ec-bg-surface);
+    box-shadow: 2px 0 0 var(--ec-border-subtle);
+}
+
+.ec-table.ec-table-sticky-first ::deep thead th:first-child {
+    z-index: 3;
+    background: var(--ec-bg-canvas);
+}
+
+.ec-table ::deep tbody tr.ec-row-nyk {
+    background: rgba(245, 132, 38, 0.08);
+}
+
+.ec-table ::deep tbody tr.ec-row-nyk:hover {
+    background: rgba(245, 132, 38, 0.14);
+}
+
+.ec-table ::deep tbody tr.ec-row-nyk td:first-child {
+    border-left: 3px solid #f58426;
+    background: color-mix(in srgb, var(--ec-bg-surface) 92%, #f58426 8%);
+}
+
 .ec-table-footer {
     padding: 0.7rem 1.1rem;
     border-top: 1px solid var(--ec-border);

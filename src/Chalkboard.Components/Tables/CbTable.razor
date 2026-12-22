@@ -31,7 +31,7 @@
     else
     {
         <div class="ec-table-responsive">
-            <table class="ec-table">
+            <table class="ec-table @(Compact ? "ec-table-compact" : "") @(StickyFirstColumn ? "ec-table-sticky-first" : "")">
                 @if (HeaderTemplate is not null)
                 {
                     <thead>
@@ -43,7 +43,8 @@
                 <tbody>
                     @foreach (var item in Items)
                     {
-                        <tr>
+                        var rowCss = RowClass?.Invoke(item);
+                        <tr class="@rowCss">
                             @RowTemplate(item)
                         </tr>
                     }
