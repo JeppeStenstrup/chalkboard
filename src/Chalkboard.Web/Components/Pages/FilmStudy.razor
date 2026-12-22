@@ -1,4 +1,6 @@
 @page "/film-study"
+@page "/film-study/{GameIdSlug}"
+@page "/film-study/{GameIdSlug}/{ActionSlug:int}"
 @using Chalkboard.Core.Court
 @using Chalkboard.Core.Nba
 @using Chalkboard.Core.Playbook
@@ -10,6 +12,7 @@
 @inject PlaybookService PlaybookService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
+@inject NavigationManager Navigation
 
 <PageTitle>Film Study — Chalkboard</PageTitle>
 
@@ -231,7 +234,7 @@ else if (_activeTab == "pbp")
                                             </a>
                                             @if (!string.IsNullOrWhiteSpace(_selectedEvent.SubType))
                                             {
-                                                <span>• @_selectedEvent.SubType</span>
+                                                <span> • @_selectedEvent.SubType</span>
                                             }
                                         </div>
                                     }
@@ -240,12 +243,12 @@ else if (_activeTab == "pbp")
                                 <div class="cb-vis-mode-tabs">
                                     <button type="button"
                                             class="cb-vis-tab @(_visualizerMode == "playbook" ? "active" : "")"
-                                            @onclick="@(() => _visualizerMode = "playbook")">
+                                            @onclick="@(() => SetVisualizerMode("playbook"))">
                                         Playbook Diagram
                                     </button>
                                     <button type="button"
                                             class="cb-vis-tab @(_visualizerMode == "court" ? "active" : "")"
-                                            @onclick="@(() => _visualizerMode = "court")">
+                                            @onclick="@(() => SetVisualizerMode("court"))">
                                         Real Shot Location @(_selectedEvent.XLegacy.HasValue ? "(Plotted)" : "(N/A)")
                                     </button>
                                 </div>
@@ -262,7 +265,8 @@ else if (_activeTab == "pbp")
                                         </div>
 
                                         <PlayAnimator @key="ActiveVisualizedPlay.Slug"
-                                                      Play="@ActiveVisualizedPlay"
+                                                      Keyframes="@ActiveVisualizedPlay.Keyframes"
+                                                      AriaLabel="@ActiveVisualizedPlay.Name"
                                                       Theme="CourtTheme.Chalkboard" />
                                     }
                                     else
@@ -491,7 +495,12 @@ else
 }
 
 @code {
+    [Parameter] public string? GameIdSlug { get; set; }
+    [Parameter] public int? ActionSlug { get; set; }
+    [SupplyParameterFromQuery(Name = "mode")] public string? ModeQuery { get; set; }
+
     private string _activeTab = "pbp";
+    private bool _isInitialized;
     private IReadOnlyList<FilmGameSummary>? _games;
     private IReadOnlyList<PlayTagOption> _playOptions = [];
     private Dictionary<string, PlaybookPlay> _playsBySlug = new(StringComparer.OrdinalIgnoreCase);
@@ -632,7 +641,48 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (string.Equals(ModeQuery, "court", StringComparison.OrdinalIgnoreCase))
+        {
+            _visualizerMode = "court";
+        }
+
         await LoadInitialDataAsync();
+        _isInitialized = true;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_isInitialized || _games is null || _games.Count == 0)
+        {
+            return;
+        }
+
+        if (string.Equals(ModeQuery, "court", StringComparison.OrdinalIgnoreCase))
+        {
+            _visualizerMode = "court";
+        }
+        else if (string.Equals(ModeQuery, "playbook", StringComparison.OrdinalIgnoreCase))
+        {
+            _visualizerMode = "playbook";
+        }
+
+        if (!string.IsNullOrWhiteSpace(GameIdSlug)
+            && !string.Equals(_selectedGameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)
+            && _games.Any(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedGameId = GameIdSlug;
+            await LoadTimelineAsync(_selectedGameId, ActionSlug);
+            return;
+        }
+
+        if (ActionSlug.HasValue && _timeline is not null && _selectedEvent?.ActionNumber != ActionSlug.Value)
+        {
+            var matched = _timeline.Events.FirstOrDefault(e => e.ActionNumber == ActionSlug.Value);
+            if (matched is not null)
+            {
+                _selectedEvent = matched;
+            }
+        }
     }
 
     private async Task LoadInitialDataAsync()
@@ -661,12 +711,16 @@ else
         _games = games;
         if (games.Count > 0)
         {
-            var preferredGame = games.FirstOrDefault(g =>
-                string.Equals(g.HomeTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(g.AwayTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+            var preferredGame = (!string.IsNullOrWhiteSpace(GameIdSlug)
+                    ? games.FirstOrDefault(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
+                    : null)
+                ?? games.FirstOrDefault(g =>
+                    string.Equals(g.HomeTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(g.AwayTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
                 ?? games[0];
             _selectedGameId = preferredGame.GameId;
-            await LoadTimelineAsync(_selectedGameId);
+            await LoadTimelineAsync(_selectedGameId, ActionSlug);
+            SyncUrl(replace: true);
         }
 
         await SearchLogAsync();
@@ -702,6 +756,32 @@ else
         _selectedPeriod = 0;
         _tagStatusMessage = null;
         await LoadTimelineAsync(_selectedGameId);
+        SyncUrl(replace: false);
+    }
+
+    private void SetVisualizerMode(string mode)
+    {
+        _visualizerMode = mode;
+        SyncUrl(replace: true);
+    }
+
+    private void SyncUrl(bool replace)
+    {
+        if (string.IsNullOrWhiteSpace(_selectedGameId))
+        {
+            return;
+        }
+
+        var path = _selectedEvent is not null
+            ? $"/film-study/{_selectedGameId}/{_selectedEvent.ActionNumber}"
+            : $"/film-study/{_selectedGameId}";
+
+        if (string.Equals(_visualizerMode, "court", StringComparison.OrdinalIgnoreCase))
+        {
+            path += "?mode=court";
+        }
+
+        Navigation.NavigateTo(path, replace: replace);
     }
 
     private void StepPrevEvent()
@@ -732,6 +812,7 @@ else
     {
         _selectedEvent = ev;
         _tagStatusMessage = null;
+        SyncUrl(replace: false);
     }
 
     private void OnPlayOptionChanged(ChangeEventArgs e)
