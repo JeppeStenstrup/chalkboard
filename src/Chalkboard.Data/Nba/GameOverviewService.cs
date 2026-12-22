@@ -38,12 +38,14 @@ public sealed record UpcomingMatchupPreviewResult(
     IReadOnlyList<MiddleOutStatRow> SeasonMiddleOutStats,
     IReadOnlyList<PlayerSeasonStatDto> AwayKeyPlayers,
     IReadOnlyList<PlayerSeasonStatDto> HomeKeyPlayers,
-    IReadOnlyList<GameListItemDto> PriorMeetings);
+    IReadOnlyList<GameListItemDto> PriorMeetings,
+    MatchupBlueprintDto? Blueprint = null);
 
 public sealed class GameOverviewService(
     ChalkboardDbContext dbContext,
     TeamStatsService teamStatsService,
-    PlayerStatsService playerStatsService)
+    PlayerStatsService playerStatsService,
+    MatchupBlueprintService blueprintService)
 {
     public async Task<Result<IReadOnlyList<GameListItemDto>>> GetGamesAsync(
         CancellationToken cancellationToken = default)
@@ -304,6 +306,14 @@ public sealed class GameOverviewService(
             ArenaCity: scheduled.ArenaCity,
             Broadcaster: scheduled.Broadcaster);
 
+        var blueprintRes = await blueprintService.GetBlueprintAsync(
+            scheduled.Season,
+            scheduled.AwayTeamAbbreviation,
+            scheduled.HomeTeamAbbreviation,
+            favoriteIsHome: false,
+            cancellationToken);
+        var blueprint = blueprintRes.TryGetValue(out var bp) ? bp : null;
+
         return Result.Success(new UpcomingMatchupPreviewResult(
             Game: dto,
             AwayTeam: awayTeam,
@@ -311,7 +321,8 @@ public sealed class GameOverviewService(
             SeasonMiddleOutStats: middleOut,
             AwayKeyPlayers: awayKey,
             HomeKeyPlayers: homeKey,
-            PriorMeetings: priorMeetings));
+            PriorMeetings: priorMeetings,
+            Blueprint: blueprint));
     }
 
     private static IReadOnlyList<MiddleOutStatRow> BuildSeasonMiddleOut(

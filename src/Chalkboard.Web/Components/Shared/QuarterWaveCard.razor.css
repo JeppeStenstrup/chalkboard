@@ -1,0 +1,123 @@
+.cb-qw-card {
+    background: var(--ec-bg-surface, #ffffff);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: var(--ec-radius-lg, 12px);
+    padding: 0.75rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.cb-qw-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.cb-qw-eyebrow {
+    display: block;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-qw-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.cb-qw-swing {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.14rem 0.48rem;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.cb-qw-legend {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    font-size: 0.72rem;
+}
+
+.cb-qw-leg {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.cb-qw-leg i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+}
+
+.cb-qw-leg i.is-fav { background: #2563eb; }
+.cb-qw-leg i.is-opp { background: #f59e0b; }
+
+.cb-qw-tag {
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.68rem;
+}
+
+.cb-qw-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    background: #f8fafc;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 8px;
+}
+
+.cb-qw-grid {
+    stroke: #e2e8f0;
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+}
+
+.cb-qw-zero {
+    stroke: #94a3b8;
+    stroke-width: 1.2;
+}
+
+.cb-qw-bar-fav { fill: #2563eb; }
+.cb-qw-bar-opp { fill: #f59e0b; }
+
+.cb-qw-val {
+    font-size: 9px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.cb-qw-val.is-fav { fill: #1e40af; }
+.cb-qw-val.is-opp { fill: #b45309; }
+
+.cb-qw-qlabel {
+    font-size: 10px;
+    font-weight: 800;
+    fill: #475569;
+}
+
+.cb-qw-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.69rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-qw-empty {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+}

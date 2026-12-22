@@ -1,0 +1,93 @@
+@using System.Globalization
+@using Chalkboard.Core.Nba
+
+<div class="cb-qw-card">
+    <div class="cb-qw-head">
+        <div>
+            <span class="cb-qw-eyebrow">Quarter-by-Quarter DNA</span>
+            <h4 class="cb-qw-title">Game Script &amp; Quarter Wave</h4>
+        </div>
+        @if (Wave is not null)
+        {
+            <span class="cb-qw-swing">@Wave.KeySwingSummary</span>
+        }
+    </div>
+
+    @if (Wave is null)
+    {
+        <p class="cb-qw-empty">Quarter-by-quarter PBP splits not yet available.</p>
+    }
+    else
+    {
+        var fav = Wave.Favorite;
+        var opp = Wave.Opponent;
+        var maxAbs = Math.Max(4.0, Wave.Points.Max(p => Math.Max(Math.Abs(p.FavoriteAvgMargin), Math.Abs(p.OpponentAvgMargin))));
+        const double zeroY = 74.0;
+        const double maxBarH = 52.0;
+
+        <div class="cb-qw-legend">
+            <span class="cb-qw-leg">
+                <i class="is-fav"></i>
+                <strong><CbAbbr Term="@fav.TeamAbbreviation" /></strong>
+                <span class="cb-qw-tag"><CbRichStatText Text="@fav.IdentityTag" /></span>
+            </span>
+            <span class="cb-qw-leg">
+                <i class="is-opp"></i>
+                <strong><CbAbbr Term="@opp.TeamAbbreviation" /></strong>
+                <span class="cb-qw-tag"><CbRichStatText Text="@opp.IdentityTag" /></span>
+            </span>
+        </div>
+
+        <svg class="cb-qw-svg" viewBox="0 0 420 148" role="img" aria-label="Quarter-by-quarter average margin comparison">
+            <!-- Subtle +/- reference lines -->
+            <line x1="16" y1="22" x2="404" y2="22" class="cb-qw-grid" />
+            <line x1="16" y1="74" x2="404" y2="74" class="cb-qw-zero" />
+            <line x1="16" y1="126" x2="404" y2="126" class="cb-qw-grid" />
+
+            @for (var i = 0; i < Wave.Points.Count; i++)
+            {
+                var pt = Wave.Points[i];
+                var cx = 66 + i * 96;
+
+                var favH = Math.Max(3.0, Math.Abs(pt.FavoriteAvgMargin) / maxAbs * maxBarH);
+                var favY = pt.FavoriteAvgMargin >= 0 ? zeroY - favH : zeroY;
+                var favLblY = pt.FavoriteAvgMargin >= 0 ? favY - 4 : favY + favH + 10;
+
+                var oppH = Math.Max(3.0, Math.Abs(pt.OpponentAvgMargin) / maxAbs * maxBarH);
+                var oppY = pt.OpponentAvgMargin >= 0 ? zeroY - oppH : zeroY;
+                var oppLblY = pt.OpponentAvgMargin >= 0 ? oppY - 4 : oppY + oppH + 10;
+
+                <g>
+                    <title>@pt.Label: @fav.TeamAbbreviation @FormatSigned(pt.FavoriteAvgMargin) vs @opp.TeamAbbreviation @FormatSigned(pt.OpponentAvgMargin)</title>
+
+                    <!-- Favorite Bar -->
+                    <rect x="@Fmt(cx - 22)" y="@Fmt(favY)" width="19" height="@Fmt(favH)" rx="4" class="cb-qw-bar-fav" />
+                    <text x="@Fmt(cx - 12.5)" y="@Fmt(favLblY)" text-anchor="middle" class="cb-qw-val is-fav">
+                        @FormatSigned(pt.FavoriteAvgMargin)
+                    </text>
+
+                    <!-- Opponent Bar -->
+                    <rect x="@Fmt(cx + 3)" y="@Fmt(oppY)" width="19" height="@Fmt(oppH)" rx="4" class="cb-qw-bar-opp" />
+                    <text x="@Fmt(cx + 12.5)" y="@Fmt(oppLblY)" text-anchor="middle" class="cb-qw-val is-opp">
+                        @FormatSigned(pt.OpponentAvgMargin)
+                    </text>
+
+                    <!-- Quarter Label -->
+                    <text x="@cx" y="143" text-anchor="middle" class="cb-qw-qlabel">@pt.Label</text>
+                </g>
+            }
+        </svg>
+
+        <div class="cb-qw-foot">
+            <span><CbAbbr Term="@fav.TeamAbbreviation" />: <strong>@fav.Blown10PtLeads</strong>/@fav.GamesWith10PtLead 10+ leads blown • <strong>@fav.ComebacksFrom10Down</strong> comebacks</span>
+            <span><CbAbbr Term="@opp.TeamAbbreviation" />: <strong>@opp.Blown10PtLeads</strong>/@opp.GamesWith10PtLead 10+ leads blown • <strong>@opp.ComebacksFrom10Down</strong> comebacks</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public MatchupQuarterWaveDto? Wave { get; set; }
+
+    private static string Fmt(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+    private static string FormatSigned(double v) => v >= 0 ? $"+{v:0.0}" : $"{v:0.0}";
+}

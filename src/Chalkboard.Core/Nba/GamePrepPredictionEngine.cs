@@ -67,7 +67,9 @@ public static class GamePrepPredictionEngine
     public static MatchupPredictionDto Predict(
         TeamMatchupSnapshotDto favorite,
         TeamMatchupSnapshotDto opponent,
-        bool favoriteIsHome)
+        bool favoriteIsHome,
+        double? spatialDelta = null,
+        string? spatialSummary = null)
     {
         // 1. Season Performance (point differential + win% signal)
         var seasonDiffGap = favorite.PointDiff - opponent.PointDiff;
@@ -95,7 +97,10 @@ public static class GamePrepPredictionEngine
         var injuryDelta = Math.Round(oppInjuryPenalty - favInjuryPenalty, 1);
         var injurySummary = BuildInjurySummary(favorite, opponent, favInjuryPenalty, oppInjuryPenalty);
 
-        var totalMargin = Math.Round(seasonDelta + formDelta + homeDelta + restDelta + injuryDelta, 1);
+        // 6. Optional Spatial Matchup Edge
+        var spatialAdj = spatialDelta.HasValue ? Math.Round(spatialDelta.Value, 1) : 0.0;
+
+        var totalMargin = Math.Round(seasonDelta + formDelta + homeDelta + restDelta + injuryDelta + spatialAdj, 1);
 
         var rawProb = 1.0 / (1.0 + Math.Exp(-totalMargin / LogisticScale));
         var favWinPct = Math.Round(Math.Clamp(rawProb * 100.0, 5.0, 95.0), 1);
@@ -119,6 +124,14 @@ public static class GamePrepPredictionEngine
             new("Rest & Schedule", restDelta, restSummary),
             new("Injury Impact", injuryDelta, injurySummary)
         };
+
+        if (spatialDelta.HasValue)
+        {
+            factors.Add(new PredictionFactorDto(
+                "Spatial Matchup",
+                spatialAdj,
+                spatialSummary ?? "Zone offense vs. defense efficiency"));
+        }
 
         return new MatchupPredictionDto(
             FavoriteWinProbabilityPct: favWinPct,

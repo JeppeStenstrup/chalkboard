@@ -150,7 +150,8 @@ public sealed record UpcomingPrepGameDto(
     TeamMatchupSnapshotDto FavoriteTeam,
     TeamMatchupSnapshotDto OpponentTeam,
     HeadToHeadSummaryDto HeadToHead,
-    MatchupPredictionDto Prediction);
+    MatchupPredictionDto Prediction,
+    MatchupBlueprintDto? Blueprint = null);
 
 public sealed record GamePrepOverviewDto(
     string Season,

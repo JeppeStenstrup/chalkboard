@@ -166,6 +166,11 @@ else if (_isUpcomingView)
                         </CbCardBody>
                     </CbCard>
 
+                    @if (_upcomingPreview.Blueprint is not null)
+                    {
+                        <MatchupBlueprintPanel Blueprint="@_upcomingPreview.Blueprint" />
+                    }
+
                     <!-- Season-to-Date Team-vs-Team Middle-Out Comparison -->
                     @if (_upcomingPreview.SeasonMiddleOutStats.Count > 0)
                     {

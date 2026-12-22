@@ -1,0 +1,28 @@
+@using Chalkboard.Core.Nba
+
+<section class="cb-blueprint-panel @(Compact ? "is-compact" : "")" aria-label="Matchup Blueprint">
+    <div class="cb-blueprint-grid">
+        <div class="cb-blueprint-left">
+            <ClashCourtCard FavoriteAttack="@Blueprint.FavoriteAttackClash"
+                            OpponentAttack="@Blueprint.OpponentAttackClash"
+                            FavoriteSpatial="@Blueprint.FavoriteSpatial"
+                            OpponentSpatial="@Blueprint.OpponentSpatial"
+                            FavoriteTeam="@Blueprint.FavoriteTeam"
+                            OpponentTeam="@Blueprint.OpponentTeam" />
+        </div>
+
+        <div class="cb-blueprint-right">
+            <QuarterWaveCard Wave="@Blueprint.QuarterWave" />
+
+            <InjuryRippleCard FavoriteTeam="@Blueprint.FavoriteTeam"
+                              OpponentTeam="@Blueprint.OpponentTeam"
+                              FavoriteRipples="@Blueprint.FavoriteInjuryRipples"
+                              OpponentRipples="@Blueprint.OpponentInjuryRipples" />
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public MatchupBlueprintDto Blueprint { get; set; } = default!;
+    [Parameter] public bool Compact { get; set; }
+}

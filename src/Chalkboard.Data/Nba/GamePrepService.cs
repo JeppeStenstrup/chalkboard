@@ -8,7 +8,9 @@ namespace Chalkboard.Data.Nba;
 
 public sealed class GamePrepService(
     ChalkboardDbContext dbContext,
-    ChalkboardPreferences preferences)
+    ChalkboardPreferences preferences,
+    PbpAnalyticsService pbpAnalyticsService,
+    MatchupBlueprintService blueprintService)
 {
     public async Task<Result<GamePrepOverviewDto>> GetOverviewAsync(
         string? teamAbbreviationOverride = null,
@@ -146,6 +148,21 @@ public sealed class GamePrepService(
         // Collect every team's known game dates (concluded + scheduled) for rest/B2B calculation
         var teamGameDates = BuildTeamGameDateLookup(teamGamesMap, allScheduled);
 
+        // Load cached PBP spatial & quarter-DNA summaries once per call
+        var spatialRes = await pbpAnalyticsService.GetLeagueSpatialSummaryAsync(latestSeason, cancellationToken);
+        var quarterRes = await pbpAnalyticsService.GetLeagueQuarterDnaAsync(latestSeason, cancellationToken);
+        var spatialSummary = spatialRes.TryGetValue(out var sp) ? sp : null;
+        var quarterDna = quarterRes.TryGetValue(out var qd) ? qd : null;
+
+        // Pre-group PlayerGameLogDto by team for fast in-memory Injury Ripple analysis
+        var logDtosByTeam = logs
+            .Where(l => !string.IsNullOrWhiteSpace(l.TeamAbbreviation))
+            .GroupBy(l => l.TeamAbbreviation.Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<PlayerGameLogDto>)g.Select(MatchupBlueprintService.MapLog).ToList(),
+                StringComparer.OrdinalIgnoreCase);
+
         // Filter upcoming games for favorite team
         var todayStr = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var upcomingForFav = allScheduled
@@ -185,8 +202,25 @@ public sealed class GamePrepService(
                 teamGameDates,
                 gamesById);
 
+            var blueprint = blueprintService.BuildBlueprint(
+                latestSeason,
+                favAbbr,
+                oppAbbr,
+                favIsHome,
+                spatialSummary,
+                quarterDna,
+                favSnapshot.Injuries,
+                oppSnapshot.Injuries,
+                logDtosByTeam.GetValueOrDefault(favAbbr, []),
+                logDtosByTeam.GetValueOrDefault(oppAbbr, []));
+
             var h2h = BuildHeadToHead(favAbbr, oppAbbr, concludedGames);
-            var prediction = GamePrepPredictionEngine.Predict(favSnapshot, oppSnapshot, favIsHome);
+            var prediction = GamePrepPredictionEngine.Predict(
+                favSnapshot,
+                oppSnapshot,
+                favIsHome,
+                blueprint.SpatialPredictionDelta,
+                blueprint.SpatialPredictionSummary);
 
             prepGames.Add(new UpcomingPrepGameDto(
                 GameId: scheduled.GameId,
@@ -201,7 +235,8 @@ public sealed class GamePrepService(
                 FavoriteTeam: favSnapshot,
                 OpponentTeam: oppSnapshot,
                 HeadToHead: h2h,
-                Prediction: prediction));
+                Prediction: prediction,
+                Blueprint: blueprint));
         }
 
         var nextGame = prepGames.FirstOrDefault();
