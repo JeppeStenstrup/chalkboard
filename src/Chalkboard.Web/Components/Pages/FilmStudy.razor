@@ -31,7 +31,7 @@
 <div class="cb-film-tabs" role="tablist">
     <button type="button"
             class="cb-film-tab @(_activeTab == "pbp" ? "active" : "")"
-            @onclick="@(() => _activeTab = "pbp")">
+            @onclick="@(() => SwitchToPbpTab())">
         Game Play-by-Play
     </button>
     <button type="button"
@@ -94,11 +94,11 @@ else if (_activeTab == "pbp")
 
             <label class="cb-film-field">
                 <span>Period</span>
-                <select class="cb-native-select" @bind="_selectedPeriod">
+                <select class="cb-native-select" value="@_selectedPeriod" @onchange="OnPeriodChanged">
                     <option value="0">All Periods</option>
                     @foreach (var period in AvailablePeriods)
                     {
-                        <option value="@period">Q@(period)</option>
+                        <option value="@period">@PlayByPlayPlayMatcher.FormatPeriod(period)</option>
                     }
                 </select>
             </label>
@@ -114,16 +114,16 @@ else if (_activeTab == "pbp")
         </div>
 
         <div class="cb-leverage-bar">
-            <button type="button" class="cb-lev-pill @(_leverageFilter == "all" ? "active" : "")" @onclick="@(() => _leverageFilter = "all")">
+            <button type="button" class="cb-lev-pill @(_leverageFilter == "all" ? "active" : "")" @onclick="@(() => SetLeverageFilter("all"))">
                 All Events
             </button>
-            <button type="button" class="cb-lev-pill @(_leverageFilter == "clutch" ? "active" : "")" @onclick="@(() => _leverageFilter = "clutch")">
+            <button type="button" class="cb-lev-pill @(_leverageFilter == "clutch" ? "active" : "")" @onclick="@(() => SetLeverageFilter("clutch"))">
                 <CbAbbr Term="Clutch" Label="Clutch Time" /> (Last 5m, &le;5 margin)
             </button>
-            <button type="button" class="cb-lev-pill @(_leverageFilter == "runs" ? "active" : "")" @onclick="@(() => _leverageFilter = "runs")">
+            <button type="button" class="cb-lev-pill @(_leverageFilter == "runs" ? "active" : "")" @onclick="@(() => SetLeverageFilter("runs"))">
                 Scoring Runs (@(_timeline?.ScoringRunEventCount ?? 0))
             </button>
-            <button type="button" class="cb-lev-pill @(_leverageFilter == "tagged" ? "active" : "")" @onclick="@(() => _leverageFilter = "tagged")">
+            <button type="button" class="cb-lev-pill @(_leverageFilter == "tagged" ? "active" : "")" @onclick="@(() => SetLeverageFilter("tagged"))">
                 Tagged Only
             </button>
         </div>
@@ -517,6 +517,9 @@ else
     [Parameter] public string? GameIdSlug { get; set; }
     [Parameter] public int? ActionSlug { get; set; }
     [SupplyParameterFromQuery(Name = "mode")] public string? ModeQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "filter")] public string? FilterQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "period")] public int? PeriodQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
 
     private string _activeTab = "pbp";
     private bool _isInitialized;
@@ -660,11 +663,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if (string.Equals(ModeQuery, "court", StringComparison.OrdinalIgnoreCase))
-        {
-            _visualizerMode = "court";
-        }
-
+        ApplyQueryParameters();
         await LoadInitialDataAsync();
         _isInitialized = true;
     }
@@ -676,14 +675,7 @@ else
             return;
         }
 
-        if (string.Equals(ModeQuery, "court", StringComparison.OrdinalIgnoreCase))
-        {
-            _visualizerMode = "court";
-        }
-        else if (string.Equals(ModeQuery, "playbook", StringComparison.OrdinalIgnoreCase))
-        {
-            _visualizerMode = "playbook";
-        }
+        ApplyQueryParameters();
 
         if (!string.IsNullOrWhiteSpace(GameIdSlug)
             && !string.Equals(_selectedGameId, GameIdSlug, StringComparison.OrdinalIgnoreCase)
@@ -701,6 +693,38 @@ else
             {
                 _selectedEvent = matched;
             }
+        }
+    }
+
+    private void ApplyQueryParameters()
+    {
+        if (string.Equals(ModeQuery, "court", StringComparison.OrdinalIgnoreCase))
+        {
+            _visualizerMode = "court";
+        }
+        else if (string.Equals(ModeQuery, "playbook", StringComparison.OrdinalIgnoreCase))
+        {
+            _visualizerMode = "playbook";
+        }
+
+        if (!string.IsNullOrWhiteSpace(FilterQuery)
+            && FilterQuery.ToLowerInvariant() is "all" or "clutch" or "runs" or "tagged")
+        {
+            _leverageFilter = FilterQuery.ToLowerInvariant();
+        }
+
+        if (PeriodQuery.HasValue && PeriodQuery.Value >= 0)
+        {
+            _selectedPeriod = PeriodQuery.Value;
+        }
+
+        if (string.Equals(TabQuery, "log", StringComparison.OrdinalIgnoreCase))
+        {
+            _activeTab = "log";
+        }
+        else if (string.Equals(TabQuery, "pbp", StringComparison.OrdinalIgnoreCase))
+        {
+            _activeTab = "pbp";
         }
     }
 
@@ -739,7 +763,6 @@ else
                 ?? games[0];
             _selectedGameId = preferredGame.GameId;
             await LoadTimelineAsync(_selectedGameId, ActionSlug);
-            SyncUrl(replace: true);
         }
 
         await SearchLogAsync();
@@ -784,6 +807,32 @@ else
         SyncUrl(replace: true);
     }
 
+    private void SetLeverageFilter(string filter)
+    {
+        _leverageFilter = filter;
+        if (_selectedEvent is null || !FilteredEvents.Any(e => e.ActionNumber == _selectedEvent.ActionNumber))
+        {
+            _selectedEvent = FilteredEvents.FirstOrDefault();
+        }
+        SyncUrl(replace: true);
+    }
+
+    private void OnPeriodChanged(ChangeEventArgs e)
+    {
+        _selectedPeriod = int.TryParse(e.Value?.ToString(), out var p) ? Math.Max(0, p) : 0;
+        if (_selectedEvent is null || !FilteredEvents.Any(ev => ev.ActionNumber == _selectedEvent.ActionNumber))
+        {
+            _selectedEvent = FilteredEvents.FirstOrDefault();
+        }
+        SyncUrl(replace: true);
+    }
+
+    private void SwitchToPbpTab()
+    {
+        _activeTab = "pbp";
+        SyncUrl(replace: true);
+    }
+
     private void SyncUrl(bool replace)
     {
         if (string.IsNullOrWhiteSpace(_selectedGameId))
@@ -795,12 +844,30 @@ else
             ? $"/film-study/{_selectedGameId}/{_selectedEvent.ActionNumber}"
             : $"/film-study/{_selectedGameId}";
 
+        var qs = new List<string>();
+        if (string.Equals(_activeTab, "log", StringComparison.OrdinalIgnoreCase))
+        {
+            qs.Add("tab=log");
+        }
         if (string.Equals(_visualizerMode, "court", StringComparison.OrdinalIgnoreCase))
         {
-            path += "?mode=court";
+            qs.Add("mode=court");
+        }
+        if (!string.Equals(_leverageFilter, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            qs.Add($"filter={Uri.EscapeDataString(_leverageFilter)}");
+        }
+        if (_selectedPeriod > 0)
+        {
+            qs.Add($"period={_selectedPeriod}");
         }
 
-        Navigation.NavigateTo(path, replace: replace);
+        var target = qs.Count > 0 ? $"{path}?{string.Join("&", qs)}" : path;
+        var currentRelative = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (!string.Equals(currentRelative, target, StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo(target, replace: replace);
+        }
     }
 
     private void StepPrevEvent()
@@ -906,6 +973,7 @@ else
     private async Task SwitchToLogTabAsync()
     {
         _activeTab = "log";
+        SyncUrl(replace: true);
         await SearchLogAsync();
     }
 

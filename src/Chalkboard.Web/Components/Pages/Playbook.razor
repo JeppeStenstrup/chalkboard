@@ -41,26 +41,34 @@ else
 
     <div class="cb-sandbox-grid">
         <!-- Left rail: Play list -->
-        <aside class="cb-play-list" aria-label="Curated NBA plays">
-            @foreach (var play in FilteredPlays)
-            {
-                var isSelected = _selectedPlay?.Slug == play.Slug;
-                <button type="button"
-                        class="cb-play-item @(isSelected ? "active" : "")"
-                        @onclick="@(() => SelectPlay(play))">
-                    <div class="cb-play-item-top">
-                        <span class="cb-play-item-name">@play.Name</span>
-                        <CbBadge Variant="@GetDifficultyVariant(play.Difficulty)">@play.Difficulty</CbBadge>
-                    </div>
-                    <div class="cb-play-item-meta">
-                        <span>@play.Category</span>
-                        @if (play.Coverages.Count > 0)
-                        {
-                            <span>• @play.Coverages.Count coverages</span>
-                        }
-                    </div>
-                </button>
-            }
+        <aside class="cb-play-rail" aria-label="Curated NBA plays">
+            <input type="text"
+                   class="cb-play-search"
+                   placeholder="Search plays..."
+                   @bind="_searchTerm"
+                   @bind:event="oninput" />
+
+            <div class="cb-play-list">
+                @foreach (var play in FilteredPlays)
+                {
+                    var isSelected = _selectedPlay?.Slug == play.Slug;
+                    <button type="button"
+                            class="cb-play-item @(isSelected ? "active" : "")"
+                            @onclick="@(() => SelectPlay(play))">
+                        <div class="cb-play-item-top">
+                            <span class="cb-play-item-name">@play.Name</span>
+                            <CbBadge Variant="@GetDifficultyVariant(play.Difficulty)">@play.Difficulty</CbBadge>
+                        </div>
+                        <div class="cb-play-item-meta">
+                            <span>@play.Category</span>
+                            @if (play.Coverages.Count > 0)
+                            {
+                                <span>• @play.Coverages.Count coverages</span>
+                            }
+                        </div>
+                    </button>
+                }
+            </div>
         </aside>
 
         <!-- Center stage: Animated half-court -->
@@ -180,10 +188,12 @@ else
 
 @code {
     [Parameter] public string? Slug { get; set; }
+    [SupplyParameterFromQuery(Name = "category")] public string? CategoryQuery { get; set; }
 
     private IReadOnlyList<PlaybookPlay> _allPlays = [];
     private List<string> _categories = ["All"];
     private string _selectedCategory = "All";
+    private string _searchTerm = string.Empty;
     private PlaybookPlay? _selectedPlay;
     private DefensiveCoverageVariant? _selectedCoverage;
     private CourtTheme _theme = CourtTheme.Chalkboard;
@@ -191,10 +201,26 @@ else
     private bool _showActions = true;
     private string? _errorMessage;
 
-    private IEnumerable<PlaybookPlay> FilteredPlays =>
-        string.Equals(_selectedCategory, "All", StringComparison.OrdinalIgnoreCase)
-            ? _allPlays
-            : _allPlays.Where(p => string.Equals(p.Category, _selectedCategory, StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<PlaybookPlay> FilteredPlays
+    {
+        get
+        {
+            IEnumerable<PlaybookPlay> query = string.Equals(_selectedCategory, "All", StringComparison.OrdinalIgnoreCase)
+                ? _allPlays
+                : _allPlays.Where(p => string.Equals(p.Category, _selectedCategory, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+            {
+                var term = _searchTerm.Trim();
+                query = query.Where(p =>
+                    p.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || p.Category.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || p.Summary.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return query;
+        }
+    }
 
     private IReadOnlyList<PlayKeyframe> ActiveKeyframes =>
         _selectedCoverage is not null && _selectedCoverage.Keyframes.Count > 0
@@ -214,6 +240,12 @@ else
 
         _allPlays = plays;
         _categories = ["All", .. plays.Select(p => p.Category).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c)];
+        if (!string.IsNullOrWhiteSpace(CategoryQuery)
+            && _categories.Any(c => string.Equals(c, CategoryQuery, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedCategory = _categories.First(c => string.Equals(c, CategoryQuery, StringComparison.OrdinalIgnoreCase));
+        }
+
         SyncSelectedPlayFromSlug();
     }
 
@@ -254,13 +286,24 @@ else
             _selectedPlay = filtered.FirstOrDefault();
             _selectedCoverage = null;
         }
+
+        NavigateToPlaybookUrl();
     }
 
     private void SelectPlay(PlaybookPlay play)
     {
         _selectedPlay = play;
         _selectedCoverage = null;
-        Navigation.NavigateTo($"/playbook/{play.Slug}", replace: true);
+        NavigateToPlaybookUrl();
+    }
+
+    private void NavigateToPlaybookUrl()
+    {
+        if (_selectedPlay is null) return;
+        var url = string.Equals(_selectedCategory, "All", StringComparison.OrdinalIgnoreCase)
+            ? $"/playbook/{_selectedPlay.Slug}"
+            : $"/playbook/{_selectedPlay.Slug}?category={Uri.EscapeDataString(_selectedCategory)}";
+        Navigation.NavigateTo(url, replace: true);
     }
 
     private void SelectCoverage(DefensiveCoverageVariant? coverage)

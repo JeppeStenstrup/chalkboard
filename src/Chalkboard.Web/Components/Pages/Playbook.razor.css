@@ -37,10 +37,40 @@
     }
 }
 
+.cb-play-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 180px);
+}
+
+.cb-play-search {
+    width: 100%;
+    padding: 0.45rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--ec-border, #cbd5e1);
+    background: var(--ec-surface-1, #ffffff);
+    color: var(--ec-text, #0f172a);
+    font-size: 0.85rem;
+}
+
 .cb-play-list {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    overflow-y: auto;
+    padding-right: 0.3rem;
+    min-height: 0;
+    flex: 1;
+}
+
+@media (max-width: 1120px) {
+    .cb-play-rail {
+        position: static;
+        max-height: 280px;
+    }
 }
 
 .cb-play-item {
