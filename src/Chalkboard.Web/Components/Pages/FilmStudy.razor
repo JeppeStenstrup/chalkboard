@@ -1,8 +1,10 @@
 @page "/film-study"
+@using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
 @inject FilmStudyService FilmStudyService
 @inject NbaDataIngestionService IngestionService
+@inject ChalkboardPreferences Preferences
 
 <PageTitle>Film Study — Chalkboard</PageTitle>
 
@@ -426,7 +428,11 @@ else
         _games = games;
         if (games.Count > 0)
         {
-            _selectedGameId = games[0].GameId;
+            var preferredGame = games.FirstOrDefault(g =>
+                string.Equals(g.HomeTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(g.AwayTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+                ?? games[0];
+            _selectedGameId = preferredGame.GameId;
             await LoadTimelineAsync(_selectedGameId);
         }
 

@@ -29,7 +29,16 @@ public static class ServiceCollectionExtensions
                 out var ingestOnStartup) && ingestOnStartup
         };
 
+        var defaultTeam = configuration[$"{ChalkboardPreferences.SectionName}:DefaultTeamAbbreviation"];
+        var preferences = new ChalkboardPreferences
+        {
+            DefaultTeamAbbreviation = string.IsNullOrWhiteSpace(defaultTeam)
+                ? ChalkboardPreferences.KnicksAbbreviation
+                : defaultTeam.Trim().ToUpperInvariant()
+        };
+
         services.AddSingleton(ingestionOptions);
+        services.AddSingleton(preferences);
         services.AddDbContext<ChalkboardDbContext>(options =>
             options.UseSqlite(connectionString));
         services.AddScoped<NbaDataIngestionService>();

@@ -1,8 +1,10 @@
 @page "/play-types"
+@using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
 @inject PlayTypePairingService PlayTypeService
 @inject NbaDataIngestionService IngestionService
+@inject ChalkboardPreferences Preferences
 
 <PageTitle>Play-Type Pairing — Chalkboard</PageTitle>
 
@@ -229,7 +231,12 @@ else if (_entities is not null)
         _entities = entities;
         if (entities.Count > 0)
         {
-            var initial = entities[0];
+            var initial = entities.FirstOrDefault(e =>
+                    string.Equals(e.EntityType, "team", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(e.TeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+                ?? entities.FirstOrDefault(e =>
+                    string.Equals(e.TeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+                ?? entities[0];
             _selectedEntityKey = initial.Key;
             await LoadBreakdownAsync(initial);
         }
