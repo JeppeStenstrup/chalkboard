@@ -74,7 +74,6 @@
                     var tipY = sy < 52.0 ? sy + 20.0 : sy - 18.0;
 
                     <g class="cb-aw-shot @(hasFilter && !isHighlighted ? "is-dim" : "")">
-                        <title>@($"{shot.PasserName} → {shot.ScorerName} • {shot.ZoneLabel} (+{shot.Points} PTS, Q{shot.Period} {shot.ClockDisplay})")</title>
                         @if (hasFilter && isHighlighted && accentColor is not null)
                         {
                             <circle cx="@Fmt(sx)" cy="@Fmt(sy)" r="9.0" fill="@accentColor" fill-opacity="0.25" />
