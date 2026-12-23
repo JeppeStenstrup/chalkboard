@@ -140,35 +140,14 @@
             </span>
         </div>
 
-        <!-- Compact Selected Passer Tracking Strip (only when a passer hub is active) -->
-        @if (SelectedPasserSummary is not null)
-        {
-            var sp = SelectedPasserSummary;
-            var ptsPerAst = sp.TotalAssists > 0 ? (double)sp.PointsCreated / sp.TotalAssists : 0.0;
-            <div class="cb-aw-passer-strip ec-mono">
-                <strong>@sp.PasserName</strong>
-                <span>@sp.TotalAssists <CbAbbr Term="AST" /> · @ptsPerAst.ToString("0.0") <CbAbbr Term="PTS" Label="pts" />/AST</span>
-                @if (sp.PotentialAstPerGame.HasValue)
-                {
-                    <span>· @sp.PotentialAstPerGame.Value.ToString("0.0") <CbAbbr Term="Pot AST" /></span>
-                }
-                @if (sp.SecondaryAstPerGame.HasValue && sp.SecondaryAstPerGame.Value > 0)
-                {
-                    <span>· @sp.SecondaryAstPerGame.Value.ToString("0.0") <CbAbbr Term="2nd AST" /></span>
-                }
-                @if (sp.AstToPassPct.HasValue)
-                {
-                    <span>· @sp.AstToPassPct.Value.ToString("0.0")% <CbAbbr Term="AST/Pass" /></span>
-                }
-            </div>
-        }
-
         <div class="cb-aw-duos">
             @for (var i = 0; i < ActiveDuos.Count; i++)
             {
                 var d = ActiveDuos[i];
                 var key = DuoKey(d.PasserName, d.ScorerName);
-                var isSelected = string.Equals(_selectedDuoKey, key, StringComparison.OrdinalIgnoreCase);
+                var isSelected = string.Equals(_selectedDuoKey, key, StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrWhiteSpace(_selectedPasser)
+                        && string.Equals(d.PasserName, _selectedPasser, StringComparison.OrdinalIgnoreCase));
                 var color = DuoPalette[i % DuoPalette.Length];
                 <button type="button"
                         class="cb-aw-duo-row @(isSelected ? "is-selected" : "")"
@@ -234,11 +213,6 @@
 
     private IReadOnlyList<AssistedShotPointDto> ActiveShots =>
         AssistWeb.Shots.Where(s => string.Equals(s.TeamAbbreviation, ActiveTeam, StringComparison.OrdinalIgnoreCase)).ToList();
-
-    private PasserSummaryDto? SelectedPasserSummary =>
-        string.IsNullOrWhiteSpace(_selectedPasser)
-            ? null
-            : ActivePassers.FirstOrDefault(p => string.Equals(p.PasserName, _selectedPasser, StringComparison.OrdinalIgnoreCase));
 
     private string AssistedPct =>
         ActiveTotalMakes > 0 ? Math.Round(ActiveAstMakes * 100.0 / ActiveTotalMakes, 0).ToString("0") : "0";
@@ -346,13 +320,18 @@
 
     private static string BuildPasserTooltip(PasserSummaryDto p)
     {
-        var baseText = $"{p.PasserName}: {p.TotalAssists} AST ({p.PointsCreated} PTS • {p.ThreePtAssists} 3PT, {p.RimAssists} Rim)";
+        var ptsPerAst = p.TotalAssists > 0 ? (double)p.PointsCreated / p.TotalAssists : 0.0;
+        var baseText = $"{p.PasserName}: {p.TotalAssists} AST ({p.PointsCreated} PTS • {ptsPerAst:0.0} pts/AST • {p.ThreePtAssists} 3PT, {p.RimAssists} Rim)";
         if (p.PotentialAstPerGame.HasValue)
         {
             baseText += $" • Season: {p.PotentialAstPerGame.Value:0.0} Pot AST";
             if (p.SecondaryAstPerGame.HasValue)
             {
                 baseText += $", {p.SecondaryAstPerGame.Value:0.0} 2nd AST";
+            }
+            if (p.AstToPassPct.HasValue)
+            {
+                baseText += $", {p.AstToPassPct.Value:0.0}% AST/Pass";
             }
         }
         return baseText;

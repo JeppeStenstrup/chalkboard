@@ -18,7 +18,9 @@ public sealed record GameListItemDto(
 public sealed record GameOverviewResult(
     GameListItemDto Game,
     GameBreakdownResult Breakdown,
-    GameDnaDto? GameDna = null);
+    GameDnaDto? GameDna = null,
+    IReadOnlyList<PlayerGameLogDto>? AwayBoxScore = null,
+    IReadOnlyList<PlayerGameLogDto>? HomeBoxScore = null);
 
 public sealed record UpcomingGameDto(
     string GameId,
@@ -269,7 +271,19 @@ public sealed class GameOverviewService(
             gameDna = gameDna with { AssistWeb = enrichedWeb };
         }
 
-        return Result.Success(new GameOverviewResult(summary, breakdown, gameDna));
+        var awayBox = logDtos
+            .Where(l => string.Equals(l.TeamAbbreviation, awayAbbr, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(l => l.Minutes)
+            .ThenByDescending(l => l.Pts)
+            .ToList();
+
+        var homeBox = logDtos
+            .Where(l => string.Equals(l.TeamAbbreviation, homeAbbr, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(l => l.Minutes)
+            .ThenByDescending(l => l.Pts)
+            .ToList();
+
+        return Result.Success(new GameOverviewResult(summary, breakdown, gameDna, awayBox, homeBox));
     }
 
     public async Task<Result<IReadOnlyList<UpcomingGameDto>>> GetUpcomingGamesAsync(

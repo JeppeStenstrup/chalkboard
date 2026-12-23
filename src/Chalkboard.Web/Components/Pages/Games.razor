@@ -503,6 +503,16 @@ else if (_games is not null)
                     </CbCardBody>
                 </CbCard>
 
+                <!-- Game Player Box Score Table -->
+                @if ((_overview.AwayBoxScore is not null && _overview.AwayBoxScore.Count > 0)
+                     || (_overview.HomeBoxScore is not null && _overview.HomeBoxScore.Count > 0))
+                {
+                    <GameBoxScoreCard AwayTeam="@game.AwayTeamAbbreviation"
+                                      HomeTeam="@game.HomeTeamAbbreviation"
+                                      AwayPlayers="@(_overview.AwayBoxScore ?? [])"
+                                      HomePlayers="@(_overview.HomeBoxScore ?? [])" />
+                }
+
                 <!-- Plays / Total Execution Breakdown & Highlights Grid -->
                 <div class="cb-game-lower-grid">
                     <CbCard>
