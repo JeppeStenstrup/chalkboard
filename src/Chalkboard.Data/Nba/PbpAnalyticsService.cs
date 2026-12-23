@@ -302,16 +302,24 @@ public sealed partial class PbpAnalyticsService(
                 : [];
 
             var passers = passersByTeam.TryGetValue(team, out var pd)
-                ? pd.OrderByDescending(k => k.Value.Count).ThenByDescending(k => k.Value.Pts).Take(4)
+                ? pd.OrderByDescending(k => k.Value.Count).ThenByDescending(k => k.Value.Pts).Take(5)
                     .Select(k =>
                     {
                         var ps = ResolvePassingStat(passingLookup, team, k.Key);
+                        var targets = duosByTeam.TryGetValue(team, out var tdd)
+                            ? tdd.Where(d => string.Equals(d.Key.Passer, k.Key, StringComparison.OrdinalIgnoreCase))
+                                .OrderByDescending(d => d.Value.Count)
+                                .Take(2)
+                                .Select(d => $"{d.Key.Scorer} ({d.Value.Count})")
+                            : [];
+                        var targetStr = string.Join(", ", targets);
                         return new PasserSummaryDto(
                             team, k.Key, k.Value.Count, k.Value.Pts, k.Value.Threes, k.Value.Rims,
                             ps?.PotentialAst,
                             ps?.SecondaryAst,
                             ps?.PassesMade,
-                            ps?.AstToPassPct is double pct ? Math.Round(pct * 100.0, 1) : null);
+                            ps?.AstToPassPct is double pct ? Math.Round(pct * 100.0, 1) : null,
+                            string.IsNullOrEmpty(targetStr) ? null : $"→ {targetStr}");
                     })
                     .ToList()
                 : [];

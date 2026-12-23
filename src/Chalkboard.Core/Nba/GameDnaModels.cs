@@ -217,7 +217,8 @@ public sealed record PasserSummaryDto(
     double? PotentialAstPerGame = null,
     double? SecondaryAstPerGame = null,
     double? PassesMadePerGame = null,
-    double? AstToPassPct = null);
+    double? AstToPassPct = null,
+    string? TopTargetsSummary = null);
 
 public sealed record AssistWebDto(
     int AwayAssistedMakes,

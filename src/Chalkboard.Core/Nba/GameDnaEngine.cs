@@ -1269,14 +1269,25 @@ public static partial class GameDnaEngine
                 .Where(kvp => string.Equals(kvp.Key.Team, abbr, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(kvp => kvp.Value.Count)
                 .ThenByDescending(kvp => kvp.Value.Pts)
-                .Take(4)
-                .Select(kvp => new PasserSummaryDto(
-                    TeamAbbreviation: abbr,
-                    PasserName: kvp.Key.Passer,
-                    TotalAssists: kvp.Value.Count,
-                    PointsCreated: kvp.Value.Pts,
-                    ThreePtAssists: kvp.Value.Threes,
-                    RimAssists: kvp.Value.Rims))
+                .Take(5)
+                .Select(kvp =>
+                {
+                    var targets = duos
+                        .Where(d => string.Equals(d.Key.Team, abbr, StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(d.Key.Passer, kvp.Key.Passer, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(d => d.Value.Count)
+                        .Take(2)
+                        .Select(d => $"{ExtractLastNameDisplay(d.Key.Scorer)} ({d.Value.Count})");
+                    var summary = string.Join(", ", targets);
+                    return new PasserSummaryDto(
+                        TeamAbbreviation: abbr,
+                        PasserName: kvp.Key.Passer,
+                        TotalAssists: kvp.Value.Count,
+                        PointsCreated: kvp.Value.Pts,
+                        ThreePtAssists: kvp.Value.Threes,
+                        RimAssists: kvp.Value.Rims,
+                        TopTargetsSummary: string.IsNullOrEmpty(summary) ? null : $"→ {summary}");
+                })
                 .ToList();
 
         return new AssistWebDto(
