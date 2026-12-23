@@ -39,14 +39,8 @@
     }
     else
     {
-        var hasFilter = !string.IsNullOrWhiteSpace(_selectedDuoKey)
-                        || !string.IsNullOrWhiteSpace(_selectedPasser)
-                        || !string.IsNullOrWhiteSpace(_selectedReceiver);
+        var hasSelectedDuo = !string.IsNullOrWhiteSpace(_selectedDuoKey);
         var filteredShots = ApplyCreationFilter(ActiveShots);
-        var highlightedCount = hasFilter ? filteredShots.Count(IsShotHighlighted) : 0;
-        var showInlineNames = hasFilter
-                              && (!string.IsNullOrWhiteSpace(_selectedPasser) || !string.IsNullOrWhiteSpace(_selectedReceiver))
-                              && highlightedCount is > 0 and <= 12;
 
         <!-- Compact Creation-Type Filter Pills -->
         @if (AvailableCreationFilters.Count > 1)
@@ -64,202 +58,189 @@
             </div>
         }
 
-        <div class="cb-aw-court-wrap">
-            <HalfCourt Theme="CourtTheme.Chalkboard" MarkerPrefix="assist" AriaLabel="@($"{ActiveTeam} assisted shot locations")">
-                <!-- Exact (X,Y) Assisted Shot Dots with Instant CSS Hover Passer → Scorer Callout -->
-                @foreach (var shot in filteredShots)
-                {
-                    var (sx, sy) = NbaCourtGeometry.ToSvg(shot.LocX, shot.LocY);
-                    var isHighlighted = IsShotHighlighted(shot);
-                    var accentColor = GetShotHighlightColor(shot);
-                    var dotOpacity = hasFilter ? (isHighlighted ? "0.95" : "0.14") : "0.86";
-                    var dotRadius = hasFilter && isHighlighted ? "5.4" : "4.0";
-                    var tipText = $"{shot.PasserName} → {shot.ScorerName} (+{shot.Points})";
-                    var tipW = Math.Clamp(tipText.Length * 5.6 + 16.0, 96.0, 210.0);
-                    var tipX = Math.Clamp(sx, tipW / 2.0 + 8.0, 532.0 - tipW / 2.0);
-                    var tipY = sy < 52.0 ? sy + 20.0 : sy - 18.0;
+        @if (hasSelectedDuo)
+        {
+            <!-- Selected Duo: Exact (X, Y) Receiver Shot Locations -->
+            var duoColor = GetSelectedDuoColor() ?? "#facc15";
+            <div class="cb-aw-court-wrap is-interactive" @onclick="ClearDuo">
+                <HalfCourt Theme="CourtTheme.Chalkboard" MarkerPrefix="assist" AriaLabel="@($"{ActiveTeam} assisted shot locations")">
+                    @foreach (var shot in filteredShots)
+                    {
+                        var (sx, sy) = NbaCourtGeometry.ToSvg(shot.LocX, shot.LocY);
+                        var isMatch = IsShotInSelectedDuo(shot);
+                        var dotOpacity = isMatch ? "0.95" : "0.14";
+                        var dotRadius = isMatch ? "5.6" : "3.6";
+                        var tipText = $"{shot.PasserName} → {shot.ScorerName} (+{shot.Points})";
+                        var tipW = Math.Clamp(tipText.Length * 5.6 + 16.0, 96.0, 210.0);
+                        var tipX = Math.Clamp(sx, tipW / 2.0 + 8.0, 532.0 - tipW / 2.0);
+                        var tipY = sy < 52.0 ? sy + 20.0 : sy - 18.0;
 
-                    <g class="cb-aw-shot @(hasFilter && !isHighlighted ? "is-dim" : "")">
-                        @if (hasFilter && isHighlighted && accentColor is not null)
-                        {
-                            <circle cx="@Fmt(sx)" cy="@Fmt(sy)" r="9.0" fill="@accentColor" fill-opacity="0.25" />
-                        }
-                        <circle cx="@Fmt(sx)" cy="@Fmt(sy)" r="@dotRadius"
-                                class="cb-aw-dot"
-                                fill="@(hasFilter && isHighlighted && accentColor is not null ? accentColor : (shot.IsThree ? "#38bdf8" : "#fb923c"))"
-                                fill-opacity="@dotOpacity"
-                                stroke="#0f172a"
-                                stroke-width="0.9" />
-                        @if (showInlineNames && isHighlighted)
-                        {
-                            var microLabel = !string.IsNullOrWhiteSpace(_selectedPasser)
-                                ? ShortName(shot.ScorerName)
-                                : ShortName(shot.PasserName);
-                            var labelY = sy < 30.0 ? sy + 14.0 : sy - 8.5;
-                            var labelX = Math.Clamp(sx, 28.0, 512.0);
-                            <g>
-                                <text x="@Fmt(labelX)" y="@Fmt(labelY)" text-anchor="middle" class="cb-aw-micro-lbl">@microLabel</text>
+                        <g class="cb-aw-shot @(isMatch ? "" : "is-dim")">
+                            @if (isMatch)
+                            {
+                                <circle cx="@Fmt(sx)" cy="@Fmt(sy)" r="9.5" fill="@duoColor" fill-opacity="0.26" />
+                            }
+                            <circle cx="@Fmt(sx)" cy="@Fmt(sy)" r="@dotRadius"
+                                    class="cb-aw-dot"
+                                    fill="@(isMatch ? duoColor : (shot.IsThree ? "#38bdf8" : "#fb923c"))"
+                                    fill-opacity="@dotOpacity"
+                                    stroke="#0f172a"
+                                    stroke-width="0.9" />
+                            <g class="cb-aw-tip" transform="translate(@Fmt(tipX), @Fmt(tipY))">
+                                <rect x="@Fmt(-tipW / 2.0)" y="-10" width="@Fmt(tipW)" height="20" rx="5" class="cb-aw-tip-bg" />
+                                <text x="0" y="3.2" text-anchor="middle" class="cb-aw-tip-txt">@tipText</text>
                             </g>
-                        }
-                        <g class="cb-aw-tip" transform="translate(@Fmt(tipX), @Fmt(tipY))">
-                            <rect x="@Fmt(-tipW / 2.0)" y="-10" width="@Fmt(tipW)" height="20" rx="5" class="cb-aw-tip-bg" />
-                            <text x="0" y="3.2" text-anchor="middle" class="cb-aw-tip-txt">@tipText</text>
                         </g>
-                    </g>
-                }
-            </HalfCourt>
-        </div>
+                    }
+                </HalfCourt>
+            </div>
+        }
+        else
+        {
+            <!-- Default: Directed Passer → Receiver Passing Network -->
+            var net = BuildPassingNetwork(filteredShots);
+            <div class="cb-aw-net-wrap">
+                <svg class="cb-aw-net-svg" viewBox="0 0 400 280" role="img" aria-label="@($"{ActiveTeam} passing network")">
+                    <defs>
+                        @for (var ci = 0; ci < Palette.Length; ci++)
+                        {
+                            var col = Palette[ci];
+                            <marker id="@($"aw-arr-{_svgUid}-{ci}")" viewBox="0 0 10 10" refX="7.5" refY="5"
+                                    markerWidth="5.2" markerHeight="5.2" orient="auto-start-reverse">
+                                <path d="M 0 1.2 L 8.5 5 L 0 8.8 z" fill="@col" />
+                            </marker>
+                        }
+                        <marker id="@($"aw-arr-{_svgUid}-muted")" viewBox="0 0 10 10" refX="7.5" refY="5"
+                                markerWidth="4.6" markerHeight="4.6" orient="auto-start-reverse">
+                            <path d="M 0 1.2 L 8.5 5 L 0 8.8 z" fill="#64748b" />
+                        </marker>
+                    </defs>
+
+                    <rect x="0" y="0" width="400" height="280" rx="12" fill="#131c2e" />
+                    <circle cx="200" cy="140" r="82" fill="none" stroke="rgba(148,163,184,0.10)" stroke-dasharray="3 4" />
+
+                    <!-- Player Nodes -->
+                    @foreach (var node in net.Nodes)
+                    {
+                        var isPassHeavy = node.AssistsGiven >= node.AssistedMakes;
+                        var nodeFill = isPassHeavy ? "#1e293b" : "#172554";
+                        var nodeStroke = isPassHeavy ? "#facc15" : "#38bdf8";
+                        var nodeTip = $"{node.DisplayName} • {node.AssistsGiven} AST · {node.AssistedMakes} FGM";
+                        var tipW = Math.Clamp(nodeTip.Length * 5.2 + 16.0, 108.0, 220.0);
+                        var tipX = Math.Clamp(node.X, tipW / 2.0 + 8.0, 392.0 - tipW / 2.0);
+                        var tipY = node.Y < 46.0 ? node.Y + node.Radius + 16.0 : node.Y - node.Radius - 14.0;
+
+                        <g class="cb-aw-node">
+                            <circle cx="@Fmt(node.X)" cy="@Fmt(node.Y)" r="@Fmt(node.Radius)"
+                                    fill="@nodeFill" stroke="@nodeStroke" stroke-width="1.8" />
+                            <text x="@Fmt(node.X)" y="@Fmt(node.Y + 3.0)" text-anchor="middle" class="cb-aw-node-num">
+                                @node.AssistsGiven/@node.AssistedMakes
+                            </text>
+                            <text x="@Fmt(node.LabelX)" y="@Fmt(node.LabelY)" text-anchor="@node.LabelAnchor" class="cb-aw-node-lbl">
+                                @node.ShortLabel
+                            </text>
+                            <g class="cb-aw-tip" transform="translate(@Fmt(tipX), @Fmt(tipY))">
+                                <rect x="@Fmt(-tipW / 2.0)" y="-10" width="@Fmt(tipW)" height="20" rx="5" class="cb-aw-tip-bg" />
+                                <text x="0" y="3.2" text-anchor="middle" class="cb-aw-tip-txt">@nodeTip</text>
+                            </g>
+                        </g>
+                    }
+
+                    <!-- Directed Passer → Receiver Arrows (painted after nodes so hover pills stay on top) -->
+                    @foreach (var edge in net.Edges)
+                    {
+                        var passer = edge.RawPasser;
+                        var scorer = edge.RawScorer;
+                        var strokeCol = edge.PaletteIdx >= 0 ? Palette[edge.PaletteIdx] : "#64748b";
+                        var markerId = edge.PaletteIdx >= 0
+                            ? $"aw-arr-{_svgUid}-{edge.PaletteIdx}"
+                            : $"aw-arr-{_svgUid}-muted";
+                        var opacity = edge.PaletteIdx >= 0 ? "0.86" : "0.42";
+                        var tipText = $"{edge.PasserLabel} → {edge.ScorerLabel} • {edge.Count} AST ({edge.Points} PTS)";
+                        var tipW = Math.Clamp(tipText.Length * 5.2 + 16.0, 118.0, 230.0);
+                        var tipX = Math.Clamp(edge.MidX, tipW / 2.0 + 8.0, 392.0 - tipW / 2.0);
+                        var tipY = Math.Clamp(edge.MidY - 12.0, 18.0, 262.0);
+
+                        <g class="cb-aw-edge" @onclick="@(() => ToggleDuo(passer, scorer))">
+                            <path d="@edge.PathD" fill="none" stroke="transparent" stroke-width="12" />
+                            <path d="@edge.PathD"
+                                  class="cb-aw-edge-line"
+                                  fill="none"
+                                  stroke="@strokeCol"
+                                  stroke-width="@Fmt(edge.StrokeWidth)"
+                                  stroke-opacity="@opacity"
+                                  stroke-linecap="round"
+                                  marker-end="@($"url(#{markerId})")" />
+                            <g class="cb-aw-tip" transform="translate(@Fmt(tipX), @Fmt(tipY))">
+                                <rect x="@Fmt(-tipW / 2.0)" y="-10" width="@Fmt(tipW)" height="20" rx="5" class="cb-aw-tip-bg" />
+                                <text x="0" y="3.2" text-anchor="middle" class="cb-aw-tip-txt">@tipText</text>
+                            </g>
+                        </g>
+                    }
+                </svg>
+            </div>
+        }
 
         <div class="cb-aw-summary-bar">
-            <span class="cb-aw-legend-dots">
-                <span class="cb-aw-leg"><i class="is-three"></i> <CbAbbr Term="3PT" /></span>
-                <span class="cb-aw-leg"><i class="is-two"></i> 2PT</span>
-            </span>
+            @if (hasSelectedDuo)
+            {
+                <span class="cb-aw-legend-dots">
+                    <span class="cb-aw-leg"><i class="is-three"></i> <CbAbbr Term="3PT" /></span>
+                    <span class="cb-aw-leg"><i class="is-two"></i> 2PT</span>
+                </span>
+            }
+            else
+            {
+                <span class="cb-aw-legend-dots">
+                    <span class="cb-aw-leg"><i class="is-passer"></i> <CbAbbr Term="AST" /></span>
+                    <span class="cb-aw-leg"><i class="is-three"></i> <CbAbbr Term="FGM" /></span>
+                </span>
+            }
             <span class="cb-aw-totals ec-mono">
                 <strong>@ActiveAstMakes/@ActiveTotalMakes</strong> <CbAbbr Term="FGM" /> (@AssistedPct%) • <strong>@ActiveAstPts</strong> <CbAbbr Term="AST PTS" />
             </span>
         </div>
 
-        <!-- Unified Passers | Receivers | Duos Toggle -->
-        <div class="cb-aw-list-head">
-            <div class="cb-aw-flip" role="tablist" aria-label="List mode">
+        <!-- Passer → Receiver Connections -->
+        <div class="cb-aw-duos">
+            @for (var i = 0; i < ActiveDuos.Count; i++)
+            {
+                var d = ActiveDuos[i];
+                var key = DuoKey(d.PasserName, d.ScorerName);
+                var isSelected = string.Equals(_selectedDuoKey, key, StringComparison.OrdinalIgnoreCase);
+                var color = Palette[i % Palette.Length];
                 <button type="button"
-                        role="tab"
-                        aria-selected="@(_listMode == "passers")"
-                        class="cb-aw-flip-btn @(_listMode == "passers" ? "active" : "")"
-                        @onclick="@(() => SwitchListMode("passers"))">
-                    Passers
+                        class="cb-aw-duo-row @(isSelected ? "is-selected" : "")"
+                        @onclick="@(() => ToggleDuo(d.PasserName, d.ScorerName))">
+                    <span class="cb-aw-duo-left">
+                        <i class="cb-aw-swatch" style="background: @color;"></i>
+                        <span class="cb-aw-duo-names">
+                            <strong>@d.PasserName</strong> → <strong>@d.ScorerName</strong>
+                        </span>
+                        @if (d.ReciprocalCount > 0)
+                        {
+                            <span class="cb-aw-recip">⇄ @d.ReciprocalCount</span>
+                        }
+                    </span>
+                    <span class="cb-aw-duo-meta ec-mono">
+                        <span class="cb-aw-pts-pill">@d.PointsCreated <CbAbbr Term="PTS" /></span>
+                        <span class="cb-aw-cnt">@d.Count <CbAbbr Term="AST" /></span>
+                        @if (d.ThreePtCount > 0)
+                        {
+                            <span>• @d.ThreePtCount <CbAbbr Term="3PT" /></span>
+                        }
+                        @if (d.RimCount > 0)
+                        {
+                            <span>• @d.RimCount Rim</span>
+                        }
+                        @if (d.MidPaintCount > 0)
+                        {
+                            <span>• @d.MidPaintCount Mid</span>
+                        }
+                    </span>
                 </button>
-                <button type="button"
-                        role="tab"
-                        aria-selected="@(_listMode == "receivers")"
-                        class="cb-aw-flip-btn @(_listMode == "receivers" ? "active" : "")"
-                        @onclick="@(() => SwitchListMode("receivers"))">
-                    Receivers
-                </button>
-                <button type="button"
-                        role="tab"
-                        aria-selected="@(_listMode == "duos")"
-                        class="cb-aw-flip-btn @(_listMode == "duos" ? "active" : "")"
-                        @onclick="@(() => SwitchListMode("duos"))">
-                    Duos
-                </button>
-            </div>
+            }
         </div>
-
-        @if (_listMode == "passers")
-        {
-            <div class="cb-aw-duos">
-                @for (var i = 0; i < ActivePassers.Count; i++)
-                {
-                    var p = ActivePassers[i];
-                    var isSelected = string.Equals(_selectedPasser, p.PasserName, StringComparison.OrdinalIgnoreCase);
-                    var color = Palette[i % Palette.Length];
-                    <button type="button"
-                            class="cb-aw-duo-row @(isSelected ? "is-selected" : "")"
-                            title="@BuildPasserTooltip(p)"
-                            @onclick="@(() => TogglePasser(p.PasserName))">
-                        <span class="cb-aw-duo-left">
-                            <i class="cb-aw-swatch" style="background: @color;"></i>
-                            <span class="cb-aw-duo-names">
-                                <strong>@p.PasserName</strong>
-                                @if (!string.IsNullOrWhiteSpace(p.TopTargetsSummary))
-                                {
-                                    <span class="cb-aw-targets">@p.TopTargetsSummary</span>
-                                }
-                            </span>
-                        </span>
-                        <span class="cb-aw-duo-meta ec-mono">
-                            <span class="cb-aw-pts-pill">@p.PointsCreated <CbAbbr Term="PTS" /></span>
-                            <span class="cb-aw-cnt">@p.TotalAssists <CbAbbr Term="AST" /></span>
-                            @if (p.PotentialAstPerGame.HasValue)
-                            {
-                                <span>• @p.PotentialAstPerGame.Value.ToString("0.0") <CbAbbr Term="Pot AST" /></span>
-                            }
-                        </span>
-                    </button>
-                }
-            </div>
-        }
-        else if (_listMode == "receivers")
-        {
-            <div class="cb-aw-duos">
-                @for (var i = 0; i < ActiveReceivers.Count; i++)
-                {
-                    var r = ActiveReceivers[i];
-                    var isSelected = string.Equals(_selectedReceiver, r.ScorerName, StringComparison.OrdinalIgnoreCase);
-                    var color = Palette[i % Palette.Length];
-                    <button type="button"
-                            class="cb-aw-duo-row @(isSelected ? "is-selected" : "")"
-                            @onclick="@(() => ToggleReceiver(r.ScorerName))">
-                        <span class="cb-aw-duo-left">
-                            <i class="cb-aw-swatch" style="background: @color;"></i>
-                            <span class="cb-aw-duo-names">
-                                <strong>@r.ScorerName</strong>
-                                @if (!string.IsNullOrWhiteSpace(r.TopFeedersSummary))
-                                {
-                                    <span class="cb-aw-targets">@r.TopFeedersSummary</span>
-                                }
-                            </span>
-                        </span>
-                        <span class="cb-aw-duo-meta ec-mono">
-                            <span class="cb-aw-pts-pill">@r.AssistedPoints <CbAbbr Term="PTS" /></span>
-                            <span class="cb-aw-cnt">@r.AssistedMakes <CbAbbr Term="FGM" /></span>
-                            @if (r.ThreePtMakes > 0)
-                            {
-                                <span>• @r.ThreePtMakes <CbAbbr Term="3PT" /></span>
-                            }
-                            @if (r.RimMakes > 0)
-                            {
-                                <span>• @r.RimMakes Rim</span>
-                            }
-                        </span>
-                    </button>
-                }
-            </div>
-        }
-        else
-        {
-            <div class="cb-aw-duos">
-                @for (var i = 0; i < ActiveDuos.Count; i++)
-                {
-                    var d = ActiveDuos[i];
-                    var key = DuoKey(d.PasserName, d.ScorerName);
-                    var isSelected = string.Equals(_selectedDuoKey, key, StringComparison.OrdinalIgnoreCase);
-                    var color = Palette[i % Palette.Length];
-                    <button type="button"
-                            class="cb-aw-duo-row @(isSelected ? "is-selected" : "")"
-                            @onclick="@(() => ToggleDuo(d.PasserName, d.ScorerName))">
-                        <span class="cb-aw-duo-left">
-                            <i class="cb-aw-swatch" style="background: @color;"></i>
-                            <span class="cb-aw-duo-names">
-                                <strong>@d.PasserName</strong> → <strong>@d.ScorerName</strong>
-                            </span>
-                            @if (d.ReciprocalCount > 0)
-                            {
-                                <span class="cb-aw-recip" title="@($"2-way chemistry: {d.ScorerName} also assisted {d.PasserName} {d.ReciprocalCount}×")">⇄ @d.ReciprocalCount</span>
-                            }
-                        </span>
-                        <span class="cb-aw-duo-meta ec-mono">
-                            <span class="cb-aw-pts-pill">@d.PointsCreated <CbAbbr Term="PTS" /></span>
-                            <span class="cb-aw-cnt">@d.Count <CbAbbr Term="AST" /></span>
-                            @if (d.ThreePtCount > 0)
-                            {
-                                <span>• @d.ThreePtCount <CbAbbr Term="3PT" /></span>
-                            }
-                            @if (d.RimCount > 0)
-                            {
-                                <span>• @d.RimCount Rim</span>
-                            }
-                            @if (d.MidPaintCount > 0)
-                            {
-                                <span>• @d.MidPaintCount Mid</span>
-                            }
-                        </span>
-                    </button>
-                }
-            </div>
-        }
     }
 </div>
 
@@ -272,12 +253,10 @@
     [Parameter] public string? CustomEyebrow { get; set; }
 
     private static readonly string[] Palette = ["#facc15", "#38bdf8", "#4ade80", "#f472b6", "#fb923c"];
+    private readonly string _svgUid = Guid.NewGuid().ToString("N")[..6];
 
     private bool _showHome;
-    private string _listMode = "passers";
     private string? _selectedDuoKey;
-    private string? _selectedPasser;
-    private string? _selectedReceiver;
     private string _creationFilter = "All";
 
     private bool EffectiveShowHome => SingleTeamMode || _showHome;
@@ -290,8 +269,6 @@
     private int ActiveTotalMakes => EffectiveShowHome ? AssistWeb.HomeTotalMakes : AssistWeb.AwayTotalMakes;
     private int ActiveAstPts => EffectiveShowHome ? AssistWeb.HomeAssistedPts : AssistWeb.AwayAssistedPts;
     private IReadOnlyList<AssistDuoDto> ActiveDuos => EffectiveShowHome ? AssistWeb.HomeDuos : AssistWeb.AwayDuos;
-    private IReadOnlyList<PasserSummaryDto> ActivePassers => EffectiveShowHome ? AssistWeb.HomePassers : AssistWeb.AwayPassers;
-    private IReadOnlyList<ReceiverSummaryDto> ActiveReceivers => EffectiveShowHome ? AssistWeb.HomeReceivers : AssistWeb.AwayReceivers;
 
     private IReadOnlyList<AssistedShotPointDto> ActiveShots =>
         AssistWeb.Shots.Where(s => string.Equals(s.TeamAbbreviation, ActiveTeam, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -334,17 +311,7 @@
     {
         _showHome = showHome;
         _selectedDuoKey = null;
-        _selectedPasser = null;
-        _selectedReceiver = null;
         _creationFilter = "All";
-    }
-
-    private void SwitchListMode(string mode)
-    {
-        _listMode = mode;
-        _selectedDuoKey = null;
-        _selectedPasser = null;
-        _selectedReceiver = null;
     }
 
     private void ToggleCreationFilter(string key) =>
@@ -353,82 +320,208 @@
     private void ToggleDuo(string passer, string scorer)
     {
         var key = DuoKey(passer, scorer);
-        _selectedPasser = null;
-        _selectedReceiver = null;
         _selectedDuoKey = string.Equals(_selectedDuoKey, key, StringComparison.OrdinalIgnoreCase) ? null : key;
     }
 
-    private void TogglePasser(string passer)
+    private void ClearDuo() => _selectedDuoKey = null;
+
+    private bool IsShotInSelectedDuo(AssistedShotPointDto shot) =>
+        !string.IsNullOrWhiteSpace(_selectedDuoKey)
+        && string.Equals(DuoKey(shot.PasserName, shot.ScorerName), _selectedDuoKey, StringComparison.OrdinalIgnoreCase);
+
+    private string? GetSelectedDuoColor()
     {
-        _selectedDuoKey = null;
-        _selectedReceiver = null;
-        _selectedPasser = string.Equals(_selectedPasser, passer, StringComparison.OrdinalIgnoreCase) ? null : passer;
-    }
-
-    private void ToggleReceiver(string receiver)
-    {
-        _selectedDuoKey = null;
-        _selectedPasser = null;
-        _selectedReceiver = string.Equals(_selectedReceiver, receiver, StringComparison.OrdinalIgnoreCase) ? null : receiver;
-    }
-
-    private bool IsShotHighlighted(AssistedShotPointDto shot)
-    {
-        if (!string.IsNullOrWhiteSpace(_selectedPasser))
+        if (string.IsNullOrWhiteSpace(_selectedDuoKey)) return null;
+        for (var i = 0; i < ActiveDuos.Count; i++)
         {
-            return string.Equals(shot.PasserName, _selectedPasser, StringComparison.OrdinalIgnoreCase);
-        }
-
-        if (!string.IsNullOrWhiteSpace(_selectedReceiver))
-        {
-            return string.Equals(shot.ScorerName, _selectedReceiver, StringComparison.OrdinalIgnoreCase);
-        }
-
-        if (!string.IsNullOrWhiteSpace(_selectedDuoKey))
-        {
-            return string.Equals(DuoKey(shot.PasserName, shot.ScorerName), _selectedDuoKey, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return true;
-    }
-
-    private string? GetShotHighlightColor(AssistedShotPointDto shot)
-    {
-        if (!string.IsNullOrWhiteSpace(_selectedPasser))
-        {
-            for (var i = 0; i < ActivePassers.Count; i++)
+            if (string.Equals(DuoKey(ActiveDuos[i].PasserName, ActiveDuos[i].ScorerName), _selectedDuoKey, StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals(ActivePassers[i].PasserName, _selectedPasser, StringComparison.OrdinalIgnoreCase))
-                {
-                    return Palette[i % Palette.Length];
-                }
+                return Palette[i % Palette.Length];
             }
         }
-
-        if (!string.IsNullOrWhiteSpace(_selectedReceiver))
-        {
-            for (var i = 0; i < ActiveReceivers.Count; i++)
-            {
-                if (string.Equals(ActiveReceivers[i].ScorerName, _selectedReceiver, StringComparison.OrdinalIgnoreCase))
-                {
-                    return Palette[i % Palette.Length];
-                }
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(_selectedDuoKey))
-        {
-            for (var i = 0; i < ActiveDuos.Count; i++)
-            {
-                if (string.Equals(DuoKey(ActiveDuos[i].PasserName, ActiveDuos[i].ScorerName), _selectedDuoKey, StringComparison.OrdinalIgnoreCase))
-                {
-                    return Palette[i % Palette.Length];
-                }
-            }
-        }
-
         return null;
     }
+
+    private sealed record NetworkNode(
+        string Key,
+        string DisplayName,
+        string ShortLabel,
+        int AssistsGiven,
+        int AssistedMakes,
+        double X,
+        double Y,
+        double Radius,
+        double LabelX,
+        double LabelY,
+        string LabelAnchor);
+
+    private sealed record NetworkEdge(
+        string RawPasser,
+        string RawScorer,
+        string PasserLabel,
+        string ScorerLabel,
+        int Count,
+        int Points,
+        int PaletteIdx,
+        double StrokeWidth,
+        string PathD,
+        double MidX,
+        double MidY);
+
+    private sealed record PassingNetwork(IReadOnlyList<NetworkNode> Nodes, IReadOnlyList<NetworkEdge> Edges);
+
+    private PassingNetwork BuildPassingNetwork(IReadOnlyList<AssistedShotPointDto> shots)
+    {
+        if (shots.Count == 0) return new PassingNetwork([], []);
+
+        // Build canonical player identity map unifying "Mitchell" and "D. Mitchell"
+        var scorerNames = shots.Select(s => s.ScorerName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var byLast = scorerNames
+            .GroupBy(ExtractLastKey, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        string ResolveCanonical(string raw)
+        {
+            if (scorerNames.Any(s => string.Equals(s, raw, StringComparison.OrdinalIgnoreCase)))
+            {
+                return scorerNames.First(s => string.Equals(s, raw, StringComparison.OrdinalIgnoreCase));
+            }
+            var lk = ExtractLastKey(raw);
+            if (byLast.TryGetValue(lk, out var matches) && matches.Count == 1)
+            {
+                return matches[0];
+            }
+            return raw.Trim();
+        }
+
+        var astGiven = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var astRec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var pairStats = new Dictionary<(string Src, string Dst), (int Count, int Pts, string RawPasser, string RawScorer)>();
+
+        foreach (var shot in shots)
+        {
+            var src = ResolveCanonical(shot.PasserName);
+            var dst = ResolveCanonical(shot.ScorerName);
+            if (string.Equals(src, dst, StringComparison.OrdinalIgnoreCase)) continue;
+
+            astGiven[src] = astGiven.GetValueOrDefault(src) + 1;
+            astRec[dst] = astRec.GetValueOrDefault(dst) + 1;
+
+            var pk = (src, dst);
+            var cur = pairStats.GetValueOrDefault(pk);
+            pairStats[pk] = (cur.Count + 1, cur.Pts + shot.Points, shot.PasserName, shot.ScorerName);
+        }
+
+        var topPlayers = astGiven.Keys.Union(astRec.Keys, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(p => astGiven.GetValueOrDefault(p) + astRec.GetValueOrDefault(p))
+            .ThenByDescending(p => astGiven.GetValueOrDefault(p))
+            .Take(8)
+            .ToList();
+
+        if (topPlayers.Count == 0) return new PassingNetwork([], []);
+
+        var playerSet = new HashSet<string>(topPlayers, StringComparer.OrdinalIgnoreCase);
+        var maxInv = topPlayers.Max(p => astGiven.GetValueOrDefault(p) + astRec.GetValueOrDefault(p));
+
+        // Disambiguate short labels if two displayed players share a last name
+        var lastCounts = topPlayers
+            .GroupBy(ExtractLastKey, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        const double cx = 200.0;
+        const double cy = 140.0;
+        const double ringR = 82.0;
+
+        var nodes = new List<NetworkNode>(topPlayers.Count);
+        var nodeMap = new Dictionary<string, NetworkNode>(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = 0; i < topPlayers.Count; i++)
+        {
+            var p = topPlayers[i];
+            var given = astGiven.GetValueOrDefault(p);
+            var rec = astRec.GetValueOrDefault(p);
+            var inv = given + rec;
+            var theta = -Math.PI / 2.0 + i * (2.0 * Math.PI / topPlayers.Count);
+            var x = cx + ringR * Math.Cos(theta);
+            var y = cy + ringR * Math.Sin(theta);
+            var r = 13.0 + (maxInv > 0 ? 6.5 * inv / maxInv : 0.0);
+
+            var cos = Math.Cos(theta);
+            var sin = Math.Sin(theta);
+            var labelDist = ringR + r + 11.0;
+            var lx = cx + labelDist * cos;
+            var ly = cy + labelDist * sin + 3.5;
+            var anchor = Math.Abs(cos) < 0.25 ? "middle" : (cos > 0 ? "start" : "end");
+            var shortLbl = lastCounts.GetValueOrDefault(ExtractLastKey(p)) > 1 ? p : ShortName(p);
+
+            var node = new NetworkNode(p, p, shortLbl, given, rec, x, y, r, lx, ly, anchor);
+            nodes.Add(node);
+            nodeMap[p] = node;
+        }
+
+        // Map top 5 duo palette colors by canonical pair
+        var duoPalette = new Dictionary<(string Src, string Dst), int>();
+        for (var i = 0; i < ActiveDuos.Count; i++)
+        {
+            var src = ResolveCanonical(ActiveDuos[i].PasserName);
+            var dst = ResolveCanonical(ActiveDuos[i].ScorerName);
+            duoPalette.TryAdd((src, dst), i % Palette.Length);
+        }
+
+        var visiblePairs = pairStats
+            .Where(kvp => playerSet.Contains(kvp.Key.Src) && playerSet.Contains(kvp.Key.Dst))
+            .OrderBy(kvp => kvp.Value.Count) // draw stronger edges on top
+            .ToList();
+
+        var maxCount = visiblePairs.Count > 0 ? visiblePairs.Max(kvp => kvp.Value.Count) : 1;
+        var edges = new List<NetworkEdge>(visiblePairs.Count);
+
+        foreach (var ((srcKey, dstKey), st) in visiblePairs)
+        {
+            var src = nodeMap[srcKey];
+            var dst = nodeMap[dstKey];
+            var dx = dst.X - src.X;
+            var dy = dst.Y - src.Y;
+            var dist = double.Hypot(dx, dy);
+            if (dist < 1.0) continue;
+
+            var ux = dx / dist;
+            var uy = dy / dist;
+            var px = -uy;
+            var py = ux;
+
+            var hasRecip = pairStats.ContainsKey((dstKey, srcKey));
+            var bend = hasRecip ? 22.0 : 10.0;
+            var qx = (src.X + dst.X) / 2.0 + px * bend;
+            var qy = (src.Y + dst.Y) / 2.0 + py * bend;
+
+            var sDx = qx - src.X;
+            var sDy = qy - src.Y;
+            var sLen = Math.Max(1.0, double.Hypot(sDx, sDy));
+            var sx = src.X + (sDx / sLen) * (src.Radius + 2.0);
+            var sy = src.Y + (sDy / sLen) * (src.Radius + 2.0);
+
+            var eDx = dst.X - qx;
+            var eDy = dst.Y - qy;
+            var eLen = Math.Max(1.0, double.Hypot(eDx, eDy));
+            var ex = dst.X - (eDx / eLen) * (dst.Radius + 6.0);
+            var ey = dst.Y - (eDy / eLen) * (dst.Radius + 6.0);
+
+            var midX = 0.25 * sx + 0.5 * qx + 0.25 * ex;
+            var midY = 0.25 * sy + 0.5 * qy + 0.25 * ey;
+            var sw = 1.5 + (maxCount > 1 ? 3.5 * (st.Count - 1) / (maxCount - 1) : 1.5);
+            var palIdx = duoPalette.TryGetValue((srcKey, dstKey), out var ci) ? ci : -1;
+            var pathD = $"M {Fmt(sx)} {Fmt(sy)} Q {Fmt(qx)} {Fmt(qy)} {Fmt(ex)} {Fmt(ey)}";
+
+            edges.Add(new NetworkEdge(
+                st.RawPasser, st.RawScorer, src.ShortLabel, dst.ShortLabel,
+                st.Count, st.Pts, palIdx, sw, pathD, midX, midY));
+        }
+
+        return new PassingNetwork(nodes, edges);
+    }
+
+    private static string ExtractLastKey(string name) => ShortName(name).ToLowerInvariant();
 
     private static string ShortName(string name)
     {
@@ -441,25 +534,8 @@
         return parts[^1];
     }
 
-    private static string BuildPasserTooltip(PasserSummaryDto p)
-    {
-        var ptsPerAst = p.TotalAssists > 0 ? (double)p.PointsCreated / p.TotalAssists : 0.0;
-        var baseText = $"{p.PasserName}: {p.TotalAssists} AST ({p.PointsCreated} PTS • {ptsPerAst:0.0} pts/AST • {p.ThreePtAssists} 3PT, {p.RimAssists} Rim)";
-        if (p.PotentialAstPerGame.HasValue)
-        {
-            baseText += $" • Season: {p.PotentialAstPerGame.Value:0.0} Pot AST";
-            if (p.SecondaryAstPerGame.HasValue)
-            {
-                baseText += $", {p.SecondaryAstPerGame.Value:0.0} 2nd AST";
-            }
-            if (p.AstToPassPct.HasValue)
-            {
-                baseText += $", {p.AstToPassPct.Value:0.0}% AST/Pass";
-            }
-        }
-        return baseText;
-    }
+    private static string DuoKey(string passer, string scorer) =>
+        $"{ExtractLastKey(passer)}|{ExtractLastKey(scorer)}";
 
-    private static string DuoKey(string passer, string scorer) => $"{passer}|{scorer}";
     private static string Fmt(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 }
