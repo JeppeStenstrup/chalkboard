@@ -13,14 +13,14 @@
                     role="tab"
                     aria-selected="@(!_showHome)"
                     class="cb-rg-flip-btn @(!_showHome ? "active" : "")"
-                    @onclick="@(() => _showHome = false)">
+                    @onclick="@(() => SwitchTeam(false))">
                 <CbAbbr Term="@AwayTeam" />
             </button>
             <button type="button"
                     role="tab"
                     aria-selected="@_showHome"
                     class="cb-rg-flip-btn @(_showHome ? "active" : "")"
-                    @onclick="@(() => _showHome = true)">
+                    @onclick="@(() => SwitchTeam(true))">
                 <CbAbbr Term="@HomeTeam" />
             </button>
         </div>
@@ -33,6 +33,39 @@
     else
     {
         var totalSec = Math.Max(1.0, Rotations.TotalGameSeconds);
+        var selectedUnit = GetSelectedUnit();
+
+        <!-- Aligned Mini Score-Margin Ribbon -->
+        @if (ScoreFlow is not null && ScoreFlow.Points.Count >= 2)
+        {
+            var maxMargin = Math.Max(8, ScoreFlow.MaxAbsMargin);
+            const double w = 400.0;
+            const double zeroY = 14.0;
+            const double halfH = 12.0;
+            var polyPts = string.Join(" ", ScoreFlow.Points.Select(p =>
+            {
+                var px = Math.Clamp(p.ElapsedSeconds / totalSec, 0.0, 1.0) * w;
+                var marginForTeam = _showHome ? p.HomeMargin : -p.HomeMargin;
+                var py = zeroY - (marginForTeam / (double)maxMargin) * halfH;
+                return $"{Fmt(px)},{Fmt(py)}";
+            }));
+            var areaPts = $"0,{Fmt(zeroY)} {polyPts} {Fmt(w)},{Fmt(zeroY)}";
+
+            <div class="cb-rg-ribbon-row">
+                <span class="cb-rg-ribbon-lbl">Margin</span>
+                <svg class="cb-rg-ribbon-svg" viewBox="0 0 400 28" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                        <clipPath id="@_posClipId"><rect x="0" y="0" width="400" height="14" /></clipPath>
+                        <clipPath id="@_negClipId"><rect x="0" y="14" width="400" height="14" /></clipPath>
+                    </defs>
+                    <line x1="0" y1="14" x2="400" y2="14" stroke="#cbd5e1" stroke-width="0.8" />
+                    <polygon points="@areaPts" clip-path="url(#@_posClipId)" fill="rgba(22, 163, 74, 0.26)" />
+                    <polygon points="@areaPts" clip-path="url(#@_negClipId)" fill="rgba(239, 68, 68, 0.26)" />
+                    <polyline points="@polyPts" fill="none" stroke="#334155" stroke-width="1.1" />
+                </svg>
+                <span class="cb-rg-ribbon-lbl is-right"><CbAbbr Term="@ActiveTeam" /></span>
+            </div>
+        }
 
         <div class="cb-rg-axis-row">
             <span class="cb-rg-col-name">Player</span>
@@ -48,14 +81,16 @@
                     </span>
                 }
             </div>
-            <span class="cb-rg-col-stat"><CbAbbr Term="MIN" Description="Minutes Played in this game." /> / <CbAbbr Term="+/-" /></span>
+            <span class="cb-rg-col-stat"><CbAbbr Term="PTS" /> · <CbAbbr Term="MIN" Description="Minutes Played in this game." /> · <CbAbbr Term="+/-" /></span>
         </div>
 
         <div class="cb-rg-rows">
             @foreach (var row in ActiveRows)
             {
-                <div class="cb-rg-row">
-                    <div class="cb-rg-player" title="@row.DisplayName">
+                var isUnitMember = selectedUnit is not null && selectedUnit.PlayerKeys.Contains(row.PlayerKey, StringComparer.OrdinalIgnoreCase);
+                var isDimmed = selectedUnit is not null && !isUnitMember;
+                <div class="cb-rg-row @(isUnitMember ? "is-unit-member" : "") @(isDimmed ? "is-dimmed" : "")">
+                    <div class="cb-rg-player" title="@($"{row.DisplayName} • {row.Points} PTS, {row.Fouls} PF, longest shift {row.LongestStintMinutes:0.0}m")">
                         <span class="cb-rg-pname">@row.DisplayName</span>
                         @if (row.IsStarter)
                         {
@@ -64,6 +99,10 @@
                         @if (row.IsCloser)
                         {
                             <span class="cb-rg-tag is-close" title="Closed the game">C</span>
+                        }
+                        @if (row.Fouls >= 4)
+                        {
+                            <span class="cb-rg-tag is-foul" title="@($"{row.Fouls} personal fouls")">@(row.Fouls)PF</span>
                         }
                     </div>
 
@@ -75,21 +114,54 @@
                             <span class="cb-rg-qtick" style="left: @($"{Fmt(tickPct)}%");"></span>
                         }
 
-                        @foreach (var st in row.Stints)
+                        <!-- Selected 5-man unit shared-floor window shading -->
+                        @if (selectedUnit is not null && isUnitMember)
                         {
+                            @foreach (var win in selectedUnit.Windows)
+                            {
+                                var wLeft = Math.Clamp(win.StartElapsedSec / totalSec * 100.0, 0.0, 99.4);
+                                var wWidth = Math.Min(Math.Max(0.6, (win.EndElapsedSec - win.StartElapsedSec) / totalSec * 100.0), 100.0 - wLeft);
+                                <span class="cb-rg-unit-shade" style="left: @($"{Fmt(wLeft)}%"); width: @($"{Fmt(wWidth)}%");"></span>
+                            }
+                        }
+
+                        @for (var si = 0; si < row.Stints.Count; si++)
+                        {
+                            var stintIdx = si;
+                            var st = row.Stints[stintIdx];
                             var leftPct = Math.Clamp(st.StartElapsedSec / totalSec * 100.0, 0.0, 99.4);
                             var maxWidth = Math.Max(0.6, 100.0 - leftPct);
                             var rawWidth = Math.Max(0.6, (st.EndElapsedSec - st.StartElapsedSec) / totalSec * 100.0);
                             var widthPct = Math.Min(rawWidth, maxWidth);
-                            var stCss = st.PlusMinus > 0 ? "is-pos" : st.PlusMinus < 0 ? "is-neg" : "is-even";
+                            var stCss = GetStintIntensityClass(st.PlusMinus);
                             var pmStr = st.PlusMinus > 0 ? $"+{st.PlusMinus}" : st.PlusMinus.ToString();
-                            <span class="cb-rg-stint @stCss"
-                                  style="left: @($"{Fmt(leftPct)}%"); width: @($"{Fmt(widthPct)}%");"
-                                  title="@($"{row.DisplayName} • Q{st.Period} • {pmStr} +/-")"></span>
+                            var isSel = _selectedStint is not null
+                                && string.Equals(_selectedStint.PlayerKey, row.PlayerKey, StringComparison.OrdinalIgnoreCase)
+                                && _selectedStint.Index == stintIdx;
+                            <button type="button"
+                                    class="cb-rg-stint @stCss @(isSel ? "is-selected" : "")"
+                                    style="left: @($"{Fmt(leftPct)}%"); width: @($"{Fmt(widthPct)}%");"
+                                    title="@($"{row.DisplayName} • Q{st.Period} {st.StartClock}–{st.EndClock} • {pmStr} +/- • {st.PlayerPts} PTS ({st.PlayerFgm}/{st.PlayerFga} FG) • Click to inspect")"
+                                    @onclick="@(() => SelectStint(row, stintIdx, st))">
+                                @if (widthPct >= 7.0 && st.PlusMinus != 0)
+                                {
+                                    <span class="cb-rg-stint-lbl">@pmStr</span>
+                                }
+                            </button>
+                        }
+
+                        <!-- Foul Markers on Stint Track -->
+                        @foreach (var fp in row.FoulPins)
+                        {
+                            var fLeft = Math.Clamp(fp.ElapsedSeconds / totalSec * 100.0, 0.5, 99.0);
+                            <span class="cb-rg-foul-dot @(fp.IsFoulTrouble ? "is-trouble" : "")"
+                                  style="left: @($"{Fmt(fLeft)}%");"
+                                  title="@($"{row.DisplayName} • Q{fp.Period} {fp.ClockDisplay} • Foul #{fp.FoulNumber}{(fp.IsFoulTrouble ? " (Foul Trouble)" : "")}")"></span>
                         }
                     </div>
 
                     <div class="cb-rg-stat ec-mono">
+                        <span class="cb-rg-pts">@row.Points</span>
                         <span>@row.TotalMinutes.ToString("0")m</span>
                         <span class="@(row.GamePlusMinus >= 0 ? "is-pos-txt" : "is-neg-txt")">
                             @(row.GamePlusMinus >= 0 ? $"+{row.GamePlusMinus}" : $"{row.GamePlusMinus}")
@@ -99,24 +171,145 @@
             }
         </div>
 
-        <div class="cb-rg-legend">
-            <span><i class="is-pos"></i> + Stint</span>
-            <span><i class="is-even"></i> Even</span>
-            <span><i class="is-neg"></i> - Stint</span>
-            <span><strong><CbAbbr Term="S" /></strong> Starter • <strong><CbAbbr Term="C" /></strong> Closer</span>
+        <!-- Click-a-Stint Micro-Inspector -->
+        @if (_selectedStint is not null)
+        {
+            var st = _selectedStint.Stint;
+            var durMin = Math.Round((st.EndElapsedSec - st.StartElapsedSec) / 60.0, 1);
+            var pmStr = st.PlusMinus > 0 ? $"+{st.PlusMinus}" : st.PlusMinus.ToString();
+            <div class="cb-rg-inspector">
+                <span>
+                    <strong>@_selectedStint.PlayerName</strong> •
+                    @(st.Period <= 4 ? $"Q{st.Period}" : $"OT{st.Period - 4}") @st.StartClock–@st.EndClock (@durMin.ToString("0.0")m) •
+                    Team <strong class="@(st.PlusMinus >= 0 ? "is-pos-txt" : "is-neg-txt")">@pmStr</strong> (@st.TeamPts–@st.OppPts) •
+                    <strong>@st.PlayerPts <CbAbbr Term="PTS" /></strong> (@st.PlayerFgm/@st.PlayerFga <CbAbbr Term="FG" />)
+                    @if (st.PlayerAst > 0)
+                    {
+                        <span> • @st.PlayerAst <CbAbbr Term="AST" /></span>
+                    }
+                    @if (st.PlayerPf > 0)
+                    {
+                        <span> • @st.PlayerPf <CbAbbr Term="PF" /></span>
+                    }
+                </span>
+                <button type="button" class="cb-rg-clear-btn" @onclick="@(() => _selectedStint = null)">×</button>
+            </div>
+        }
+
+        <!-- Interactive 5-Man Lineup Units -->
+        @if (ActiveSummary.KeyUnits.Count > 0)
+        {
+            <div class="cb-rg-units">
+                <div class="cb-rg-units-head">
+                    <span>Key 5-Man Units <span class="cb-rg-units-hint">(click to highlight on timeline)</span></span>
+                    @if (_selectedUnitLabel is not null)
+                    {
+                        <button type="button" class="cb-rg-clear-link" @onclick="@(() => _selectedUnitLabel = null)">Reset</button>
+                    }
+                </div>
+                <div class="cb-rg-unit-chips">
+                    @foreach (var u in ActiveSummary.KeyUnits)
+                    {
+                        var isSel = string.Equals(_selectedUnitLabel, u.Label, StringComparison.OrdinalIgnoreCase);
+                        var pmStr = u.PlusMinus > 0 ? $"+{u.PlusMinus}" : u.PlusMinus.ToString();
+                        <button type="button"
+                                class="cb-rg-unit-chip @(isSel ? "is-selected" : "")"
+                                @onclick="@(() => ToggleUnit(u.Label))">
+                            <div class="cb-rg-unit-top">
+                                <span class="cb-rg-unit-lbl">@u.Label</span>
+                                <span class="ec-mono @(u.PlusMinus >= 0 ? "is-pos-txt" : "is-neg-txt")"><strong>@pmStr</strong> (@u.TotalMinutes.ToString("0.0")m)</span>
+                            </div>
+                            <div class="cb-rg-unit-names">@string.Join(" · ", u.PlayerNames)</div>
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Starters vs Bench + Gas Tank + Legend -->
+        <div class="cb-rg-footer">
+            <div class="cb-rg-split-badges">
+                <span class="cb-rg-split-pill">
+                    Starters: <strong>@ActiveSummary.StartersPts <CbAbbr Term="PTS" /></strong>
+                </span>
+                <span class="cb-rg-split-pill">
+                    Bench: <strong>@ActiveSummary.BenchPts <CbAbbr Term="PTS" /></strong>
+                </span>
+                @if (!string.IsNullOrWhiteSpace(ActiveSummary.GasTankPlayer))
+                {
+                    <span class="cb-rg-split-pill" title="Longest uninterrupted shift on the floor">
+                        Ironman: <strong>@ActiveSummary.GasTankPlayer</strong> (@ActiveSummary.GasTankMinutes.ToString("0.0")m straight)
+                    </span>
+                }
+            </div>
+
+            <div class="cb-rg-legend">
+                <span><i class="is-pos"></i> + Stint</span>
+                <span><i class="is-neg"></i> - Stint</span>
+                <span><i class="is-foul-leg"></i> Foul</span>
+                <span><strong><CbAbbr Term="S" /></strong> Starter • <strong><CbAbbr Term="C" /></strong> Closer</span>
+            </div>
         </div>
     }
 </div>
 
 @code {
     [Parameter, EditorRequired] public RotationGanttDto Rotations { get; set; } = default!;
+    [Parameter] public ScoreFlowRiverDto? ScoreFlow { get; set; }
     [Parameter] public string AwayTeam { get; set; } = string.Empty;
     [Parameter] public string HomeTeam { get; set; } = string.Empty;
 
-    private bool _showHome = true;
+    private sealed record SelectedStintInfo(string PlayerKey, string PlayerName, int Index, PlayerStintDto Stint);
 
+    private readonly string _posClipId = $"rg-pos-{Guid.NewGuid():N}";
+    private readonly string _negClipId = $"rg-neg-{Guid.NewGuid():N}";
+    private bool _showHome = true;
+    private SelectedStintInfo? _selectedStint;
+    private string? _selectedUnitLabel;
+
+    private string ActiveTeam => _showHome ? HomeTeam : AwayTeam;
     private IReadOnlyList<PlayerRotationRowDto> ActiveRows =>
         _showHome ? Rotations.HomeRows : Rotations.AwayRows;
+    private TeamRotationSummaryDto ActiveSummary =>
+        _showHome ? Rotations.HomeSummary : Rotations.AwaySummary;
+
+    private void SwitchTeam(bool showHome)
+    {
+        _showHome = showHome;
+        _selectedStint = null;
+        _selectedUnitLabel = null;
+    }
+
+    private void SelectStint(PlayerRotationRowDto row, int index, PlayerStintDto stint)
+    {
+        if (_selectedStint is not null
+            && string.Equals(_selectedStint.PlayerKey, row.PlayerKey, StringComparison.OrdinalIgnoreCase)
+            && _selectedStint.Index == index)
+        {
+            _selectedStint = null;
+            return;
+        }
+        _selectedStint = new SelectedStintInfo(row.PlayerKey, row.DisplayName, index, stint);
+    }
+
+    private void ToggleUnit(string label) =>
+        _selectedUnitLabel = string.Equals(_selectedUnitLabel, label, StringComparison.OrdinalIgnoreCase) ? null : label;
+
+    private LineupUnitDto? GetSelectedUnit() =>
+        string.IsNullOrWhiteSpace(_selectedUnitLabel)
+            ? null
+            : ActiveSummary.KeyUnits.FirstOrDefault(u => string.Equals(u.Label, _selectedUnitLabel, StringComparison.OrdinalIgnoreCase));
+
+    private static string GetStintIntensityClass(int pm) => pm switch
+    {
+        >= 10 => "is-pos-3",
+        >= 5 => "is-pos-2",
+        >= 1 => "is-pos-1",
+        <= -10 => "is-neg-3",
+        <= -5 => "is-neg-2",
+        <= -1 => "is-neg-1",
+        _ => "is-even"
+    };
 
     private static string Fmt(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 }

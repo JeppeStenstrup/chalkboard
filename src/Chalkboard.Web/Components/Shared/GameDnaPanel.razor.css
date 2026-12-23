@@ -12,6 +12,7 @@
     align-items: start;
 }
 
+.cb-gdna-left,
 .cb-gdna-right {
     display: flex;
     flex-direction: column;

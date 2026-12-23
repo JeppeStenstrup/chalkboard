@@ -6,26 +6,29 @@
 <div class="cb-aw-card">
     <div class="cb-aw-head">
         <div>
-            <span class="cb-aw-eyebrow">Playmaking Connections</span>
-            <h4 class="cb-aw-title">Assist-Web Mini-Court (@AssistedPct% <CbAbbr Term="AST" />)</h4>
+            <span class="cb-aw-eyebrow">@(CustomEyebrow ?? "Playmaking Connections")</span>
+            <h4 class="cb-aw-title">@(CustomTitle ?? "Assist-Web Mini-Court") (@AssistedPct% <CbAbbr Term="AST" />)</h4>
         </div>
 
-        <div class="cb-aw-flip" role="tablist" aria-label="Assist web team">
-            <button type="button"
-                    role="tab"
-                    aria-selected="@(!_showHome)"
-                    class="cb-aw-flip-btn @(!_showHome ? "active" : "")"
-                    @onclick="@(() => SwitchTeam(false))">
-                <CbAbbr Term="@AwayTeam" />
-            </button>
-            <button type="button"
-                    role="tab"
-                    aria-selected="@_showHome"
-                    class="cb-aw-flip-btn @(_showHome ? "active" : "")"
-                    @onclick="@(() => SwitchTeam(true))">
-                <CbAbbr Term="@HomeTeam" />
-            </button>
-        </div>
+        @if (!SingleTeamMode)
+        {
+            <div class="cb-aw-flip" role="tablist" aria-label="Assist web team">
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(!_showHome)"
+                        class="cb-aw-flip-btn @(!_showHome ? "active" : "")"
+                        @onclick="@(() => SwitchTeam(false))">
+                    <CbAbbr Term="@AwayTeam" />
+                </button>
+                <button type="button"
+                        role="tab"
+                        aria-selected="@_showHome"
+                        class="cb-aw-flip-btn @(_showHome ? "active" : "")"
+                        @onclick="@(() => SwitchTeam(true))">
+                    <CbAbbr Term="@HomeTeam" />
+                </button>
+            </div>
+        }
     </div>
 
     @if (ActiveDuos.Count == 0 && ActiveShots.Count == 0)
@@ -176,6 +179,9 @@
     [Parameter, EditorRequired] public AssistWebDto AssistWeb { get; set; } = default!;
     [Parameter] public string AwayTeam { get; set; } = string.Empty;
     [Parameter] public string HomeTeam { get; set; } = string.Empty;
+    [Parameter] public bool SingleTeamMode { get; set; }
+    [Parameter] public string? CustomTitle { get; set; }
+    [Parameter] public string? CustomEyebrow { get; set; }
 
     private static readonly string[] DuoPalette = ["#facc15", "#38bdf8", "#4ade80", "#f472b6", "#fb923c"];
 

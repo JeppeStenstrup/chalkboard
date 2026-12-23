@@ -1,0 +1,90 @@
+@using System.Globalization
+@using Chalkboard.Core.Nba
+
+<div class="cb-ff-card">
+    <div class="cb-ff-head">
+        <div>
+            <span class="cb-ff-eyebrow">Possession Efficiency</span>
+            <h4 class="cb-ff-title">Four Factors &amp; Possession Levers</h4>
+        </div>
+        <span class="cb-ff-badge"><CbRichStatText Text="@FourFactors.KeyEdgeSummary" /></span>
+    </div>
+
+    <div class="cb-ff-mo-header">
+        <span class="cb-ff-team-lbl"><CbAbbr Term="@FourFactors.Away.TeamAbbreviation" /></span>
+        <span class="cb-ff-center-lbl">Factor</span>
+        <span class="cb-ff-team-lbl is-right"><CbAbbr Term="@FourFactors.Home.TeamAbbreviation" /></span>
+    </div>
+
+    <div class="cb-ff-rows">
+        @RenderFactorRow("eFG%", FourFactors.Away.EfgPct, FourFactors.Home.EfgPct, $"{FourFactors.Away.EfgPct:0.0}%", $"{FourFactors.Home.EfgPct:0.0}%", lowerIsBetter: false)
+        @RenderFactorRow("TOV%", FourFactors.Away.TovPct, FourFactors.Home.TovPct, $"{FourFactors.Away.TovPct:0.0}%", $"{FourFactors.Home.TovPct:0.0}%", lowerIsBetter: true)
+        @RenderFactorRow("OREB%", FourFactors.Away.OrebPct, FourFactors.Home.OrebPct, $"{FourFactors.Away.OrebPct:0.0}%", $"{FourFactors.Home.OrebPct:0.0}%", lowerIsBetter: false)
+        @RenderFactorRow("FTr", FourFactors.Away.Ftr, FourFactors.Home.Ftr, $"{FourFactors.Away.Ftr:0.0}", $"{FourFactors.Home.Ftr:0.0}", lowerIsBetter: false)
+    </div>
+
+    <div class="cb-ff-levers">
+        @RenderLeverTile("Paint PTS", FourFactors.Away.PaintPts, FourFactors.Home.PaintPts)
+        @RenderLeverTile("2nd Ch", FourFactors.Away.SecondChancePts, FourFactors.Home.SecondChancePts)
+        @RenderLeverTile("Fast Break", FourFactors.Away.FastBreakPts, FourFactors.Home.FastBreakPts)
+        @RenderLeverTile("POT", FourFactors.Away.PointsOffTurnovers, FourFactors.Home.PointsOffTurnovers)
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FourFactorsSummaryDto FourFactors { get; set; } = default!;
+
+    private RenderFragment RenderFactorRow(
+        string term,
+        double awayVal,
+        double homeVal,
+        string awayDisp,
+        string homeDisp,
+        bool lowerIsBetter) => __builder =>
+    {
+        var max = Math.Max(1.0, Math.Max(awayVal, homeVal));
+        var awayPct = Math.Clamp(awayVal / max * 100.0, 6.0, 100.0);
+        var homePct = Math.Clamp(homeVal / max * 100.0, 6.0, 100.0);
+        var awayLeads = lowerIsBetter ? awayVal < homeVal : awayVal > homeVal;
+        var homeLeads = lowerIsBetter ? homeVal < awayVal : homeVal > awayVal;
+
+        <div class="cb-ff-row">
+            <div class="cb-ff-side cb-ff-left">
+                <div class="cb-ff-track cb-ff-track-left">
+                    <div class="cb-ff-bar @(awayLeads ? "is-lead" : "is-trail")" style="width: @($"{awayPct:0.#}%")"></div>
+                </div>
+                <span class="cb-ff-val ec-mono @(awayLeads ? "is-strong" : "")">@awayDisp</span>
+            </div>
+            <div class="cb-ff-label"><CbAbbr Term="@term" /></div>
+            <div class="cb-ff-side cb-ff-right">
+                <span class="cb-ff-val ec-mono @(homeLeads ? "is-strong" : "")">@homeDisp</span>
+                <div class="cb-ff-track cb-ff-track-right">
+                    <div class="cb-ff-bar @(homeLeads ? "is-lead" : "is-trail")" style="width: @($"{homePct:0.#}%")"></div>
+                </div>
+            </div>
+        </div>
+    };
+
+    private RenderFragment RenderLeverTile(string label, int awayVal, int homeVal) => __builder =>
+    {
+        var awayLeads = awayVal > homeVal;
+        var homeLeads = homeVal > awayVal;
+        <div class="cb-ff-lever">
+            <span class="cb-ff-lever-lbl">
+                @if (BasketballGlossary.Describe(label) is not null)
+                {
+                    <CbAbbr Term="@label" />
+                }
+                else
+                {
+                    @label
+                }
+            </span>
+            <div class="cb-ff-lever-vals ec-mono">
+                <span class="@(awayLeads ? "is-lead-txt" : "")">@awayVal</span>
+                <span class="cb-ff-sep">–</span>
+                <span class="@(homeLeads ? "is-lead-txt" : "")">@homeVal</span>
+            </div>
+        </div>
+    };
+}

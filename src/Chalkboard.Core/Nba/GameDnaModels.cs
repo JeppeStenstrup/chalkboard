@@ -65,11 +65,29 @@ public sealed record ScoreFlowRiverDto(
     double? ClutchStartSec,
     double? ClutchEndSec);
 
+public sealed record StintFoulPinDto(
+    double ElapsedSeconds,
+    int Period,
+    string ClockDisplay,
+    int FoulNumber,
+    bool IsFoulTrouble);
+
 public sealed record PlayerStintDto(
     double StartElapsedSec,
     double EndElapsedSec,
     int Period,
-    int PlusMinus);
+    int PlusMinus,
+    string StartClock,
+    string EndClock,
+    int TeamPts,
+    int OppPts,
+    int PlayerPts,
+    int PlayerFgm,
+    int PlayerFga,
+    int PlayerFg3m,
+    int PlayerFg3a,
+    int PlayerAst,
+    int PlayerPf);
 
 public sealed record PlayerRotationRowDto(
     string PlayerKey,
@@ -79,13 +97,59 @@ public sealed record PlayerRotationRowDto(
     int GamePlusMinus,
     bool IsCloser,
     bool IsStarter,
-    IReadOnlyList<PlayerStintDto> Stints);
+    int Points,
+    int Fouls,
+    double LongestStintMinutes,
+    IReadOnlyList<PlayerStintDto> Stints,
+    IReadOnlyList<StintFoulPinDto> FoulPins);
+
+public sealed record LineupWindowDto(
+    double StartElapsedSec,
+    double EndElapsedSec,
+    int Period);
+
+public sealed record LineupUnitDto(
+    string Label,
+    IReadOnlyList<string> PlayerKeys,
+    IReadOnlyList<string> PlayerNames,
+    double TotalMinutes,
+    int PlusMinus,
+    int TeamPts,
+    int OppPts,
+    IReadOnlyList<LineupWindowDto> Windows);
+
+public sealed record TeamRotationSummaryDto(
+    int StartersPts,
+    int BenchPts,
+    int StartersPlusMinus,
+    int BenchPlusMinus,
+    string? GasTankPlayer,
+    double GasTankMinutes,
+    IReadOnlyList<LineupUnitDto> KeyUnits);
 
 public sealed record RotationGanttDto(
     double TotalGameSeconds,
     int MaxPeriod,
     IReadOnlyList<PlayerRotationRowDto> AwayRows,
-    IReadOnlyList<PlayerRotationRowDto> HomeRows);
+    IReadOnlyList<PlayerRotationRowDto> HomeRows,
+    TeamRotationSummaryDto AwaySummary,
+    TeamRotationSummaryDto HomeSummary);
+
+public sealed record TeamFourFactorsDto(
+    string TeamAbbreviation,
+    double EfgPct,
+    double TovPct,
+    double OrebPct,
+    double Ftr,
+    int PaintPts,
+    int SecondChancePts,
+    int FastBreakPts,
+    int PointsOffTurnovers);
+
+public sealed record FourFactorsSummaryDto(
+    TeamFourFactorsDto Away,
+    TeamFourFactorsDto Home,
+    string KeyEdgeSummary);
 
 public sealed record ZoneProcessSplitDto(
     string Label,
@@ -170,4 +234,5 @@ public sealed record GameDnaDto(
     ScoreFlowRiverDto ScoreFlow,
     RotationGanttDto Rotations,
     ProcessLuckSummaryDto ProcessLuck,
-    AssistWebDto AssistWeb);
+    AssistWebDto AssistWeb,
+    FourFactorsSummaryDto FourFactors);

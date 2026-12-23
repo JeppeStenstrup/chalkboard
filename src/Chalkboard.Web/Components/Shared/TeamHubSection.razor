@@ -331,6 +331,26 @@
             }
         </div>
     </div>
+
+    @if (Hub.SeasonAssistWeb is not null || (Hub.PlayerConsistency is not null && Hub.PlayerConsistency.Count > 0))
+    {
+        <div class="cb-hub-two-col">
+            @if (Hub.SeasonAssistWeb is not null)
+            {
+                <AssistWebCard AssistWeb="@Hub.SeasonAssistWeb"
+                               AwayTeam="@Hub.Abbreviation"
+                               HomeTeam="@Hub.Abbreviation"
+                               SingleTeamMode="true"
+                               CustomEyebrow="Season Playmaking Chemistry"
+                               CustomTitle="@($"{Hub.Abbreviation} Season Assist-Web")" />
+            }
+            @if (Hub.PlayerConsistency is not null && Hub.PlayerConsistency.Count > 0)
+            {
+                <PlayerConsistencyCard TeamAbbreviation="@Hub.Abbreviation"
+                                       Players="@Hub.PlayerConsistency" />
+            }
+        </div>
+    }
 </section>
 
 @code {

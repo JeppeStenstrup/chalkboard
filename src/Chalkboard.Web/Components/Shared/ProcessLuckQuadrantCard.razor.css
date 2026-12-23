@@ -1,0 +1,116 @@
+.cb-pq-card {
+    background: var(--ec-bg-surface, #ffffff);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: var(--ec-radius-lg, 12px);
+    padding: 0.85rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-bottom: 0.9rem;
+}
+
+.cb-pq-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.cb-pq-eyebrow {
+    display: block;
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-pq-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.cb-pq-sub {
+    font-size: 0.72rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-pq-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    background: #ffffff;
+    border-radius: 8px;
+}
+
+.cb-pq-qlabel {
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    opacity: 0.85;
+}
+
+.cb-pq-qlabel.is-contender { fill: #15803d; }
+.cb-pq-qlabel.is-hot { fill: #b45309; }
+.cb-pq-qlabel.is-sleeper { fill: #1d4ed8; }
+.cb-pq-qlabel.is-cold { fill: #475569; }
+
+.cb-pq-axis {
+    font-size: 9px;
+    font-weight: 700;
+    fill: #475569;
+}
+
+.cb-pq-dot-g { cursor: pointer; }
+
+.cb-pq-tlbl {
+    font-size: 8px;
+    font-weight: 700;
+    fill: #334155;
+}
+
+.cb-pq-tlbl.is-focus {
+    fill: #b45309;
+    font-weight: 800;
+}
+
+.cb-pq-inspector {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    background: var(--ec-bg-subtle, #f8fafc);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 8px;
+    padding: 0.4rem 0.65rem;
+    font-size: 0.77rem;
+}
+
+.cb-pq-insp-left {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.cb-pq-qbadge {
+    font-size: 0.67rem;
+    font-weight: 700;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.is-pos { color: #15803d; }
+.is-neg { color: #b91c1c; }
+
+.cb-pq-empty {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--ec-text-muted, #64748b);
+}
