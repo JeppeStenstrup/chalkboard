@@ -62,59 +62,6 @@
     margin: 0 auto;
 }
 
-.cb-aw-court-wrap.is-interactive {
-    cursor: pointer;
-}
-
-.cb-aw-net-wrap {
-    max-width: 380px;
-    width: 100%;
-    margin: 0 auto;
-}
-
-.cb-aw-net-svg {
-    width: 100%;
-    height: auto;
-    display: block;
-    border-radius: 12px;
-}
-
-/* Directed Passing Network Nodes & Arrows */
-.cb-aw-node {
-    cursor: default;
-}
-
-.cb-aw-node-num {
-    font-size: 7.5px;
-    font-weight: 800;
-    fill: #f8fafc;
-    pointer-events: none;
-}
-
-.cb-aw-node-lbl {
-    font-size: 9.5px;
-    font-weight: 700;
-    fill: #e2e8f0;
-    pointer-events: none;
-}
-
-.cb-aw-edge {
-    cursor: pointer;
-}
-
-.cb-aw-edge-line {
-    transition: stroke-opacity 120ms ease, stroke-width 120ms ease;
-}
-
-.cb-aw-edge:hover .cb-aw-edge-line {
-    stroke-opacity: 1;
-}
-
-.cb-aw-node:hover .cb-aw-tip,
-.cb-aw-edge:hover .cb-aw-tip {
-    opacity: 1;
-}
-
 /* Instant CSS Hover Tooltip on Real (X,Y) Shot Dots */
 .cb-aw-shot {
     cursor: pointer;
@@ -127,6 +74,13 @@
 .cb-aw-shot:hover .cb-aw-dot {
     stroke: #ffffff;
     stroke-width: 1.8;
+}
+
+.cb-aw-dot-pts {
+    font-size: 7px;
+    font-weight: 800;
+    fill: #0f172a;
+    pointer-events: none;
 }
 
 .cb-aw-tip {
@@ -149,33 +103,6 @@
     font-size: 9.5px;
     font-weight: 700;
     fill: #f8fafc;
-}
-
-.cb-aw-micro-lbl {
-    font-size: 8.5px;
-    font-weight: 700;
-    fill: #f8fafc;
-    paint-order: stroke;
-    stroke: rgba(15, 23, 42, 0.9);
-    stroke-width: 2.8px;
-    stroke-linejoin: round;
-    pointer-events: none;
-}
-
-.cb-aw-shot:hover .cb-aw-micro-lbl {
-    opacity: 0;
-}
-
-.cb-aw-list-head {
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-}
-
-.cb-aw-targets {
-    font-size: 0.66rem;
-    color: var(--ec-text-muted, #64748b);
-    margin-left: 0.25rem;
 }
 
 /* Summary Bar */
@@ -207,9 +134,9 @@
     border-radius: 999px;
 }
 
+.cb-aw-leg i.is-rim { background: #fb923c; }
+.cb-aw-leg i.is-mid { background: #a78bfa; }
 .cb-aw-leg i.is-three { background: #38bdf8; }
-.cb-aw-leg i.is-two { background: #fb923c; }
-.cb-aw-leg i.is-passer { background: #facc15; }
 
 .cb-aw-totals {
     color: var(--ec-text-primary, #0f172a);
@@ -246,19 +173,6 @@
     font-size: 0.61rem;
 }
 
-.cb-aw-passer-strip {
-    display: flex;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-    align-items: center;
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    border-radius: 6px;
-    padding: 0.26rem 0.5rem;
-    font-size: 0.68rem;
-    color: #1e3a8a;
-}
-
 .cb-aw-recip {
     font-size: 0.62rem;
     font-weight: 700;
@@ -269,51 +183,50 @@
     flex-shrink: 0;
 }
 
-/* Clickable Duo Rows */
+/* Ranked Duo Zone-Split Bars */
 .cb-aw-duos {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.3rem;
 }
 
-.cb-aw-duo-row {
+.cb-aw-bar-row {
     width: 100%;
     text-align: left;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.4rem;
+    flex-direction: column;
+    gap: 0.24rem;
     font-size: 0.72rem;
     background: var(--ec-bg-subtle, #f8fafc);
     border: 1px solid var(--ec-border, #e2e8f0);
-    border-radius: 6px;
-    padding: 0.28rem 0.5rem;
+    border-radius: 7px;
+    padding: 0.32rem 0.5rem;
     cursor: pointer;
     transition: border-color 120ms ease, background 120ms ease;
 }
 
-.cb-aw-duo-row:hover {
+.cb-aw-bar-row:hover {
     border-color: #94a3b8;
     background: #ffffff;
 }
 
-.cb-aw-duo-row.is-selected {
+.cb-aw-bar-row.is-selected {
     border-color: #2563eb;
     background: #eff6ff;
+}
+
+.cb-aw-bar-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
 }
 
 .cb-aw-duo-left {
     display: inline-flex;
     align-items: center;
-    gap: 0.38rem;
+    gap: 0.35rem;
     min-width: 0;
-}
-
-.cb-aw-swatch {
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    flex-shrink: 0;
 }
 
 .cb-aw-duo-names {
@@ -344,6 +257,20 @@
     font-weight: 800;
     color: #0369a1;
 }
+
+.cb-aw-bar-track {
+    height: 6px;
+    width: 100%;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    gap: 1px;
+}
+
+.cb-aw-seg.is-rim { background: #fb923c; }
+.cb-aw-seg.is-mid { background: #a78bfa; }
+.cb-aw-seg.is-three { background: #38bdf8; }
 
 .cb-aw-empty {
     margin: 0;
