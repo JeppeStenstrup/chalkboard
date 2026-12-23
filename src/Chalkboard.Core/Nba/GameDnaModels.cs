@@ -87,6 +87,14 @@ public sealed record RotationGanttDto(
     IReadOnlyList<PlayerRotationRowDto> AwayRows,
     IReadOnlyList<PlayerRotationRowDto> HomeRows);
 
+public sealed record ZoneProcessSplitDto(
+    string Label,
+    int Made,
+    int Attempts,
+    int ActualPts,
+    double ExpectedPts,
+    double PtsDelta);
+
 public sealed record TeamProcessLuckDto(
     string TeamAbbreviation,
     int Fga,
@@ -97,7 +105,10 @@ public sealed record TeamProcessLuckDto(
     double ShotMakingPtsDelta,
     double ActualEfgPct,
     double ExpectedEfgPct,
-    double EfgDelta);
+    double EfgDelta,
+    int FreeThrowPts,
+    int TotalPts,
+    IReadOnlyList<ZoneProcessSplitDto> ZoneSplits);
 
 public sealed record ProcessLuckSummaryDto(
     TeamProcessLuckDto Away,
@@ -111,7 +122,11 @@ public sealed record AssistedShotPointDto(
     string ScorerName,
     int LocX,
     int LocY,
-    bool IsThree);
+    bool IsThree,
+    int Period,
+    string ClockDisplay,
+    string ZoneLabel,
+    int Points);
 
 public sealed record AssistDuoDto(
     string TeamAbbreviation,
@@ -120,16 +135,30 @@ public sealed record AssistDuoDto(
     int Count,
     int ThreePtCount,
     int RimCount,
+    int MidPaintCount,
+    int PointsCreated,
     double AvgX,
     double AvgY);
+
+public sealed record PasserSummaryDto(
+    string TeamAbbreviation,
+    string PasserName,
+    int TotalAssists,
+    int PointsCreated,
+    int ThreePtAssists,
+    int RimAssists);
 
 public sealed record AssistWebDto(
     int AwayAssistedMakes,
     int AwayTotalMakes,
     int HomeAssistedMakes,
     int HomeTotalMakes,
+    int AwayAssistedPts,
+    int HomeAssistedPts,
     IReadOnlyList<AssistDuoDto> AwayDuos,
     IReadOnlyList<AssistDuoDto> HomeDuos,
+    IReadOnlyList<PasserSummaryDto> AwayPassers,
+    IReadOnlyList<PasserSummaryDto> HomePassers,
     IReadOnlyList<AssistedShotPointDto> Shots);
 
 public sealed record GameDnaDto(

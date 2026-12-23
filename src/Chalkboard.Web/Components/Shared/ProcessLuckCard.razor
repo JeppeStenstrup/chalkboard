@@ -66,6 +66,28 @@
                     <span class="cb-pl-val ec-mono">@t.ActualFgPts</span>
                 </div>
             </div>
+
+            @if (t.ZoneSplits.Count > 0)
+            {
+                <div class="cb-pl-zones">
+                    @foreach (var z in t.ZoneSplits)
+                    {
+                        var zCss = z.PtsDelta >= 0.8 ? "is-hot" : z.PtsDelta <= -0.8 ? "is-cold" : "is-even";
+                        var zSign = z.PtsDelta >= 0 ? $"+{z.PtsDelta:0.0}" : $"{z.PtsDelta:0.0}";
+                        <span class="cb-pl-zone-chip @zCss"
+                              title="@($"{z.Label}: {z.Made}/{z.Attempts} ({z.ActualPts} actual vs {z.ExpectedPts:0.0} expected FG pts)")">
+                            <span class="cb-pl-zname">@z.Label</span>
+                            <span class="ec-mono">@z.Made/@z.Attempts (@zSign)</span>
+                        </span>
+                    }
+                </div>
+            }
+
+            <div class="cb-pl-ft-foot">
+                <span><CbAbbr Term="FT" />: <strong>@t.FreeThrowPts</strong> <CbAbbr Term="PTS" Label="pts" /></span>
+                <span>•</span>
+                <span>Final: <strong>@t.TotalPts</strong></span>
+            </div>
         </div>
     };
 }

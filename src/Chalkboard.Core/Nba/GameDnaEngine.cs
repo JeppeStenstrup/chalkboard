@@ -732,8 +732,8 @@ public static partial class GameDnaEngine
         int homeFinal,
         LeagueSpatialSummaryDto? leagueSpatial)
     {
-        var away = ComputeTeamProcessLuck(ordered, awayAbbr, leagueSpatial);
-        var home = ComputeTeamProcessLuck(ordered, homeAbbr, leagueSpatial);
+        var away = ComputeTeamProcessLuck(ordered, awayAbbr, awayFinal, leagueSpatial);
+        var home = ComputeTeamProcessLuck(ordered, homeAbbr, homeFinal, leagueSpatial);
 
         var homeWon = homeFinal >= awayFinal;
         var winner = homeWon ? home : away;
@@ -771,6 +771,7 @@ public static partial class GameDnaEngine
     private static TeamProcessLuckDto ComputeTeamProcessLuck(
         List<GameDnaPbpInput> ordered,
         string teamAbbr,
+        int teamFinalScore,
         LeagueSpatialSummaryDto? leagueSpatial)
     {
         var fga = 0;
@@ -778,6 +779,13 @@ public static partial class GameDnaEngine
         var fg3m = 0;
         var actualPts = 0;
         var expectedPts = 0.0;
+
+        var buckets = new Dictionary<string, (int Made, int Att, int ActPts, double ExpPts)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Rim"] = (0, 0, 0, 0.0),
+            ["Paint/Mid"] = (0, 0, 0, 0.0),
+            ["3PT"] = (0, 0, 0, 0.0)
+        };
 
         foreach (var ev in ordered)
         {
@@ -790,6 +798,7 @@ public static partial class GameDnaEngine
             var isThree = ev.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
             var made = string.Equals(ev.ShotResult, "Made", StringComparison.OrdinalIgnoreCase);
             var ptVal = isThree ? 3 : 2;
+            var actShotPts = made ? ptVal : 0;
 
             if (made)
             {
@@ -806,12 +815,32 @@ public static partial class GameDnaEngine
                 ? b.FgPct
                 : FallbackZoneFgPct.GetValueOrDefault(zone, 45.0);
 
-            expectedPts += (baseFg / 100.0) * ptVal;
+            var expShotPts = (baseFg / 100.0) * ptVal;
+            expectedPts += expShotPts;
+
+            var bucketKey = zone == CourtZoneId.Rim ? "Rim" : isThree ? "3PT" : "Paint/Mid";
+            var cur = buckets[bucketKey];
+            buckets[bucketKey] = (cur.Made + (made ? 1 : 0), cur.Att + 1, cur.ActPts + actShotPts, cur.ExpPts + expShotPts);
         }
 
         var expRounded = Math.Round(expectedPts, 1);
         var actualEfg = fga > 0 ? Math.Round((fgm + 0.5 * fg3m) * 100.0 / fga, 1) : 0.0;
         var expEfg = fga > 0 ? Math.Round(expectedPts * 50.0 / fga, 1) : 0.0;
+        var ftPts = Math.Max(0, teamFinalScore - actualPts);
+
+        var zoneSplits = new[] { "Rim", "Paint/Mid", "3PT" }
+            .Select(k =>
+            {
+                var (m, a, act, exp) = buckets[k];
+                return new ZoneProcessSplitDto(
+                    Label: k,
+                    Made: m,
+                    Attempts: a,
+                    ActualPts: act,
+                    ExpectedPts: Math.Round(exp, 1),
+                    PtsDelta: Math.Round(act - exp, 1));
+            })
+            .ToList();
 
         return new TeamProcessLuckDto(
             TeamAbbreviation: teamAbbr,
@@ -823,7 +852,10 @@ public static partial class GameDnaEngine
             ShotMakingPtsDelta: Math.Round(actualPts - expRounded, 1),
             ActualEfgPct: actualEfg,
             ExpectedEfgPct: expEfg,
-            EfgDelta: Math.Round(actualEfg - expEfg, 1));
+            EfgDelta: Math.Round(actualEfg - expEfg, 1),
+            FreeThrowPts: ftPts,
+            TotalPts: teamFinalScore > 0 ? teamFinalScore : actualPts + ftPts,
+            ZoneSplits: zoneSplits);
     }
 
     // =========================================================================
@@ -837,11 +869,14 @@ public static partial class GameDnaEngine
     {
         var awayMakes = 0;
         var awayAstMakes = 0;
+        var awayAstPts = 0;
         var homeMakes = 0;
         var homeAstMakes = 0;
+        var homeAstPts = 0;
 
         var shots = new List<AssistedShotPointDto>();
-        var duos = new Dictionary<(string Team, string Passer, string Scorer), (int Count, int Threes, int Rims, double SumX, double SumY)>();
+        var duos = new Dictionary<(string Team, string Passer, string Scorer), (int Count, int Threes, int Rims, int MidPaint, int Pts, double SumX, double SumY)>();
+        var passers = new Dictionary<(string Team, string Passer), (int Count, int Pts, int Threes, int Rims)>();
 
         foreach (var ev in ordered)
         {
@@ -863,17 +898,31 @@ public static partial class GameDnaEngine
             var match = AssistRegex().Match(ev.Description);
             if (!match.Success) continue;
 
-            if (isHome) homeAstMakes++;
-            else awayAstMakes++;
-
             var passer = match.Groups[1].Value.Trim();
             var scorer = string.IsNullOrWhiteSpace(ev.PlayerName) ? "Scorer" : ev.PlayerName.Trim();
             var isThree = ev.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+            var pts = isThree ? 3 : 2;
             var x = ev.XLegacy ?? 0;
             var y = ev.YLegacy ?? 20;
             var isRim = !isThree && (x * x + y * y) <= 2500;
+            var isMidPaint = !isThree && !isRim;
 
-            shots.Add(new AssistedShotPointDto(team, passer, scorer, x, y, isThree));
+            if (isHome)
+            {
+                homeAstMakes++;
+                homeAstPts += pts;
+            }
+            else
+            {
+                awayAstMakes++;
+                awayAstPts += pts;
+            }
+
+            var zoneId = PbpSpatialEngine.ClassifyZone(x, y, ev.Description);
+            var zoneLabel = CourtZoneId.All.FirstOrDefault(z => z.Id == zoneId).Label ?? zoneId;
+            var clockDisp = PlayByPlayPlayMatcher.FormatClock(ev.Clock);
+
+            shots.Add(new AssistedShotPointDto(team, passer, scorer, x, y, isThree, ev.Period, clockDisp, zoneLabel, pts));
 
             var key = (team.ToUpperInvariant(), passer, scorer);
             var cur = duos.GetValueOrDefault(key);
@@ -881,14 +930,25 @@ public static partial class GameDnaEngine
                 cur.Count + 1,
                 cur.Threes + (isThree ? 1 : 0),
                 cur.Rims + (isRim ? 1 : 0),
+                cur.MidPaint + (isMidPaint ? 1 : 0),
+                cur.Pts + pts,
                 cur.SumX + x,
                 cur.SumY + y);
+
+            var pKey = (team.ToUpperInvariant(), passer);
+            var pCur = passers.GetValueOrDefault(pKey);
+            passers[pKey] = (
+                pCur.Count + 1,
+                pCur.Pts + pts,
+                pCur.Threes + (isThree ? 1 : 0),
+                pCur.Rims + (isRim ? 1 : 0));
         }
 
         IReadOnlyList<AssistDuoDto> TopDuosFor(string abbr) =>
             duos
                 .Where(kvp => string.Equals(kvp.Key.Team, abbr, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(kvp => kvp.Value.Count)
+                .ThenByDescending(kvp => kvp.Value.Pts)
                 .Take(5)
                 .Select(kvp => new AssistDuoDto(
                     TeamAbbreviation: abbr,
@@ -897,8 +957,25 @@ public static partial class GameDnaEngine
                     Count: kvp.Value.Count,
                     ThreePtCount: kvp.Value.Threes,
                     RimCount: kvp.Value.Rims,
+                    MidPaintCount: kvp.Value.MidPaint,
+                    PointsCreated: kvp.Value.Pts,
                     AvgX: Math.Round(kvp.Value.SumX / kvp.Value.Count, 1),
                     AvgY: Math.Round(kvp.Value.SumY / kvp.Value.Count, 1)))
+                .ToList();
+
+        IReadOnlyList<PasserSummaryDto> TopPassersFor(string abbr) =>
+            passers
+                .Where(kvp => string.Equals(kvp.Key.Team, abbr, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(kvp => kvp.Value.Count)
+                .ThenByDescending(kvp => kvp.Value.Pts)
+                .Take(4)
+                .Select(kvp => new PasserSummaryDto(
+                    TeamAbbreviation: abbr,
+                    PasserName: kvp.Key.Passer,
+                    TotalAssists: kvp.Value.Count,
+                    PointsCreated: kvp.Value.Pts,
+                    ThreePtAssists: kvp.Value.Threes,
+                    RimAssists: kvp.Value.Rims))
                 .ToList();
 
         return new AssistWebDto(
@@ -906,8 +983,12 @@ public static partial class GameDnaEngine
             AwayTotalMakes: awayMakes,
             HomeAssistedMakes: homeAstMakes,
             HomeTotalMakes: homeMakes,
+            AwayAssistedPts: awayAstPts,
+            HomeAssistedPts: homeAstPts,
             AwayDuos: TopDuosFor(awayAbbr),
             HomeDuos: TopDuosFor(homeAbbr),
+            AwayPassers: TopPassersFor(awayAbbr),
+            HomePassers: TopPassersFor(homeAbbr),
             Shots: shots);
     }
 }

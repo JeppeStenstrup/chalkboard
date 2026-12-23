@@ -95,6 +95,8 @@ public static partial class BasketballGlossary
         ["xEFG"] = "Expected Effective Field Goal %: shot quality baseline computed from league-average FG% in each court zone.",
         ["xFG"] = "Expected Field Goal Points: points expected from shot locations using league-average zone FG% (Process).",
         ["xFG PTS"] = "Expected Field Goal Points: points expected from shot locations using league-average zone FG% (Process).",
+        ["FT"] = "Free Throws made (1 point each).",
+        ["AST PTS"] = "Points created directly via assists.",
         ["ATO"] = "After-Timeout: the first offensive possession immediately following a called timeout.",
         ["B2B"] = "Back-to-Back: second game played on consecutive calendar days.",
         ["H2H"] = "Head-to-Head: direct season matchup record between these two teams.",
