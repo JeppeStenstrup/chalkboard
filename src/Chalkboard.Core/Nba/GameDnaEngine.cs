@@ -1164,6 +1164,7 @@ public static partial class GameDnaEngine
         var shots = new List<AssistedShotPointDto>();
         var duos = new Dictionary<(string Team, string Passer, string Scorer), (int Count, int Threes, int Rims, int MidPaint, int Pts, double SumX, double SumY)>();
         var passers = new Dictionary<(string Team, string Passer), (int Count, int Pts, int Threes, int Rims)>();
+        var receivers = new Dictionary<(string Team, string Scorer), (int Count, int Pts, int Threes, int Rims)>();
 
         foreach (var ev in ordered)
         {
@@ -1231,6 +1232,14 @@ public static partial class GameDnaEngine
                 pCur.Pts + pts,
                 pCur.Threes + (isThree ? 1 : 0),
                 pCur.Rims + (isRim ? 1 : 0));
+
+            var rKey = (team.ToUpperInvariant(), scorer);
+            var rCur = receivers.GetValueOrDefault(rKey);
+            receivers[rKey] = (
+                rCur.Count + 1,
+                rCur.Pts + pts,
+                rCur.Threes + (isThree ? 1 : 0),
+                rCur.Rims + (isRim ? 1 : 0));
         }
 
         IReadOnlyList<AssistDuoDto> TopDuosFor(string abbr) =>
@@ -1290,6 +1299,32 @@ public static partial class GameDnaEngine
                 })
                 .ToList();
 
+        IReadOnlyList<ReceiverSummaryDto> TopReceiversFor(string abbr) =>
+            receivers
+                .Where(kvp => string.Equals(kvp.Key.Team, abbr, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(kvp => kvp.Value.Count)
+                .ThenByDescending(kvp => kvp.Value.Pts)
+                .Take(5)
+                .Select(kvp =>
+                {
+                    var feeders = duos
+                        .Where(d => string.Equals(d.Key.Team, abbr, StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(d.Key.Scorer, kvp.Key.Scorer, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(d => d.Value.Count)
+                        .Take(2)
+                        .Select(d => $"{ExtractLastNameDisplay(d.Key.Passer)} ({d.Value.Count})");
+                    var summary = string.Join(", ", feeders);
+                    return new ReceiverSummaryDto(
+                        TeamAbbreviation: abbr,
+                        ScorerName: kvp.Key.Scorer,
+                        AssistedMakes: kvp.Value.Count,
+                        AssistedPoints: kvp.Value.Pts,
+                        ThreePtMakes: kvp.Value.Threes,
+                        RimMakes: kvp.Value.Rims,
+                        TopFeedersSummary: string.IsNullOrEmpty(summary) ? null : $"← {summary}");
+                })
+                .ToList();
+
         return new AssistWebDto(
             AwayAssistedMakes: awayAstMakes,
             AwayTotalMakes: awayMakes,
@@ -1301,6 +1336,8 @@ public static partial class GameDnaEngine
             HomeDuos: TopDuosFor(homeAbbr),
             AwayPassers: TopPassersFor(awayAbbr),
             HomePassers: TopPassersFor(homeAbbr),
+            AwayReceivers: TopReceiversFor(awayAbbr),
+            HomeReceivers: TopReceiversFor(homeAbbr),
             Shots: shots);
     }
 

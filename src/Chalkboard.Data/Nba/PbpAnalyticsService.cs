@@ -215,6 +215,7 @@ public sealed partial class PbpAnalyticsService(
         var shotsByTeam = new Dictionary<string, List<AssistedShotPointDto>>(StringComparer.OrdinalIgnoreCase);
         var duosByTeam = new Dictionary<string, Dictionary<(string Passer, string Scorer), (int Count, int Threes, int Rims, int MidPaint, int Pts, double SumX, double SumY)>>(StringComparer.OrdinalIgnoreCase);
         var passersByTeam = new Dictionary<string, Dictionary<string, (int Count, int Pts, int Threes, int Rims)>>(StringComparer.OrdinalIgnoreCase);
+        var receiversByTeam = new Dictionary<string, Dictionary<string, (int Count, int Pts, int Threes, int Rims)>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var s in madeShots)
         {
@@ -276,6 +277,18 @@ public sealed partial class PbpAnalyticsService(
                 pCur.Pts + pts,
                 pCur.Threes + (isThree ? 1 : 0),
                 pCur.Rims + (isRim ? 1 : 0));
+
+            if (!receiversByTeam.TryGetValue(team, out var rDict))
+            {
+                rDict = new Dictionary<string, (int, int, int, int)>(StringComparer.OrdinalIgnoreCase);
+                receiversByTeam[team] = rDict;
+            }
+            var rCur = rDict.GetValueOrDefault(scorer);
+            rDict[scorer] = (
+                rCur.Count + 1,
+                rCur.Pts + pts,
+                rCur.Threes + (isThree ? 1 : 0),
+                rCur.Rims + (isRim ? 1 : 0));
         }
 
         var result = new Dictionary<string, AssistWebDto>(StringComparer.OrdinalIgnoreCase);
@@ -324,6 +337,24 @@ public sealed partial class PbpAnalyticsService(
                     .ToList()
                 : [];
 
+            var receivers = receiversByTeam.TryGetValue(team, out var rd)
+                ? rd.OrderByDescending(k => k.Value.Count).ThenByDescending(k => k.Value.Pts).Take(5)
+                    .Select(k =>
+                    {
+                        var feeders = duosByTeam.TryGetValue(team, out var fdd)
+                            ? fdd.Where(d => string.Equals(d.Key.Scorer, k.Key, StringComparison.OrdinalIgnoreCase))
+                                .OrderByDescending(d => d.Value.Count)
+                                .Take(2)
+                                .Select(d => $"{d.Key.Passer} ({d.Value.Count})")
+                            : [];
+                        var feederStr = string.Join(", ", feeders);
+                        return new ReceiverSummaryDto(
+                            team, k.Key, k.Value.Count, k.Value.Pts, k.Value.Threes, k.Value.Rims,
+                            string.IsNullOrEmpty(feederStr) ? null : $"← {feederStr}");
+                    })
+                    .ToList()
+                : [];
+
             result[team] = new AssistWebDto(
                 AwayAssistedMakes: 0,
                 AwayTotalMakes: 0,
@@ -335,6 +366,8 @@ public sealed partial class PbpAnalyticsService(
                 HomeDuos: duos,
                 AwayPassers: [],
                 HomePassers: passers,
+                AwayReceivers: [],
+                HomeReceivers: receivers,
                 Shots: shotsByTeam.GetValueOrDefault(team) ?? []);
         }
 

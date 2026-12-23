@@ -220,6 +220,15 @@ public sealed record PasserSummaryDto(
     double? AstToPassPct = null,
     string? TopTargetsSummary = null);
 
+public sealed record ReceiverSummaryDto(
+    string TeamAbbreviation,
+    string ScorerName,
+    int AssistedMakes,
+    int AssistedPoints,
+    int ThreePtMakes,
+    int RimMakes,
+    string? TopFeedersSummary = null);
+
 public sealed record AssistWebDto(
     int AwayAssistedMakes,
     int AwayTotalMakes,
@@ -231,6 +240,8 @@ public sealed record AssistWebDto(
     IReadOnlyList<AssistDuoDto> HomeDuos,
     IReadOnlyList<PasserSummaryDto> AwayPassers,
     IReadOnlyList<PasserSummaryDto> HomePassers,
+    IReadOnlyList<ReceiverSummaryDto> AwayReceivers,
+    IReadOnlyList<ReceiverSummaryDto> HomeReceivers,
     IReadOnlyList<AssistedShotPointDto> Shots);
 
 public sealed record GameDnaDto(

@@ -39,8 +39,14 @@
     }
     else
     {
-        var hasFilter = !string.IsNullOrWhiteSpace(_selectedDuoKey) || !string.IsNullOrWhiteSpace(_selectedPasser);
+        var hasFilter = !string.IsNullOrWhiteSpace(_selectedDuoKey)
+                        || !string.IsNullOrWhiteSpace(_selectedPasser)
+                        || !string.IsNullOrWhiteSpace(_selectedReceiver);
         var filteredShots = ApplyCreationFilter(ActiveShots);
+        var highlightedCount = hasFilter ? filteredShots.Count(IsShotHighlighted) : 0;
+        var showInlineNames = hasFilter
+                              && (!string.IsNullOrWhiteSpace(_selectedPasser) || !string.IsNullOrWhiteSpace(_selectedReceiver))
+                              && highlightedCount is > 0 and <= 12;
 
         <!-- Compact Creation-Type Filter Pills -->
         @if (AvailableCreationFilters.Count > 1)
@@ -84,6 +90,17 @@
                                 fill-opacity="@dotOpacity"
                                 stroke="#0f172a"
                                 stroke-width="0.9" />
+                        @if (showInlineNames && isHighlighted)
+                        {
+                            var microLabel = !string.IsNullOrWhiteSpace(_selectedPasser)
+                                ? ShortName(shot.ScorerName)
+                                : ShortName(shot.PasserName);
+                            var labelY = sy < 30.0 ? sy + 14.0 : sy - 8.5;
+                            var labelX = Math.Clamp(sx, 28.0, 512.0);
+                            <g>
+                                <text x="@Fmt(labelX)" y="@Fmt(labelY)" text-anchor="middle" class="cb-aw-micro-lbl">@microLabel</text>
+                            </g>
+                        }
                         <g class="cb-aw-tip" transform="translate(@Fmt(tipX), @Fmt(tipY))">
                             <rect x="@Fmt(-tipW / 2.0)" y="-10" width="@Fmt(tipW)" height="20" rx="5" class="cb-aw-tip-bg" />
                             <text x="0" y="3.2" text-anchor="middle" class="cb-aw-tip-txt">@tipText</text>
@@ -103,7 +120,7 @@
             </span>
         </div>
 
-        <!-- Unified Passers | Duos Toggle -->
+        <!-- Unified Passers | Receivers | Duos Toggle -->
         <div class="cb-aw-list-head">
             <div class="cb-aw-flip" role="tablist" aria-label="List mode">
                 <button type="button"
@@ -112,6 +129,13 @@
                         class="cb-aw-flip-btn @(_listMode == "passers" ? "active" : "")"
                         @onclick="@(() => SwitchListMode("passers"))">
                     Passers
+                </button>
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(_listMode == "receivers")"
+                        class="cb-aw-flip-btn @(_listMode == "receivers" ? "active" : "")"
+                        @onclick="@(() => SwitchListMode("receivers"))">
+                    Receivers
                 </button>
                 <button type="button"
                         role="tab"
@@ -151,6 +175,43 @@
                             @if (p.PotentialAstPerGame.HasValue)
                             {
                                 <span>• @p.PotentialAstPerGame.Value.ToString("0.0") <CbAbbr Term="Pot AST" /></span>
+                            }
+                        </span>
+                    </button>
+                }
+            </div>
+        }
+        else if (_listMode == "receivers")
+        {
+            <div class="cb-aw-duos">
+                @for (var i = 0; i < ActiveReceivers.Count; i++)
+                {
+                    var r = ActiveReceivers[i];
+                    var isSelected = string.Equals(_selectedReceiver, r.ScorerName, StringComparison.OrdinalIgnoreCase);
+                    var color = Palette[i % Palette.Length];
+                    <button type="button"
+                            class="cb-aw-duo-row @(isSelected ? "is-selected" : "")"
+                            @onclick="@(() => ToggleReceiver(r.ScorerName))">
+                        <span class="cb-aw-duo-left">
+                            <i class="cb-aw-swatch" style="background: @color;"></i>
+                            <span class="cb-aw-duo-names">
+                                <strong>@r.ScorerName</strong>
+                                @if (!string.IsNullOrWhiteSpace(r.TopFeedersSummary))
+                                {
+                                    <span class="cb-aw-targets">@r.TopFeedersSummary</span>
+                                }
+                            </span>
+                        </span>
+                        <span class="cb-aw-duo-meta ec-mono">
+                            <span class="cb-aw-pts-pill">@r.AssistedPoints <CbAbbr Term="PTS" /></span>
+                            <span class="cb-aw-cnt">@r.AssistedMakes <CbAbbr Term="FGM" /></span>
+                            @if (r.ThreePtMakes > 0)
+                            {
+                                <span>• @r.ThreePtMakes <CbAbbr Term="3PT" /></span>
+                            }
+                            @if (r.RimMakes > 0)
+                            {
+                                <span>• @r.RimMakes Rim</span>
                             }
                         </span>
                     </button>
@@ -216,6 +277,7 @@
     private string _listMode = "passers";
     private string? _selectedDuoKey;
     private string? _selectedPasser;
+    private string? _selectedReceiver;
     private string _creationFilter = "All";
 
     private bool EffectiveShowHome => SingleTeamMode || _showHome;
@@ -229,6 +291,7 @@
     private int ActiveAstPts => EffectiveShowHome ? AssistWeb.HomeAssistedPts : AssistWeb.AwayAssistedPts;
     private IReadOnlyList<AssistDuoDto> ActiveDuos => EffectiveShowHome ? AssistWeb.HomeDuos : AssistWeb.AwayDuos;
     private IReadOnlyList<PasserSummaryDto> ActivePassers => EffectiveShowHome ? AssistWeb.HomePassers : AssistWeb.AwayPassers;
+    private IReadOnlyList<ReceiverSummaryDto> ActiveReceivers => EffectiveShowHome ? AssistWeb.HomeReceivers : AssistWeb.AwayReceivers;
 
     private IReadOnlyList<AssistedShotPointDto> ActiveShots =>
         AssistWeb.Shots.Where(s => string.Equals(s.TeamAbbreviation, ActiveTeam, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -272,6 +335,7 @@
         _showHome = showHome;
         _selectedDuoKey = null;
         _selectedPasser = null;
+        _selectedReceiver = null;
         _creationFilter = "All";
     }
 
@@ -280,6 +344,7 @@
         _listMode = mode;
         _selectedDuoKey = null;
         _selectedPasser = null;
+        _selectedReceiver = null;
     }
 
     private void ToggleCreationFilter(string key) =>
@@ -289,13 +354,22 @@
     {
         var key = DuoKey(passer, scorer);
         _selectedPasser = null;
+        _selectedReceiver = null;
         _selectedDuoKey = string.Equals(_selectedDuoKey, key, StringComparison.OrdinalIgnoreCase) ? null : key;
     }
 
     private void TogglePasser(string passer)
     {
         _selectedDuoKey = null;
+        _selectedReceiver = null;
         _selectedPasser = string.Equals(_selectedPasser, passer, StringComparison.OrdinalIgnoreCase) ? null : passer;
+    }
+
+    private void ToggleReceiver(string receiver)
+    {
+        _selectedDuoKey = null;
+        _selectedPasser = null;
+        _selectedReceiver = string.Equals(_selectedReceiver, receiver, StringComparison.OrdinalIgnoreCase) ? null : receiver;
     }
 
     private bool IsShotHighlighted(AssistedShotPointDto shot)
@@ -303,6 +377,11 @@
         if (!string.IsNullOrWhiteSpace(_selectedPasser))
         {
             return string.Equals(shot.PasserName, _selectedPasser, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_selectedReceiver))
+        {
+            return string.Equals(shot.ScorerName, _selectedReceiver, StringComparison.OrdinalIgnoreCase);
         }
 
         if (!string.IsNullOrWhiteSpace(_selectedDuoKey))
@@ -326,6 +405,17 @@
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(_selectedReceiver))
+        {
+            for (var i = 0; i < ActiveReceivers.Count; i++)
+            {
+                if (string.Equals(ActiveReceivers[i].ScorerName, _selectedReceiver, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Palette[i % Palette.Length];
+                }
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(_selectedDuoKey))
         {
             for (var i = 0; i < ActiveDuos.Count; i++)
@@ -338,6 +428,17 @@
         }
 
         return null;
+    }
+
+    private static string ShortName(string name)
+    {
+        var parts = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return name;
+        if (parts.Length >= 2 && parts[^1] is "Jr." or "Sr." or "II" or "III" or "IV")
+        {
+            return parts[^2];
+        }
+        return parts[^1];
     }
 
     private static string BuildPasserTooltip(PasserSummaryDto p)
