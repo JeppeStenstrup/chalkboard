@@ -185,16 +185,17 @@
 
     private static readonly string[] DuoPalette = ["#facc15", "#38bdf8", "#4ade80", "#f472b6", "#fb923c"];
 
-    private bool _showHome = true;
+    private bool _showHome;
     private string? _selectedDuoKey;
     private string? _selectedPasser;
 
-    private string ActiveTeam => _showHome ? HomeTeam : AwayTeam;
-    private int ActiveAstMakes => _showHome ? AssistWeb.HomeAssistedMakes : AssistWeb.AwayAssistedMakes;
-    private int ActiveTotalMakes => _showHome ? AssistWeb.HomeTotalMakes : AssistWeb.AwayTotalMakes;
-    private int ActiveAstPts => _showHome ? AssistWeb.HomeAssistedPts : AssistWeb.AwayAssistedPts;
-    private IReadOnlyList<AssistDuoDto> ActiveDuos => _showHome ? AssistWeb.HomeDuos : AssistWeb.AwayDuos;
-    private IReadOnlyList<PasserSummaryDto> ActivePassers => _showHome ? AssistWeb.HomePassers : AssistWeb.AwayPassers;
+    private bool EffectiveShowHome => SingleTeamMode || _showHome;
+    private string ActiveTeam => EffectiveShowHome ? HomeTeam : AwayTeam;
+    private int ActiveAstMakes => EffectiveShowHome ? AssistWeb.HomeAssistedMakes : AssistWeb.AwayAssistedMakes;
+    private int ActiveTotalMakes => EffectiveShowHome ? AssistWeb.HomeTotalMakes : AssistWeb.AwayTotalMakes;
+    private int ActiveAstPts => EffectiveShowHome ? AssistWeb.HomeAssistedPts : AssistWeb.AwayAssistedPts;
+    private IReadOnlyList<AssistDuoDto> ActiveDuos => EffectiveShowHome ? AssistWeb.HomeDuos : AssistWeb.AwayDuos;
+    private IReadOnlyList<PasserSummaryDto> ActivePassers => EffectiveShowHome ? AssistWeb.HomePassers : AssistWeb.AwayPassers;
 
     private IReadOnlyList<AssistedShotPointDto> ActiveShots =>
         AssistWeb.Shots.Where(s => string.Equals(s.TeamAbbreviation, ActiveTeam, StringComparison.OrdinalIgnoreCase)).ToList();

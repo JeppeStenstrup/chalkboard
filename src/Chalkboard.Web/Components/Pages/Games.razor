@@ -874,9 +874,7 @@ else if (_games is not null)
             var initial = (!string.IsNullOrWhiteSpace(GameIdSlug)
                     ? games.FirstOrDefault(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
                     : null)
-                ?? visible.FirstOrDefault(IsFocusGame)
                 ?? visible.FirstOrDefault()
-                ?? games.FirstOrDefault(IsFocusGame)
                 ?? games[0];
 
             _selectedGameId = initial.GameId;
@@ -892,9 +890,7 @@ else if (_games is not null)
             var initialUpcoming = (!string.IsNullOrWhiteSpace(GameIdSlug)
                     ? _upcomingGames.FirstOrDefault(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
                     : null)
-                ?? visibleUpcoming.FirstOrDefault(IsFocusUpcomingGame)
                 ?? visibleUpcoming.FirstOrDefault()
-                ?? _upcomingGames.FirstOrDefault(IsFocusUpcomingGame)
                 ?? _upcomingGames[0];
 
             _selectedUpcomingGameId = initialUpcoming.GameId;
