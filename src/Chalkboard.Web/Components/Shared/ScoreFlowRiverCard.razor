@@ -114,7 +114,7 @@
                 var tx = MapX(to.ElapsedSeconds);
                 var isSel = _selectedTimeoutIdx == idx;
                 <g class="cb-sf-pin @(isSel ? "is-selected" : "") @(to.StoppedOpponentRun ? "is-stopper" : "")"
-                   @onclick="@(() => _selectedTimeoutIdx = idx)">
+                   @onclick="@(() => ToggleTimeout(idx))">
                     <title>@($"{(to.Period <= 4 ? $"Q{to.Period}" : $"OT{to.Period - 4}")} {to.ClockDisplay} • {to.TeamAbbreviation ?? "Team"} Timeout • {to.AtoOutcomeLabel}")</title>
                     <circle cx="@Fmt(tx)" cy="@Fmt(zeroY)" r="@(isSel ? "5.2" : "3.6")" class="cb-sf-to-dot" />
                 </g>
@@ -149,7 +149,7 @@
             else if (River.Timeouts.Count > 0)
             {
                 var atoPts = River.Timeouts.Sum(t => t.AtoPointsScored);
-                <span class="cb-sf-ato-muted">Click any timeout dot on the baseline for <CbAbbr Term="ATO" /> efficiency (@River.Timeouts.Count timeouts, @atoPts total <CbAbbr Term="ATO" /> <CbAbbr Term="PTS" Label="pts" />).</span>
+                <span class="cb-sf-ato-muted ec-mono">@River.Timeouts.Count TO · @atoPts <CbAbbr Term="ATO" /> <CbAbbr Term="PTS" Label="pts" /></span>
             }
         </div>
     }
@@ -165,6 +165,9 @@
     private readonly string _homeClipId = $"sf-home-{Guid.NewGuid():N}";
     private readonly string _awayClipId = $"sf-away-{Guid.NewGuid():N}";
     private int? _selectedTimeoutIdx;
+
+    private void ToggleTimeout(int idx) =>
+        _selectedTimeoutIdx = _selectedTimeoutIdx == idx ? null : idx;
 
     private static string Fmt(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 }

@@ -290,3 +290,18 @@ internal sealed class PlayerInjuryConfiguration : IEntityTypeConfiguration<Playe
         builder.HasIndex(x => x.InjuryId);
     }
 }
+
+internal sealed class PlayerPassingStatConfiguration : IEntityTypeConfiguration<PlayerPassingStatEntity>
+{
+    public void Configure(EntityTypeBuilder<PlayerPassingStatEntity> builder)
+    {
+        builder.ToTable("PlayerPassingStats");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.SeasonType).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.PlayerName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.HasIndex(x => new { x.Season, x.SeasonType, x.PlayerId }).IsUnique();
+        builder.HasIndex(x => new { x.Season, x.TeamAbbreviation });
+    }
+}

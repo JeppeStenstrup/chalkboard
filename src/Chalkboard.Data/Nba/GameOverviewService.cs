@@ -261,6 +261,12 @@ public sealed class GameOverviewService(
                 dnaInputs,
                 logDtos,
                 leagueSpatial);
+
+            var enrichedWeb = await pbpAnalyticsService.EnrichAssistWebWithPassingStatsAsync(
+                game.Season,
+                gameDna.AssistWeb,
+                cancellationToken);
+            gameDna = gameDna with { AssistWeb = enrichedWeb };
         }
 
         return Result.Success(new GameOverviewResult(summary, breakdown, gameDna));

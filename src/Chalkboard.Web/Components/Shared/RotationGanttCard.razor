@@ -192,7 +192,6 @@
                         <span> • @st.PlayerPf <CbAbbr Term="PF" /></span>
                     }
                 </span>
-                <button type="button" class="cb-rg-clear-btn" @onclick="@(() => _selectedStint = null)">×</button>
             </div>
         }
 
@@ -201,11 +200,7 @@
         {
             <div class="cb-rg-units">
                 <div class="cb-rg-units-head">
-                    <span>Key 5-Man Units <span class="cb-rg-units-hint">(click to highlight on timeline)</span></span>
-                    @if (_selectedUnitLabel is not null)
-                    {
-                        <button type="button" class="cb-rg-clear-link" @onclick="@(() => _selectedUnitLabel = null)">Reset</button>
-                    }
+                    <span>Key 5-Man Units</span>
                 </div>
                 <div class="cb-rg-unit-chips">
                     @foreach (var u in ActiveSummary.KeyUnits)

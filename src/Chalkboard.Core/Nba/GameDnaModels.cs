@@ -190,7 +190,9 @@ public sealed record AssistedShotPointDto(
     int Period,
     string ClockDisplay,
     string ZoneLabel,
-    int Points);
+    int Points,
+    string CreationType = "Other",
+    bool IsClutch = false);
 
 public sealed record AssistDuoDto(
     string TeamAbbreviation,
@@ -202,7 +204,8 @@ public sealed record AssistDuoDto(
     int MidPaintCount,
     int PointsCreated,
     double AvgX,
-    double AvgY);
+    double AvgY,
+    int ReciprocalCount = 0);
 
 public sealed record PasserSummaryDto(
     string TeamAbbreviation,
@@ -210,7 +213,11 @@ public sealed record PasserSummaryDto(
     int TotalAssists,
     int PointsCreated,
     int ThreePtAssists,
-    int RimAssists);
+    int RimAssists,
+    double? PotentialAstPerGame = null,
+    double? SecondaryAstPerGame = null,
+    double? PassesMadePerGame = null,
+    double? AstToPassPct = null);
 
 public sealed record AssistWebDto(
     int AwayAssistedMakes,

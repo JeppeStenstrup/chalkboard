@@ -1208,8 +1208,10 @@ public static partial class GameDnaEngine
             var zoneId = PbpSpatialEngine.ClassifyZone(x, y, ev.Description);
             var zoneLabel = CourtZoneId.All.FirstOrDefault(z => z.Id == zoneId).Label ?? zoneId;
             var clockDisp = PlayByPlayPlayMatcher.FormatClock(ev.Clock);
+            var creationType = ClassifyAssistCreation(ev.Description, ev.SubType, isThree);
 
-            shots.Add(new AssistedShotPointDto(team, passer, scorer, x, y, isThree, ev.Period, clockDisp, zoneLabel, pts));
+            shots.Add(new AssistedShotPointDto(
+                team, passer, scorer, x, y, isThree, ev.Period, clockDisp, zoneLabel, pts, creationType, ev.IsClutch));
 
             var key = (team.ToUpperInvariant(), passer, scorer);
             var cur = duos.GetValueOrDefault(key);
@@ -1237,17 +1239,29 @@ public static partial class GameDnaEngine
                 .OrderByDescending(kvp => kvp.Value.Count)
                 .ThenByDescending(kvp => kvp.Value.Pts)
                 .Take(5)
-                .Select(kvp => new AssistDuoDto(
-                    TeamAbbreviation: abbr,
-                    PasserName: kvp.Key.Passer,
-                    ScorerName: kvp.Key.Scorer,
-                    Count: kvp.Value.Count,
-                    ThreePtCount: kvp.Value.Threes,
-                    RimCount: kvp.Value.Rims,
-                    MidPaintCount: kvp.Value.MidPaint,
-                    PointsCreated: kvp.Value.Pts,
-                    AvgX: Math.Round(kvp.Value.SumX / kvp.Value.Count, 1),
-                    AvgY: Math.Round(kvp.Value.SumY / kvp.Value.Count, 1)))
+                .Select(kvp =>
+                {
+                    var pLast = ExtractLastName(kvp.Key.Passer);
+                    var sLast = ExtractLastName(kvp.Key.Scorer);
+                    var recip = duos
+                        .Where(other =>
+                            string.Equals(other.Key.Team, abbr, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(ExtractLastName(other.Key.Passer), sLast, StringComparison.Ordinal)
+                            && string.Equals(ExtractLastName(other.Key.Scorer), pLast, StringComparison.Ordinal))
+                        .Sum(other => other.Value.Count);
+                    return new AssistDuoDto(
+                        TeamAbbreviation: abbr,
+                        PasserName: kvp.Key.Passer,
+                        ScorerName: kvp.Key.Scorer,
+                        Count: kvp.Value.Count,
+                        ThreePtCount: kvp.Value.Threes,
+                        RimCount: kvp.Value.Rims,
+                        MidPaintCount: kvp.Value.MidPaint,
+                        PointsCreated: kvp.Value.Pts,
+                        AvgX: Math.Round(kvp.Value.SumX / kvp.Value.Count, 1),
+                        AvgY: Math.Round(kvp.Value.SumY / kvp.Value.Count, 1),
+                        ReciprocalCount: recip);
+                })
                 .ToList();
 
         IReadOnlyList<PasserSummaryDto> TopPassersFor(string abbr) =>
@@ -1277,6 +1291,17 @@ public static partial class GameDnaEngine
             AwayPassers: TopPassersFor(awayAbbr),
             HomePassers: TopPassersFor(homeAbbr),
             Shots: shots);
+    }
+
+    public static string ClassifyAssistCreation(string description, string? subType, bool isThree)
+    {
+        var text = $"{subType} {description}";
+        if (text.Contains("Alley Oop", StringComparison.OrdinalIgnoreCase)) return "Lob";
+        if (text.Contains("Cutting", StringComparison.OrdinalIgnoreCase)) return "Cut";
+        if (text.Contains("Fast Break", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Running", StringComparison.OrdinalIgnoreCase)) return "Transition";
+        if (isThree) return "3PT";
+        return "Other";
     }
 
     // =========================================================================

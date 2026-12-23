@@ -193,12 +193,21 @@ public sealed partial class PbpAnalyticsService(
                 Team = e.TeamAbbreviation!,
                 e.PlayerName,
                 e.Description,
+                e.SubType,
+                e.IsClutch,
                 e.XLegacy,
                 e.YLegacy,
                 e.Period,
                 e.Clock
             })
             .ToListAsync(cancellationToken);
+
+        var passingStats = await dbContext.PlayerPassingStats
+            .AsNoTracking()
+            .Where(p => p.Season == season)
+            .ToListAsync(cancellationToken);
+
+        var passingLookup = BuildPassingLookup(passingStats);
 
         var totalMakesByTeam = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var astMakesByTeam = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -236,8 +245,9 @@ public sealed partial class PbpAnalyticsService(
             {
                 var zoneId = PbpSpatialEngine.ClassifyZone(x, y, s.Description);
                 var zoneLabel = CourtZoneId.All.FirstOrDefault(z => z.Id == zoneId).Label ?? zoneId;
+                var creationType = GameDnaEngine.ClassifyAssistCreation(s.Description, s.SubType, isThree);
                 shotList.Add(new AssistedShotPointDto(
-                    team, passer, scorer, x, y, isThree, s.Period, PlayByPlayPlayMatcher.FormatClock(s.Clock), zoneLabel, pts));
+                    team, passer, scorer, x, y, isThree, s.Period, PlayByPlayPlayMatcher.FormatClock(s.Clock), zoneLabel, pts, creationType, s.IsClutch));
             }
 
             if (!duosByTeam.TryGetValue(team, out var duoDict))
@@ -273,18 +283,36 @@ public sealed partial class PbpAnalyticsService(
         {
             var duos = duosByTeam.TryGetValue(team, out var dd)
                 ? dd.OrderByDescending(k => k.Value.Count).ThenByDescending(k => k.Value.Pts).Take(5)
-                    .Select(k => new AssistDuoDto(
-                        team, k.Key.Passer, k.Key.Scorer, k.Value.Count, k.Value.Threes, k.Value.Rims,
-                        k.Value.MidPaint, k.Value.Pts,
-                        Math.Round(k.Value.SumX / k.Value.Count, 1),
-                        Math.Round(k.Value.SumY / k.Value.Count, 1)))
+                    .Select(k =>
+                    {
+                        var pLast = LastNameKey(k.Key.Passer);
+                        var sLast = LastNameKey(k.Key.Scorer);
+                        var recip = dd
+                            .Where(o => string.Equals(LastNameKey(o.Key.Passer), sLast, StringComparison.Ordinal)
+                                        && string.Equals(LastNameKey(o.Key.Scorer), pLast, StringComparison.Ordinal))
+                            .Sum(o => o.Value.Count);
+                        return new AssistDuoDto(
+                            team, k.Key.Passer, k.Key.Scorer, k.Value.Count, k.Value.Threes, k.Value.Rims,
+                            k.Value.MidPaint, k.Value.Pts,
+                            Math.Round(k.Value.SumX / k.Value.Count, 1),
+                            Math.Round(k.Value.SumY / k.Value.Count, 1),
+                            recip);
+                    })
                     .ToList()
                 : [];
 
             var passers = passersByTeam.TryGetValue(team, out var pd)
                 ? pd.OrderByDescending(k => k.Value.Count).ThenByDescending(k => k.Value.Pts).Take(4)
-                    .Select(k => new PasserSummaryDto(
-                        team, k.Key, k.Value.Count, k.Value.Pts, k.Value.Threes, k.Value.Rims))
+                    .Select(k =>
+                    {
+                        var ps = ResolvePassingStat(passingLookup, team, k.Key);
+                        return new PasserSummaryDto(
+                            team, k.Key, k.Value.Count, k.Value.Pts, k.Value.Threes, k.Value.Rims,
+                            ps?.PotentialAst,
+                            ps?.SecondaryAst,
+                            ps?.PassesMade,
+                            ps?.AstToPassPct is double pct ? Math.Round(pct * 100.0, 1) : null);
+                    })
                     .ToList()
                 : [];
 
@@ -304,5 +332,80 @@ public sealed partial class PbpAnalyticsService(
 
         cache.SetSeasonAssistWebs(season, pbpCount, result);
         return Result.Success<IReadOnlyDictionary<string, AssistWebDto>>(result);
+    }
+
+    public async Task<AssistWebDto> EnrichAssistWebWithPassingStatsAsync(
+        string season,
+        AssistWebDto web,
+        CancellationToken cancellationToken = default)
+    {
+        var passingStats = await dbContext.PlayerPassingStats
+            .AsNoTracking()
+            .Where(p => p.Season == season)
+            .ToListAsync(cancellationToken);
+
+        if (passingStats.Count == 0)
+        {
+            return web;
+        }
+
+        var lookup = BuildPassingLookup(passingStats);
+        IReadOnlyList<PasserSummaryDto> Enrich(IReadOnlyList<PasserSummaryDto> list) =>
+            list.Select(p =>
+            {
+                var ps = ResolvePassingStat(lookup, p.TeamAbbreviation, p.PasserName);
+                return ps is null
+                    ? p
+                    : p with
+                    {
+                        PotentialAstPerGame = ps.PotentialAst,
+                        SecondaryAstPerGame = ps.SecondaryAst,
+                        PassesMadePerGame = ps.PassesMade,
+                        AstToPassPct = ps.AstToPassPct is double pct ? Math.Round(pct * 100.0, 1) : null
+                    };
+            }).ToList();
+
+        return web with
+        {
+            AwayPassers = Enrich(web.AwayPassers),
+            HomePassers = Enrich(web.HomePassers)
+        };
+    }
+
+    private static Dictionary<string, Entities.PlayerPassingStatEntity> BuildPassingLookup(
+        List<Entities.PlayerPassingStatEntity> stats)
+    {
+        var map = new Dictionary<string, Entities.PlayerPassingStatEntity>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in stats)
+        {
+            map.TryAdd($"{s.TeamAbbreviation}|{LastNameKey(s.PlayerName)}", s);
+            map.TryAdd($"*|{LastNameKey(s.PlayerName)}", s);
+        }
+        return map;
+    }
+
+    private static Entities.PlayerPassingStatEntity? ResolvePassingStat(
+        Dictionary<string, Entities.PlayerPassingStatEntity> lookup,
+        string team,
+        string passerName)
+    {
+        var key = LastNameKey(passerName);
+        if (lookup.TryGetValue($"{team}|{key}", out var exact)) return exact;
+        return lookup.TryGetValue($"*|{key}", out var any) ? any : null;
+    }
+
+    private static string LastNameKey(string name)
+    {
+        var parts = name.Trim().ToLowerInvariant()
+            .Replace(".", string.Empty)
+            .Replace("'", string.Empty)
+            .Replace("-", " ")
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return string.Empty;
+        if (parts.Length >= 2 && parts[^1] is "jr" or "sr" or "ii" or "iii" or "iv")
+        {
+            return $"{parts[^2]} {parts[^1]}";
+        }
+        return parts[^1];
     }
 }
