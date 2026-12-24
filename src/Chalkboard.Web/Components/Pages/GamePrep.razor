@@ -7,7 +7,14 @@
 @inject TeamStatsService TeamStatsService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
+@inject SportState SportState
 
+@if (SportState.IsNhl)
+{
+    <NhlGamePrepView />
+}
+else
+{
 <PageTitle>Game Prep — Chalkboard</PageTitle>
 
 <CbPageHeader Title="@PageTitleText"
@@ -358,6 +365,7 @@ else
             </section>
         }
     </div>
+}
 }
 
 @code {

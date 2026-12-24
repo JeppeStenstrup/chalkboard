@@ -24,6 +24,39 @@
     color: var(--ec-text-muted, #64748b);
 }
 
+.cb-sport-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    margin: 0 0.75rem 0.75rem;
+    border-radius: 9px;
+    background: var(--ec-surface-subtle, #f1f5f9);
+    border: 1px solid var(--ec-border, #e2e8f0);
+}
+
+.cb-sport-pill {
+    border: none;
+    background: transparent;
+    border-radius: 7px;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--ec-text-muted, #475569);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+.cb-sport-pill.is-active {
+    background: #0f172a;
+    color: #ffffff;
+}
+
+.cb-sport-pill.is-active.is-nhl {
+    background: #0369a1;
+    color: #ffffff;
+}
+
 .cb-nav-upcoming {
     display: flex;
     align-items: center;

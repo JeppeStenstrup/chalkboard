@@ -1,0 +1,167 @@
+@using Chalkboard.Core.Court
+@using Chalkboard.Core.Nhl
+@using Chalkboard.Data.Entities
+@using Chalkboard.Data.Nhl
+@inject NhlAnalyticsService NhlService
+
+<PageTitle>NHL Rink Shot Charts — Chalkboard</PageTitle>
+
+<CbPageHeader Title="NHL Rink Shot Charts"
+              Subtitle="Normalized offensive-zone shot locations from real NHL play-by-play coordinates (goals, shots on goal, missed, blocked).">
+    <Badges>
+        @if (_result is not null)
+        {
+            <CbBadge Variant="CbVariant.Info">@_result.TotalShots.ToString("N0") Attempts</CbBadge>
+            <CbBadge Variant="CbVariant.Success">@_result.Goals Goals</CbBadge>
+            <CbBadge Variant="CbVariant.Warning">@_result.ShootingPct.ToString("0.0")% SH%</CbBadge>
+        }
+    </Badges>
+    <Actions>
+        <CbButton Variant="@(_darkMode ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _darkMode = !_darkMode)">
+            @(_darkMode ? "Dark Rink" : "Ice Rink")
+        </CbButton>
+    </Actions>
+</CbPageHeader>
+
+<div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-bottom:1rem;align-items:end;">
+    <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;font-weight:600;">
+        <span>Team</span>
+        <select class="cb-native-select" value="@(_selectedTeam ?? "")" @onchange="OnTeamChangedAsync">
+            <option value="">All Teams</option>
+            @foreach (var t in _teams)
+            {
+                <option value="@t.Abbreviation">@t.FullName (@t.Abbreviation)</option>
+            }
+        </select>
+    </label>
+
+    <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;font-weight:600;">
+        <span>Shot Type</span>
+        <select class="cb-native-select" value="@(_shotType ?? "")" @onchange="OnShotTypeChangedAsync">
+            <option value="">All Shot Types</option>
+            @foreach (var st in ShotTypes)
+            {
+                <option value="@st">@st</option>
+            }
+        </select>
+    </label>
+
+    <div style="display:flex;gap:0.35rem;">
+        <CbButton Variant="@(!_goalsOnly ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => SetGoalsOnlyAsync(false))">
+            All Attempts
+        </CbButton>
+        <CbButton Variant="@(_goalsOnly ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => SetGoalsOnlyAsync(true))">
+            Goals Only
+        </CbButton>
+    </div>
+</div>
+
+@if (_result is null || _result.TotalShots == 0)
+{
+    <CbEmptyState Title="No NHL shots match this filter"
+                  Description="Try clearing filters or scrape more NHL games with ./scraper/run-nhl." />
+}
+else
+{
+    <div style="display:grid;grid-template-columns:minmax(320px,540px) 1fr;gap:1rem;align-items:start;">
+        <CbCard>
+            <CbCardHeader Title="Offensive Half-Rink Shot Map" />
+            <CbCardBody>
+                <HockeyRink HalfRink="true" DarkMode="@_darkMode" AriaLabel="NHL offensive-zone shot chart">
+                    @foreach (var s in _result.Shots)
+                    {
+                        var (sx, sy) = NhlRinkGeometry.ToHalfRinkSvg(s.XCoord, s.YCoord);
+                        var color = s.IsGoal ? "#facc15" : s.EventType == "shot-on-goal" ? "#38bdf8" : s.EventType == "missed-shot" ? "#fb923c" : "#94a3b8";
+                        <circle cx="@NhlRinkGeometry.Fmt(sx)"
+                                cy="@NhlRinkGeometry.Fmt(sy)"
+                                r="@(s.IsGoal ? "6.2" : "3.6")"
+                                fill="@color"
+                                stroke="#0f172a"
+                                stroke-width="@(s.IsGoal ? "1.6" : "0.7")"
+                                opacity="@(s.IsGoal ? "1" : "0.78")">
+                            <title>@s.PlayerName (@s.TeamAbbreviation) — @s.EventType (@s.ShotType) • @NhlSituationFormatter.FormatStrength(s.SituationCode) • @NhlRinkGeometry.ShotDistanceFeet(s.XCoord, s.YCoord).ToString("0.0") ft</title>
+                        </circle>
+                    }
+                </HockeyRink>
+                <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.65rem;font-size:0.78rem;color:var(--ec-text-muted,#64748b);">
+                    <span><strong style="color:#eab308;">●</strong> Goal (@_result.Goals)</span>
+                    <span><strong style="color:#0284c7;">●</strong> On Goal (@(_result.ShotsOnGoal - _result.Goals))</span>
+                    <span><strong style="color:#ea580c;">●</strong> Missed (@_result.MissedShots)</span>
+                    <span><strong style="color:#64748b;">●</strong> Blocked (@_result.BlockedShots)</span>
+                </div>
+            </CbCardBody>
+        </CbCard>
+
+        <CbCard>
+            <CbCardHeader Title="Danger Zone Breakdown" />
+            <CbCardBody>
+                <table style="width:100%;border-collapse:collapse;font-size:0.86rem;">
+                    <thead>
+                        <tr style="text-align:left;border-bottom:1px solid var(--ec-border,#e2e8f0);">
+                            <th style="padding:0.4rem 0.25rem;">Zone</th>
+                            <th>Attempts</th>
+                            <th>Goals</th>
+                            <th>Goal %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var z in _result.ZoneBreakdown)
+                        {
+                            <tr style="border-bottom:1px solid var(--ec-border-subtle,#f1f5f9);">
+                                <td style="padding:0.4rem 0.25rem;font-weight:600;">@z.Zone</td>
+                                <td>@z.Attempts</td>
+                                <td><strong>@z.Goals</strong></td>
+                                <td>@z.ConversionPct.ToString("0.0")%</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </CbCardBody>
+        </CbCard>
+    </div>
+}
+
+@code {
+    private static readonly string[] ShotTypes = ["wrist", "snap", "slap", "backhand", "tip-in", "deflected", "wrap-around"];
+
+    private IReadOnlyList<NhlTeamEntity> _teams = [];
+    private NhlShotChartResultDto? _result;
+    private string? _selectedTeam;
+    private string? _shotType;
+    private bool _goalsOnly;
+    private bool _darkMode = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if ((await NhlService.GetTeamsAsync()).TryGetValue(out var teams))
+            _teams = teams.OrderBy(t => t.FullName).ToList();
+
+        await LoadShotsAsync();
+    }
+
+    private async Task LoadShotsAsync()
+    {
+        var res = await NhlService.GetShotsAsync(_selectedTeam, null, _shotType, _goalsOnly ? true : null);
+        _result = res.TryGetValue(out var data) ? data : null;
+    }
+
+    private async Task OnTeamChangedAsync(ChangeEventArgs e)
+    {
+        var v = e.Value?.ToString();
+        _selectedTeam = string.IsNullOrWhiteSpace(v) ? null : v;
+        await LoadShotsAsync();
+    }
+
+    private async Task OnShotTypeChangedAsync(ChangeEventArgs e)
+    {
+        var v = e.Value?.ToString();
+        _shotType = string.IsNullOrWhiteSpace(v) ? null : v;
+        await LoadShotsAsync();
+    }
+
+    private async Task SetGoalsOnlyAsync(bool goalsOnly)
+    {
+        _goalsOnly = goalsOnly;
+        await LoadShotsAsync();
+    }
+}

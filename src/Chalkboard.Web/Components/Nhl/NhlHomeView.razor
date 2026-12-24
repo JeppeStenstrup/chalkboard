@@ -1,0 +1,279 @@
+@using Chalkboard.Core.Nba
+@using Chalkboard.Core.Nhl
+@using Chalkboard.Data
+@using Chalkboard.Data.Entities
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nhl
+@inject NhlAnalyticsService NhlService
+@inject NhlDataIngestionService NhlIngestion
+@inject ChalkboardPreferences Preferences
+
+<PageTitle>Today on Chalkboard — NHL Rink Intelligence</PageTitle>
+
+<CbPageHeader Title="Today on Chalkboard (NHL)"
+              Subtitle="Your daily NHL command center: focus team pulse, upcoming slate, recent scores, and 10 FPS goal replays.">
+    <Badges>
+        @if (_hub?.FocusTeam is not null)
+        {
+            var ft = _hub.FocusTeam;
+            <CbBadge Variant="CbVariant.Success">@ft.Abbreviation @ft.Wins-@ft.Losses-@ft.OtLosses (@ft.Points PTS)</CbBadge>
+            <CbBadge Variant="CbVariant.Info">#@ft.ConferenceRank @ft.Conference</CbBadge>
+            @if (!string.IsNullOrWhiteSpace(ft.StreakCode))
+            {
+                <CbBadge Variant="CbVariant.Neutral">Streak @ft.StreakCode@ft.StreakCount</CbBadge>
+            }
+        }
+    </Badges>
+    <Actions>
+        @if (_teams.Count > 0)
+        {
+            <select class="cb-native-select" aria-label="Focus NHL team" value="@_focusTeam" @onchange="OnTeamChangedAsync">
+                @foreach (var t in _teams)
+                {
+                    <option value="@t.Abbreviation">@t.Abbreviation — @t.Nickname (@t.Wins-@t.Losses-@t.OtLosses)</option>
+                }
+            </select>
+        }
+        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+            @(_isIngesting ? "Ingesting..." : "Refresh NHL Data")
+        </CbButton>
+    </Actions>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="NHL Daily Hub error">@_errorMessage</CbCallout>
+}
+else if (_isLoading)
+{
+    <CbCard><CbCardBody><p>Loading NHL data for @_focusTeam...</p></CbCardBody></CbCard>
+}
+else if (_hub is null || _teams.Count == 0)
+{
+    <CbEmptyState Title="No NHL data ingested yet"
+                  Description="Click below to ingest scraped NHL JSON files from data/nhl/, or run the NHL scraper in Settings.">
+        <Actions>
+            <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+                @(_isIngesting ? "Ingesting NHL Data..." : "Ingest NHL Data")
+            </CbButton>
+            <CbButton Href="/settings" Variant="CbVariant.Neutral">Open Settings</CbButton>
+        </Actions>
+    </CbEmptyState>
+}
+else
+{
+    <div style="display:flex;flex-direction:column;gap:1rem;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;">
+            <CbCard>
+                <CbCardHeader Title="Next Up" />
+                <CbCardBody>
+                    @if (_hub.NextGame is not null)
+                    {
+                        var g = _hub.NextGame;
+                        <div style="font-size:1.15rem;font-weight:700;">
+                            @g.AwayTeamAbbreviation @@ @g.HomeTeamAbbreviation
+                        </div>
+                        <div style="color:var(--ec-text-muted,#64748b);font-size:0.85rem;margin-top:0.25rem;">
+                            @GameTimeFormatter.FormatGameDate(g.GameTimeUtc, g.GameDate, Preferences.TimeZoneId) •
+                            @GameTimeFormatter.FormatTipoff(g.GameTimeUtc, g.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)
+                            @if (!string.IsNullOrWhiteSpace(g.ArenaName))
+                            {
+                                <span>• @g.ArenaName</span>
+                            }
+                        </div>
+                        @if (_hub.NextOpponent is not null)
+                        {
+                            var opp = _hub.NextOpponent;
+                            <div style="margin-top:0.6rem;font-size:0.85rem;">
+                                Opponent: <strong>@opp.FullName</strong> (@opp.Wins-@opp.Losses-@opp.OtLosses, @opp.Points pts, GD @(opp.GoalDiff >= 0 ? "+" : "")@opp.GoalDiff)
+                            </div>
+                        }
+                        <div style="margin-top:0.75rem;">
+                            <CbButton Href="/game-prep" Variant="CbVariant.Primary" Size="CbSize.Sm">Open Game Prep</CbButton>
+                        </div>
+                    }
+                    else
+                    {
+                        <p style="color:var(--ec-text-muted,#64748b);">No upcoming game scheduled for @_focusTeam.</p>
+                    }
+                </CbCardBody>
+            </CbCard>
+
+            <CbCard>
+                <CbCardHeader Title="Last Result" />
+                <CbCardBody>
+                    @if (_hub.LastGame is not null)
+                    {
+                        var lg = _hub.LastGame;
+                        <div style="font-size:1.15rem;font-weight:700;">
+                            @lg.AwayTeamAbbreviation @lg.AwayScore @@ @lg.HomeTeamAbbreviation @lg.HomeScore
+                            @if (!string.IsNullOrWhiteSpace(lg.LastPeriodType) && lg.LastPeriodType != "REG")
+                            {
+                                <CbBadge Variant="CbVariant.Warning">@lg.LastPeriodType</CbBadge>
+                            }
+                        </div>
+                        <div style="color:var(--ec-text-muted,#64748b);font-size:0.85rem;margin-top:0.25rem;">
+                            @lg.GameDate
+                        </div>
+                        <div style="margin-top:0.75rem;display:flex;gap:0.5rem;">
+                            <CbButton Href="@($"/games/{lg.GameId}")" Variant="CbVariant.Neutral" Size="CbSize.Sm">Game Breakdown</CbButton>
+                            <CbButton Href="@($"/film-study/{lg.GameId}")" Variant="CbVariant.Primary" Size="CbSize.Sm">Film &amp; Replays</CbButton>
+                        </div>
+                    }
+                    else
+                    {
+                        <p style="color:var(--ec-text-muted,#64748b);">No completed games found for @_focusTeam.</p>
+                    }
+                </CbCardBody>
+            </CbCard>
+        </div>
+
+        @if (_hub.FeaturedReplays.Count > 0)
+        {
+            <CbCard>
+                <CbCardHeader Title="Recent 10 FPS Goal Replays">
+                    <Actions>
+                        <CbButton Href="/film-study" Variant="CbVariant.Primary" Size="CbSize.Sm">Watch All Replays</CbButton>
+                    </Actions>
+                </CbCardHeader>
+                <CbCardBody>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0.65rem;">
+                        @foreach (var r in _hub.FeaturedReplays)
+                        {
+                            <a href="@($"/film-study/{r.GameId}")"
+                               style="display:block;padding:0.65rem 0.8rem;border:1px solid var(--ec-border,#e2e8f0);border-radius:10px;text-decoration:none;color:inherit;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                                    <strong>@r.ScorerName (@r.TeamAbbreviation)</strong>
+                                    <CbBadge Variant="CbVariant.Info">@r.FrameCount frames</CbBadge>
+                                </div>
+                                <div style="font-size:0.8rem;color:var(--ec-text-muted,#64748b);margin-top:0.2rem;">
+                                    @r.Matchup • @NhlSituationFormatter.FormatPeriod(r.Period) @r.TimeInPeriod
+                                </div>
+                            </a>
+                        }
+                    </div>
+                </CbCardBody>
+            </CbCard>
+        }
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem;">
+            <CbCard>
+                <CbCardHeader Title="@($"{_focusTeam} Scoring Leaders")" />
+                <CbCardBody>
+                    <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
+                        <thead>
+                            <tr style="text-align:left;border-bottom:1px solid var(--ec-border,#e2e8f0);">
+                                <th style="padding:0.35rem 0.25rem;">Player</th>
+                                <th>Pos</th>
+                                <th>GP</th>
+                                <th>G</th>
+                                <th>A</th>
+                                <th>PTS</th>
+                                <th>+/-</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in _hub.TopSkaters)
+                            {
+                                <tr style="border-bottom:1px solid var(--ec-border-subtle,#f1f5f9);">
+                                    <td style="padding:0.35rem 0.25rem;font-weight:600;">@s.PlayerName</td>
+                                    <td>@s.Position</td>
+                                    <td>@s.GamesPlayed</td>
+                                    <td>@s.Goals</td>
+                                    <td>@s.Assists</td>
+                                    <td><strong>@s.Points</strong></td>
+                                    <td>@(s.PlusMinus >= 0 ? "+" : "")@s.PlusMinus</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </CbCardBody>
+            </CbCard>
+
+            <CbCard>
+                <CbCardHeader Title="Recent League Scores" />
+                <CbCardBody>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.5rem;">
+                        @foreach (var g in _hub.RecentLeagueGames.Take(8))
+                        {
+                            <a href="@($"/games/{g.GameId}")"
+                               style="display:flex;flex-direction:column;gap:0.15rem;padding:0.5rem 0.65rem;border:1px solid var(--ec-border,#e2e8f0);border-radius:8px;text-decoration:none;color:inherit;font-size:0.84rem;">
+                                <strong>@g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore</strong>
+                                <span style="font-size:0.75rem;color:var(--ec-text-muted,#64748b);">@g.GameDate</span>
+                            </a>
+                        }
+                    </div>
+                </CbCardBody>
+            </CbCard>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<NhlTeamEntity> _teams = [];
+    private NhlDailyHubDto? _hub;
+    private string _focusTeam = ChalkboardPreferences.InitialDefaultNhlTeamAbbreviation;
+    private bool _isLoading = true;
+    private bool _isIngesting;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _focusTeam = Preferences.DefaultNhlTeamAbbreviation;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            if ((await NhlService.GetTeamsAsync()).TryGetValue(out var teams))
+                _teams = teams;
+
+            if (_teams.Count > 0 && !_teams.Any(t => string.Equals(t.Abbreviation, _focusTeam, StringComparison.OrdinalIgnoreCase)))
+                _focusTeam = _teams[0].Abbreviation;
+
+            var res = await NhlService.GetDailyHubAsync(_focusTeam);
+            if (res.TryGetValue(out var hub))
+                _hub = hub;
+            else if (res.TryGetError(out var err))
+                _errorMessage = err.Description;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task OnTeamChangedAsync(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(val))
+        {
+            _focusTeam = val.Trim().ToUpperInvariant();
+            await LoadAsync();
+        }
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _errorMessage = null;
+        try
+        {
+            var res = await NhlIngestion.IngestAsync();
+            if (res.TryGetError(out var err))
+            {
+                _errorMessage = err.Description;
+                return;
+            }
+            await LoadAsync();
+        }
+        finally
+        {
+            _isIngesting = false;
+        }
+    }
+}

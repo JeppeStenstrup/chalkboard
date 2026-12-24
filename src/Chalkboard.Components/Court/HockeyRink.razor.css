@@ -1,0 +1,38 @@
+.cb-rink-wrapper {
+    width: 100%;
+    max-width: 100%;
+}
+
+.cb-rink-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+/* Light ice theme */
+.cb-rink-wrapper.is-ice .cb-rink-apron { fill: #e2e8f0; }
+.cb-rink-wrapper.is-ice .cb-rink-ice { fill: #f8fafc; }
+.cb-rink-wrapper.is-ice .cb-rink-boards { stroke: #334155; stroke-width: 3; }
+.cb-rink-wrapper.is-ice .cb-rink-red-line { stroke: #dc2626; stroke-width: 4; opacity: 0.78; }
+.cb-rink-wrapper.is-ice .cb-rink-blue-line { stroke: #2563eb; stroke-width: 4; opacity: 0.78; }
+.cb-rink-wrapper.is-ice .cb-rink-blue-thin { stroke: #2563eb; stroke-width: 1.8; opacity: 0.65; }
+.cb-rink-wrapper.is-ice .cb-rink-blue-dot { fill: #2563eb; }
+.cb-rink-wrapper.is-ice .cb-rink-goal-line { stroke: #dc2626; stroke-width: 2; opacity: 0.75; }
+.cb-rink-wrapper.is-ice .cb-rink-red-circle { stroke: #dc2626; stroke-width: 1.6; opacity: 0.6; }
+.cb-rink-wrapper.is-ice .cb-rink-dot { fill: #dc2626; }
+.cb-rink-wrapper.is-ice .cb-rink-crease { fill: rgba(59, 130, 246, 0.28); stroke: #dc2626; stroke-width: 1.5; }
+.cb-rink-wrapper.is-ice .cb-rink-net { fill: rgba(148, 163, 184, 0.35); stroke: #334155; stroke-width: 1.8; }
+
+/* Dark chalkboard / broadcast theme */
+.cb-rink-wrapper.is-dark .cb-rink-apron { fill: #0b1324; }
+.cb-rink-wrapper.is-dark .cb-rink-ice { fill: #132238; }
+.cb-rink-wrapper.is-dark .cb-rink-boards { stroke: #64748b; stroke-width: 3; }
+.cb-rink-wrapper.is-dark .cb-rink-red-line { stroke: #ef4444; stroke-width: 4; opacity: 0.65; }
+.cb-rink-wrapper.is-dark .cb-rink-blue-line { stroke: #3b82f6; stroke-width: 4; opacity: 0.7; }
+.cb-rink-wrapper.is-dark .cb-rink-blue-thin { stroke: #60a5fa; stroke-width: 1.8; opacity: 0.5; }
+.cb-rink-wrapper.is-dark .cb-rink-blue-dot { fill: #60a5fa; }
+.cb-rink-wrapper.is-dark .cb-rink-goal-line { stroke: #ef4444; stroke-width: 2; opacity: 0.6; }
+.cb-rink-wrapper.is-dark .cb-rink-red-circle { stroke: #f87171; stroke-width: 1.6; opacity: 0.45; }
+.cb-rink-wrapper.is-dark .cb-rink-dot { fill: #f87171; }
+.cb-rink-wrapper.is-dark .cb-rink-crease { fill: rgba(59, 130, 246, 0.35); stroke: #f87171; stroke-width: 1.5; }
+.cb-rink-wrapper.is-dark .cb-rink-net { fill: rgba(148, 163, 184, 0.25); stroke: #cbd5e1; stroke-width: 1.8; }

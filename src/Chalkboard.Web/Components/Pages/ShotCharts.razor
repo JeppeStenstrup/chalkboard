@@ -7,7 +7,14 @@
 @inject ShotChartService ShotChartService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
+@inject SportState SportState
 
+@if (SportState.IsNhl)
+{
+    <NhlShotChartsView />
+}
+else
+{
 <PageTitle>NBA Shot Charts — Chalkboard</PageTitle>
 
 <CbPageHeader Title="NBA Shot Charts"
@@ -235,6 +242,7 @@ else if (_options is not null)
             </aside>
         </div>
     }
+}
 }
 
 @code {
