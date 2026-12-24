@@ -35,6 +35,11 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<NhlSkaterSeasonStatEntity> NhlSkaterSeasonStats => Set<NhlSkaterSeasonStatEntity>();
     public DbSet<NhlGoalieSeasonStatEntity> NhlGoalieSeasonStats => Set<NhlGoalieSeasonStatEntity>();
 
+    // DNA & Prediction Snapshots (NBA + NHL)
+    public DbSet<NbaTeamDnaStatEntity> NbaTeamDnaStats => Set<NbaTeamDnaStatEntity>();
+    public DbSet<TeamDnaSnapshotEntity> TeamDnaSnapshots => Set<TeamDnaSnapshotEntity>();
+    public DbSet<GamePredictionSnapshotEntity> GamePredictionSnapshots => Set<GamePredictionSnapshotEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

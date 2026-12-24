@@ -112,6 +112,7 @@ public sealed class NbaDataIngestionService(
                     "schedule" => await IngestScheduleAsync(fullPath, cancellationToken),
                     "injuries" => await IngestInjuriesAsync(fullPath, cancellationToken),
                     "player_passing_stats" => await IngestPlayerPassingStatsAsync(fullPath, cancellationToken),
+                    "team_dna" => await IngestTeamDnaStatsAsync(fullPath, cancellationToken),
                     _ => Result.Success(0)
                 };
 
@@ -707,6 +708,88 @@ public sealed class NbaDataIngestionService(
         return Result.Success(entities.Count);
     }
 
+    private async Task<Result<int>> IngestTeamDnaStatsAsync(
+        string filePath,
+        CancellationToken cancellationToken)
+    {
+        var read = await ReadJsonAsync<TeamDnaStatsFile>(filePath, cancellationToken);
+        if (!read.TryGetValue(out var file))
+            return Result.Failure<int>(read.TryGetError(out var err)
+                ? err
+                : Error.Failure("Ingestion.TeamDna", "Failed to read team DNA stats."));
+
+        await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await dbContext.NbaTeamDnaStats
+            .Where(x => x.Season == file.Season && x.SeasonType == file.SeasonType)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var entities = file.Teams
+            .GroupBy(t => t.TeamAbbreviation.ToUpperInvariant())
+            .Select(g => g.First())
+            .Select(t => new NbaTeamDnaStatEntity
+            {
+                Season = file.Season,
+                SeasonType = file.SeasonType,
+                TeamId = t.TeamId,
+                TeamAbbreviation = t.TeamAbbreviation.ToUpperInvariant(),
+                TeamName = t.TeamName,
+                GamesPlayed = t.GamesPlayed,
+                Wins = t.Wins,
+                Losses = t.Losses,
+                OffRating = t.OffRating,
+                DefRating = t.DefRating,
+                NetRating = t.NetRating,
+                Pace = t.Pace,
+                EfgPct = t.EfgPct,
+                TsPct = t.TsPct,
+                AstPct = t.AstPct,
+                OrebPct = t.OrebPct,
+                DrebPct = t.DrebPct,
+                TovPct = t.TovPct,
+                PtsPerGame = t.PtsPerGame,
+                Fg3aRatePct = t.Fg3aRatePct,
+                Fg3Pct = t.Fg3Pct,
+                FtRatePct = t.FtRatePct,
+                StlPerGame = t.StlPerGame,
+                BlkPerGame = t.BlkPerGame,
+                OppPtsPerGame = t.OppPtsPerGame,
+                OppEfgPct = t.OppEfgPct,
+                OppFg3aRatePct = t.OppFg3aRatePct,
+                OppFg3Pct = t.OppFg3Pct,
+                OppFtRatePct = t.OppFtRatePct,
+                OppTovPerGame = t.OppTovPerGame,
+                OppOrebPerGame = t.OppOrebPerGame,
+                OffRimFreqPct = t.OffRimFreqPct,
+                OffRimFgPct = t.OffRimFgPct,
+                OffPaintNonRaFreqPct = t.OffPaintNonRaFreqPct,
+                OffPaintNonRaFgPct = t.OffPaintNonRaFgPct,
+                OffMidFreqPct = t.OffMidFreqPct,
+                OffMidFgPct = t.OffMidFgPct,
+                OffCorner3FreqPct = t.OffCorner3FreqPct,
+                OffCorner3FgPct = t.OffCorner3FgPct,
+                OffAtb3FreqPct = t.OffAtb3FreqPct,
+                OffAtb3FgPct = t.OffAtb3FgPct,
+                OppRimFreqPct = t.OppRimFreqPct,
+                OppRimFgPct = t.OppRimFgPct,
+                OppPaintNonRaFreqPct = t.OppPaintNonRaFreqPct,
+                OppPaintNonRaFgPct = t.OppPaintNonRaFgPct,
+                OppMidFreqPct = t.OppMidFreqPct,
+                OppMidFgPct = t.OppMidFgPct,
+                OppCorner3FreqPct = t.OppCorner3FreqPct,
+                OppCorner3FgPct = t.OppCorner3FgPct,
+                OppAtb3FreqPct = t.OppAtb3FreqPct,
+                OppAtb3FgPct = t.OppAtb3FgPct
+            })
+            .ToList();
+
+        await dbContext.NbaTeamDnaStats.AddRangeAsync(entities, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+
+        return Result.Success(entities.Count);
+    }
+
     private static int GetDatasetPriority(string dataset) => dataset switch
     {
         "teams" => 1,
@@ -715,6 +798,7 @@ public sealed class NbaDataIngestionService(
         "schedule" => 4,
         "injuries" => 5,
         "play_types" => 6,
+        "team_dna" => 6,
         "player_season_stats" => 7,
         "player_passing_stats" => 7,
         "shots" => 8,

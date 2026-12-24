@@ -77,5 +77,6 @@ public sealed class UserSettingsEntity
     public string FavoriteNhlPlayerIdsJson { get; set; } = "[]";
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";
+    public string TonightSlateLayout { get; set; } = "FavoriteSpotlight";
     public DateTime UpdatedUtc { get; set; }
 }

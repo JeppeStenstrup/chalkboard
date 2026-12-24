@@ -1,4 +1,5 @@
 using Chalkboard.Core.Common;
+using Chalkboard.Core.Dna;
 
 namespace Chalkboard.Data;
 
@@ -24,4 +25,5 @@ public sealed class ChalkboardPreferences
 
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";
+    public TonightSlateLayout TonightSlateLayout { get; set; } = TonightSlateLayout.FavoriteSpotlight;
 }

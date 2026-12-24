@@ -249,6 +249,7 @@ internal sealed class UserSettingsConfiguration : IEntityTypeConfiguration<UserS
         builder.Property(x => x.FavoriteNhlPlayerIdsJson).HasMaxLength(4000).IsRequired().HasDefaultValue("[]");
         builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired().HasDefaultValue("America/New_York");
         builder.Property(x => x.Use24HourClock).HasDefaultValue(false);
+        builder.Property(x => x.TonightSlateLayout).HasMaxLength(32).IsRequired().HasDefaultValue("FavoriteSpotlight");
     }
 }
 

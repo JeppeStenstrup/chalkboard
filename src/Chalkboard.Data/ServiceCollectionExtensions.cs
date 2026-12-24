@@ -1,4 +1,5 @@
 using Chalkboard.Core.Infrastructure;
+using Chalkboard.Data.Dna;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Data.Nba;
 using Chalkboard.Data.Nhl;
@@ -65,6 +66,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GameOverviewService>();
         services.AddScoped<GamePrepService>();
         services.AddScoped<DailyHubService>();
+        services.AddScoped<TeamDnaService>();
         services.AddScoped<UserSettingsService>();
 
         return services;
