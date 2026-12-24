@@ -192,7 +192,7 @@ else if (_detail is not null)
             }
             else
             {
-                var bpRes = await BlueprintService.GetBlueprintAsync(detail.Season, detail.HomeTeam, detail.AwayTeam, favoriteIsHome: true);
+                var bpRes = await BlueprintService.GetBlueprintAsync(detail.Season, detail.AwayTeam, detail.HomeTeam, favoriteIsHome: false);
                 if (bpRes.TryGetValue(out var bp)) _nbaBlueprint = bp;
             }
         }

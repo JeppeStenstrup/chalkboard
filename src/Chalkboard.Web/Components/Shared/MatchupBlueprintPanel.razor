@@ -1,17 +1,15 @@
 @using Chalkboard.Core.Nba
 
 <section class="cb-blueprint-panel @(Compact ? "is-compact" : "")" aria-label="Matchup Blueprint">
-    <div class="cb-blueprint-grid">
-        <div class="cb-blueprint-left">
-            <ClashCourtCard FavoriteAttack="@Blueprint.FavoriteAttackClash"
-                            OpponentAttack="@Blueprint.OpponentAttackClash"
-                            FavoriteSpatial="@Blueprint.FavoriteSpatial"
-                            OpponentSpatial="@Blueprint.OpponentSpatial"
-                            FavoriteTeam="@Blueprint.FavoriteTeam"
-                            OpponentTeam="@Blueprint.OpponentTeam" />
-        </div>
+    <div class="cb-blueprint-stack">
+        <ClashCourtCard FavoriteAttack="@Blueprint.FavoriteAttackClash"
+                        OpponentAttack="@Blueprint.OpponentAttackClash"
+                        FavoriteSpatial="@Blueprint.FavoriteSpatial"
+                        OpponentSpatial="@Blueprint.OpponentSpatial"
+                        FavoriteTeam="@Blueprint.FavoriteTeam"
+                        OpponentTeam="@Blueprint.OpponentTeam" />
 
-        <div class="cb-blueprint-right">
+        <div class="cb-blueprint-bottom">
             <QuarterWaveCard Wave="@Blueprint.QuarterWave" />
 
             <InjuryRippleCard FavoriteTeam="@Blueprint.FavoriteTeam"
