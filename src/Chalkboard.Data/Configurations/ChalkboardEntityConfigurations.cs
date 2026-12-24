@@ -242,8 +242,11 @@ internal sealed class UserSettingsConfiguration : IEntityTypeConfiguration<UserS
         builder.ToTable("UserSettings");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.FavoriteSport).HasMaxLength(8).IsRequired().HasDefaultValue("NBA");
         builder.Property(x => x.FavoriteTeamAbbreviation).HasMaxLength(8).IsRequired();
         builder.Property(x => x.FavoritePlayerIdsJson).HasMaxLength(4000).IsRequired();
+        builder.Property(x => x.FavoriteNhlTeamAbbreviation).HasMaxLength(8).IsRequired().HasDefaultValue("NYR");
+        builder.Property(x => x.FavoriteNhlPlayerIdsJson).HasMaxLength(4000).IsRequired().HasDefaultValue("[]");
         builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired().HasDefaultValue("America/New_York");
         builder.Property(x => x.Use24HourClock).HasDefaultValue(false);
     }

@@ -70,8 +70,11 @@ public sealed class IngestedFileEntity
 public sealed class UserSettingsEntity
 {
     public int Id { get; set; } = 1;
+    public string FavoriteSport { get; set; } = "NBA";
     public string FavoriteTeamAbbreviation { get; set; } = "NYK";
     public string FavoritePlayerIdsJson { get; set; } = "[]";
+    public string FavoriteNhlTeamAbbreviation { get; set; } = "NYR";
+    public string FavoriteNhlPlayerIdsJson { get; set; } = "[]";
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";
     public DateTime UpdatedUtc { get; set; }

@@ -1,0 +1,554 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Chalkboard.Core.Common;
+using Chalkboard.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Chalkboard.Data.Ingestion;
+
+public sealed class NhlDataIngestionService(
+    ChalkboardDbContext dbContext,
+    IngestionOptions options,
+    ILogger<NhlDataIngestionService> logger)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    public async Task<Result<IngestionSummary>> IngestAsync(
+        string? dataDirectoryOverride = null,
+        bool force = false,
+        CancellationToken cancellationToken = default)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        var dataDir = Path.GetFullPath(dataDirectoryOverride ?? options.NhlScraperDataDir);
+
+        var manifestDirs = new List<(string Dir, string KeyPrefix)>();
+        if (Directory.Exists(dataDir))
+        {
+            var latestSeasonDir = Directory.GetDirectories(dataDir)
+                .Select(d => (Path: d, Name: Path.GetFileName(d)))
+                .Where(x => x.Name.Length == 7 && x.Name[4] == '-'
+                            && File.Exists(Path.Combine(x.Path, "manifest.json")))
+                .OrderByDescending(x => x.Name, StringComparer.Ordinal)
+                .FirstOrDefault();
+
+            if (!string.IsNullOrEmpty(latestSeasonDir.Path))
+            {
+                manifestDirs.Add((latestSeasonDir.Path, $"nhl/{latestSeasonDir.Name}/"));
+            }
+        }
+
+        if (manifestDirs.Count == 0 && File.Exists(Path.Combine(dataDir, "manifest.json")))
+        {
+            manifestDirs.Add((dataDir, "nhl/"));
+        }
+
+        if (manifestDirs.Count == 0)
+        {
+            return Result.Failure<IngestionSummary>(
+                Error.NotFound("NhlIngestion.FileNotFound", $"Expected NHL scraper manifest not found under '{dataDir}'."));
+        }
+
+        var existingFiles = await dbContext.IngestedFiles
+            .ToDictionaryAsync(x => x.RelativePath, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        var filesScanned = 0;
+        var ingestedCount = 0;
+        var skippedCount = 0;
+        var totalRecords = 0;
+        var latestSeason = string.Empty;
+
+        foreach (var (dir, keyPrefix) in manifestDirs)
+        {
+            var manifestPath = Path.Combine(dir, "manifest.json");
+            var manifestResult = await ReadJsonAsync<ScraperManifest>(manifestPath, cancellationToken);
+            if (!manifestResult.TryGetValue(out var manifest))
+            {
+                return Result.Failure<IngestionSummary>(
+                    manifestResult.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Manifest", "Failed to read NHL manifest."));
+            }
+
+            latestSeason = manifest.Season;
+            var orderedEntries = manifest.Files
+                .OrderBy(e => GetDatasetPriority(e.Dataset))
+                .ThenBy(e => e.RelativePath, StringComparer.Ordinal)
+                .ToList();
+
+            filesScanned += orderedEntries.Count;
+
+            foreach (var entry in orderedEntries)
+            {
+                var trackedKey = $"{keyPrefix}{entry.RelativePath}";
+                if (!force
+                    && existingFiles.TryGetValue(trackedKey, out var existing)
+                    && string.Equals(existing.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    skippedCount++;
+                    continue;
+                }
+
+                existingFiles.TryGetValue(trackedKey, out existing);
+                var fullPath = Path.Combine(dir, entry.RelativePath);
+
+                var ingestResult = entry.Dataset switch
+                {
+                    "teams" => await IngestTeamsAsync(fullPath, cancellationToken),
+                    "players" => await IngestPlayersAsync(fullPath, cancellationToken),
+                    "schedule" => await IngestGamesAsync(fullPath, cancellationToken),
+                    "skater_season_stats" => await IngestSkatersAsync(fullPath, cancellationToken),
+                    "goalie_season_stats" => await IngestGoaliesAsync(fullPath, cancellationToken),
+                    "nhl_pbp" => await IngestPbpAsync(fullPath, cancellationToken),
+                    "nhl_shots" => await IngestShotsAsync(fullPath, cancellationToken),
+                    "nhl_shifts" => await IngestShiftsAsync(fullPath, cancellationToken),
+                    "nhl_replays" => await IngestReplaysAsync(fullPath, cancellationToken),
+                    _ => Result.Success(0)
+                };
+
+                if (!ingestResult.TryGetValue(out var upserted))
+                {
+                    return Result.Failure<IngestionSummary>(
+                        ingestResult.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Dataset", "Failed to ingest NHL dataset."));
+                }
+
+                if (existing is null)
+                {
+                    var added = new IngestedFileEntity
+                    {
+                        RelativePath = trackedKey,
+                        Dataset = entry.Dataset,
+                        Season = manifest.Season,
+                        Sha256 = entry.Sha256,
+                        RecordCount = upserted,
+                        IngestedUtc = DateTime.UtcNow
+                    };
+                    dbContext.IngestedFiles.Add(added);
+                    existingFiles[trackedKey] = added;
+                }
+                else
+                {
+                    existing.Dataset = entry.Dataset;
+                    existing.Season = manifest.Season;
+                    existing.Sha256 = entry.Sha256;
+                    existing.RecordCount = upserted;
+                    existing.IngestedUtc = DateTime.UtcNow;
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                ingestedCount++;
+                totalRecords += upserted;
+            }
+        }
+
+        stopwatch.Stop();
+        logger.LogInformation(
+            "NHL ingestion complete for {Season}: {Ingested}/{Scanned} files ingested ({Skipped} skipped), {Records} records in {DurationMs}ms.",
+            latestSeason, ingestedCount, filesScanned, skippedCount, totalRecords, (long)stopwatch.Elapsed.TotalMilliseconds);
+
+        return Result.Success(new IngestionSummary(
+            Season: latestSeason,
+            FilesScanned: filesScanned,
+            FilesIngested: ingestedCount,
+            FilesSkipped: skippedCount,
+            RecordsUpserted: totalRecords,
+            Duration: stopwatch.Elapsed));
+    }
+
+    private async Task<Result<int>> IngestTeamsAsync(string path, CancellationToken ct)
+    {
+        var fileRes = await ReadJsonAsync<NhlTeamsFile>(path, ct);
+        if (!fileRes.TryGetValue(out var file))
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Teams", "Invalid teams.json"));
+
+        var existing = await dbContext.NhlTeams.ToDictionaryAsync(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase, ct);
+        foreach (var r in file.Teams)
+        {
+            if (existing.TryGetValue(r.Abbreviation, out var e))
+            {
+                ApplyTeam(e, r);
+            }
+            else
+            {
+                var added = new NhlTeamEntity { Abbreviation = r.Abbreviation };
+                ApplyTeam(added, r);
+                dbContext.NhlTeams.Add(added);
+                existing[r.Abbreviation] = added;
+            }
+        }
+
+        return Result.Success(file.Teams.Count);
+    }
+
+    private static void ApplyTeam(NhlTeamEntity e, NhlTeamRecord r)
+    {
+        e.FullName = r.FullName;
+        e.Nickname = r.Nickname;
+        e.City = r.City;
+        e.Conference = r.Conference;
+        e.Division = r.Division;
+        e.GamesPlayed = r.GamesPlayed;
+        e.Wins = r.Wins;
+        e.Losses = r.Losses;
+        e.OtLosses = r.OtLosses;
+        e.Points = r.Points;
+        e.PointPct = r.PointPct;
+        e.GoalsFor = r.GoalsFor;
+        e.GoalsAgainst = r.GoalsAgainst;
+        e.GoalDiff = r.GoalDiff;
+        e.L10Wins = r.L10Wins;
+        e.L10Losses = r.L10Losses;
+        e.L10OtLosses = r.L10OtLosses;
+        e.StreakCode = r.StreakCode;
+        e.StreakCount = r.StreakCount;
+        e.ConferenceRank = r.ConferenceRank;
+        e.DivisionRank = r.DivisionRank;
+    }
+
+    private async Task<Result<int>> IngestPlayersAsync(string path, CancellationToken ct)
+    {
+        var fileRes = await ReadJsonAsync<NhlPlayersFile>(path, ct);
+        if (!fileRes.TryGetValue(out var file))
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Players", "Invalid players.json"));
+
+        var existing = await dbContext.NhlPlayers.ToDictionaryAsync(p => p.PlayerId, ct);
+        foreach (var r in file.Players)
+        {
+            if (existing.TryGetValue(r.PlayerId, out var e))
+            {
+                ApplyPlayer(e, r);
+            }
+            else
+            {
+                var added = new NhlPlayerEntity { PlayerId = r.PlayerId };
+                ApplyPlayer(added, r);
+                dbContext.NhlPlayers.Add(added);
+                existing[r.PlayerId] = added;
+            }
+        }
+
+        return Result.Success(file.Players.Count);
+    }
+
+    private static void ApplyPlayer(NhlPlayerEntity e, NhlPlayerRecord r)
+    {
+        e.FullName = r.FullName;
+        e.TeamAbbreviation = r.TeamAbbreviation;
+        e.Position = r.Position;
+        e.SweaterNumber = r.SweaterNumber;
+        e.ShootsCatches = r.ShootsCatches;
+        e.HeightIn = r.HeightIn;
+        e.WeightLb = r.WeightLb;
+        e.BirthCountry = r.BirthCountry;
+        e.HeadshotUrl = r.HeadshotUrl;
+    }
+
+    private async Task<Result<int>> IngestGamesAsync(string path, CancellationToken ct)
+    {
+        var fileRes = await ReadJsonAsync<NhlScheduleFile>(path, ct);
+        if (!fileRes.TryGetValue(out var file))
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Schedule", "Invalid schedule.json"));
+
+        var existing = await dbContext.NhlGames.ToDictionaryAsync(g => g.GameId, ct);
+        foreach (var r in file.Games)
+        {
+            if (existing.TryGetValue(r.GameId, out var e))
+            {
+                ApplyGame(e, r, file.Season);
+            }
+            else
+            {
+                var added = new NhlGameEntity { GameId = r.GameId };
+                ApplyGame(added, r, file.Season);
+                dbContext.NhlGames.Add(added);
+                existing[r.GameId] = added;
+            }
+        }
+
+        return Result.Success(file.Games.Count);
+    }
+
+    private static void ApplyGame(NhlGameEntity e, NhlGameRecord r, string season)
+    {
+        e.Season = season;
+        e.GameType = r.GameType;
+        e.GameDate = r.GameDate;
+        e.GameTimeUtc = r.GameTimeUtc;
+        e.GameStatus = r.GameStatus;
+        e.StatusText = r.StatusText;
+        e.HomeTeamId = r.HomeTeamId;
+        e.HomeTeamAbbreviation = r.HomeTeamAbbreviation;
+        e.HomeScore = r.HomeScore;
+        e.AwayTeamId = r.AwayTeamId;
+        e.AwayTeamAbbreviation = r.AwayTeamAbbreviation;
+        e.AwayScore = r.AwayScore;
+        e.ArenaName = r.ArenaName;
+        e.Broadcaster = r.Broadcaster;
+        e.LastPeriodType = r.LastPeriodType;
+    }
+
+    private async Task<Result<int>> IngestSkatersAsync(string path, CancellationToken ct)
+    {
+        var fileRes = await ReadJsonAsync<NhlSkatersFile>(path, ct);
+        if (!fileRes.TryGetValue(out var file))
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Skaters", "Invalid skater_season_stats.json"));
+
+        await dbContext.NhlSkaterSeasonStats
+            .Where(x => x.Season == file.Season && x.SeasonType == file.SeasonType)
+            .ExecuteDeleteAsync(ct);
+
+        foreach (var r in file.Skaters)
+        {
+            dbContext.NhlSkaterSeasonStats.Add(new NhlSkaterSeasonStatEntity
+            {
+                Season = file.Season,
+                SeasonType = file.SeasonType,
+                PlayerId = r.PlayerId,
+                PlayerName = r.PlayerName,
+                TeamAbbreviation = r.TeamAbbreviation,
+                Position = r.Position,
+                GamesPlayed = r.GamesPlayed,
+                Goals = r.Goals,
+                Assists = r.Assists,
+                Points = r.Points,
+                PlusMinus = r.PlusMinus,
+                PenaltyMinutes = r.PenaltyMinutes,
+                PowerPlayGoals = r.PowerPlayGoals,
+                ShorthandedGoals = r.ShorthandedGoals,
+                GameWinningGoals = r.GameWinningGoals,
+                OvertimeGoals = r.OvertimeGoals,
+                Shots = r.Shots,
+                ShootingPct = r.ShootingPct,
+                AvgToiSeconds = r.AvgToiSeconds,
+                AvgShiftsPerGame = r.AvgShiftsPerGame,
+                FaceoffWinPct = r.FaceoffWinPct,
+                HeadshotUrl = r.HeadshotUrl
+            });
+        }
+
+        return Result.Success(file.Skaters.Count);
+    }
+
+    private async Task<Result<int>> IngestGoaliesAsync(string path, CancellationToken ct)
+    {
+        var fileRes = await ReadJsonAsync<NhlGoaliesFile>(path, ct);
+        if (!fileRes.TryGetValue(out var file))
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Goalies", "Invalid goalie_season_stats.json"));
+
+        await dbContext.NhlGoalieSeasonStats
+            .Where(x => x.Season == file.Season && x.SeasonType == file.SeasonType)
+            .ExecuteDeleteAsync(ct);
+
+        foreach (var r in file.Goalies)
+        {
+            dbContext.NhlGoalieSeasonStats.Add(new NhlGoalieSeasonStatEntity
+            {
+                Season = file.Season,
+                SeasonType = file.SeasonType,
+                PlayerId = r.PlayerId,
+                PlayerName = r.PlayerName,
+                TeamAbbreviation = r.TeamAbbreviation,
+                GamesPlayed = r.GamesPlayed,
+                GamesStarted = r.GamesStarted,
+                Wins = r.Wins,
+                Losses = r.Losses,
+                OtLosses = r.OtLosses,
+                GoalsAgainstAvg = r.GoalsAgainstAvg,
+                SavePct = r.SavePct,
+                ShotsAgainst = r.ShotsAgainst,
+                Saves = r.Saves,
+                GoalsAgainst = r.GoalsAgainst,
+                Shutouts = r.Shutouts,
+                ToiSeconds = r.ToiSeconds,
+                HeadshotUrl = r.HeadshotUrl
+            });
+        }
+
+        return Result.Success(file.Goalies.Count);
+    }
+
+    private async Task<Result<int>> IngestPbpAsync(string path, CancellationToken ct)
+    {
+        var fileRes = await ReadJsonAsync<NhlPbpFile>(path, ct);
+        if (!fileRes.TryGetValue(out var file))
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Pbp", "Invalid NHL pbp file"));
+
+        await dbContext.NhlPlayByPlayEvents.Where(e => e.GameId == file.GameId).ExecuteDeleteAsync(ct);
+
+        var seen = new HashSet<int>();
+        var count = 0;
+        foreach (var r in file.Events)
+        {
+            if (!seen.Add(r.EventId)) continue;
+            dbContext.NhlPlayByPlayEvents.Add(new NhlPlayByPlayEventEntity
+            {
+                GameId = file.GameId,
+                EventId = r.EventId,
+                Period = r.Period,
+                TimeInPeriod = r.TimeInPeriod,
+                TimeRemaining = r.TimeRemaining,
+                SecondsRemaining = r.SecondsRemaining,
+                SituationCode = r.SituationCode,
+                TeamId = r.TeamId,
+                TeamAbbreviation = r.TeamAbbreviation,
+                PlayerId = r.PlayerId,
+                PlayerName = r.PlayerName,
+                Assist1PlayerId = r.Assist1PlayerId,
+                Assist1PlayerName = r.Assist1PlayerName,
+                Assist2PlayerId = r.Assist2PlayerId,
+                Assist2PlayerName = r.Assist2PlayerName,
+                GoalieId = r.GoalieId,
+                EventType = r.EventType,
+                ShotType = r.ShotType,
+                ZoneCode = r.ZoneCode,
+                XCoord = r.XCoord,
+                YCoord = r.YCoord,
+                ScoreHome = r.ScoreHome,
+                ScoreAway = r.ScoreAway,
+                Description = r.Description,
+                HasGoalReplay = r.HasGoalReplay
+            });
+            count++;
+        }
+
+        return Result.Success(count);
+    }
+
+    private async Task<Result<int>> IngestShotsAsync(string path, CancellationToken ct)
+    {
+        var fileRes = await ReadJsonAsync<NhlShotsFile>(path, ct);
+        if (!fileRes.TryGetValue(out var file))
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Shots", "Invalid NHL shots file"));
+
+        await dbContext.NhlShots.Where(s => s.GameId == file.GameId).ExecuteDeleteAsync(ct);
+
+        var seen = new HashSet<int>();
+        var count = 0;
+        foreach (var r in file.Shots)
+        {
+            if (!seen.Add(r.EventId)) continue;
+            dbContext.NhlShots.Add(new NhlShotEntity
+            {
+                Season = file.Season,
+                GameId = r.GameId,
+                EventId = r.EventId,
+                GameDate = r.GameDate,
+                Period = r.Period,
+                TimeInPeriod = r.TimeInPeriod,
+                TeamAbbreviation = r.TeamAbbreviation,
+                PlayerId = r.PlayerId,
+                PlayerName = r.PlayerName,
+                GoalieId = r.GoalieId,
+                GoalieName = r.GoalieName,
+                EventType = r.EventType,
+                ShotType = r.ShotType,
+                ZoneCode = r.ZoneCode,
+                SituationCode = r.SituationCode,
+                XCoord = r.XCoord,
+                YCoord = r.YCoord,
+                IsGoal = r.IsGoal
+            });
+            count++;
+        }
+
+        return Result.Success(count);
+    }
+
+    private async Task<Result<int>> IngestShiftsAsync(string path, CancellationToken ct)
+    {
+        var fileRes = await ReadJsonAsync<NhlShiftsFile>(path, ct);
+        if (!fileRes.TryGetValue(out var file))
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Shifts", "Invalid NHL shifts file"));
+
+        await dbContext.NhlShifts.Where(s => s.GameId == file.GameId).ExecuteDeleteAsync(ct);
+
+        foreach (var r in file.Shifts)
+        {
+            dbContext.NhlShifts.Add(new NhlShiftEntity
+            {
+                GameId = r.GameId,
+                PlayerId = r.PlayerId,
+                PlayerName = r.PlayerName,
+                TeamAbbreviation = r.TeamAbbreviation,
+                Period = r.Period,
+                ShiftNumber = r.ShiftNumber,
+                StartTime = r.StartTime,
+                EndTime = r.EndTime,
+                StartSeconds = r.StartSeconds,
+                EndSeconds = r.EndSeconds,
+                DurationSeconds = r.DurationSeconds
+            });
+        }
+
+        return Result.Success(file.Shifts.Count);
+    }
+
+    private async Task<Result<int>> IngestReplaysAsync(string path, CancellationToken ct)
+    {
+        var fileRes = await ReadJsonAsync<NhlReplaysFile>(path, ct);
+        if (!fileRes.TryGetValue(out var file))
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Replays", "Invalid NHL replays file"));
+
+        await dbContext.NhlGoalReplays.Where(r => r.GameId == file.GameId).ExecuteDeleteAsync(ct);
+
+        var seen = new HashSet<int>();
+        var count = 0;
+        foreach (var r in file.Replays)
+        {
+            if (!seen.Add(r.EventId)) continue;
+            dbContext.NhlGoalReplays.Add(new NhlGoalReplayEntity
+            {
+                Season = file.Season,
+                GameId = r.GameId,
+                EventId = r.EventId,
+                Period = r.Period,
+                TimeInPeriod = r.TimeInPeriod,
+                TeamAbbreviation = r.TeamAbbreviation,
+                ScorerPlayerId = r.ScorerPlayerId,
+                ScorerName = r.ScorerName,
+                Description = r.Description,
+                HomeTeamAbbreviation = r.HomeTeamAbbreviation,
+                AwayTeamAbbreviation = r.AwayTeamAbbreviation,
+                FrameCount = r.FrameCount,
+                FramesJson = r.Frames.GetRawText()
+            });
+            count++;
+        }
+
+        return Result.Success(count);
+    }
+
+    private static int GetDatasetPriority(string dataset) => dataset switch
+    {
+        "teams" => 1,
+        "players" => 2,
+        "schedule" => 3,
+        "skater_season_stats" => 4,
+        "goalie_season_stats" => 5,
+        "nhl_pbp" => 6,
+        "nhl_shots" => 7,
+        "nhl_shifts" => 8,
+        "nhl_replays" => 9,
+        _ => 99
+    };
+
+    private static async Task<Result<T>> ReadJsonAsync<T>(string path, CancellationToken ct)
+    {
+        if (!File.Exists(path))
+            return Result.Failure<T>(Error.NotFound("NhlIngestion.FileNotFound", $"File not found: '{path}'."));
+
+        try
+        {
+            await using var stream = File.OpenRead(path);
+            var parsed = await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, ct);
+            if (parsed is null)
+                return Result.Failure<T>(Error.BadRequest("NhlIngestion.EmptyJson", $"JSON file '{path}' deserialized to null."));
+            return Result.Success(parsed);
+        }
+        catch (JsonException ex)
+        {
+            return Result.Failure<T>(Error.BadRequest("NhlIngestion.InvalidJson", $"Invalid JSON in '{path}': {ex.Message}"));
+        }
+    }
+}
