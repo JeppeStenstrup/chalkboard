@@ -1,0 +1,122 @@
+@using System.Globalization
+@using Chalkboard.Core.Nba
+
+<div class="cb-rg-card">
+    <div class="cb-rg-head">
+        <div>
+            <span class="cb-rg-eyebrow">Rotation &amp; Stints</span>
+            <h4 class="cb-rg-title">Minute-by-Minute Stint Timeline</h4>
+        </div>
+
+        <div class="cb-rg-flip" role="tablist" aria-label="Team rotation toggle">
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(!_showHome)"
+                    class="cb-rg-flip-btn @(!_showHome ? "active" : "")"
+                    @onclick="@(() => _showHome = false)">
+                <CbAbbr Term="@AwayTeam" />
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@_showHome"
+                    class="cb-rg-flip-btn @(_showHome ? "active" : "")"
+                    @onclick="@(() => _showHome = true)">
+                <CbAbbr Term="@HomeTeam" />
+            </button>
+        </div>
+    </div>
+
+    @if (ActiveRows.Count == 0)
+    {
+        <p class="cb-rg-empty">Substitution logs not available for this game.</p>
+    }
+    else
+    {
+        var totalSec = Math.Max(1.0, Rotations.TotalGameSeconds);
+
+        <div class="cb-rg-axis-row">
+            <span class="cb-rg-col-name">Player</span>
+            <div class="cb-rg-axis-track">
+                @for (var p = 1; p <= Rotations.MaxPeriod; p++)
+                {
+                    var pStart = p <= 4 ? (p - 1) * 720.0 : 2880.0 + (p - 5) * 300.0;
+                    var pEnd = p <= 4 ? p * 720.0 : 2880.0 + (p - 4) * 300.0;
+                    var leftPct = pStart / totalSec * 100.0;
+                    var widthPct = (pEnd - pStart) / totalSec * 100.0;
+                    <span class="cb-rg-qhead" style="left: @($"{Fmt(leftPct)}%"); width: @($"{Fmt(widthPct)}%");">
+                        @(p <= 4 ? $"Q{p}" : $"OT{p - 4}")
+                    </span>
+                }
+            </div>
+            <span class="cb-rg-col-stat"><CbAbbr Term="MIN" Description="Minutes Played in this game." /> / <CbAbbr Term="+/-" /></span>
+        </div>
+
+        <div class="cb-rg-rows">
+            @foreach (var row in ActiveRows)
+            {
+                <div class="cb-rg-row">
+                    <div class="cb-rg-player" title="@row.DisplayName">
+                        <span class="cb-rg-pname">@row.DisplayName</span>
+                        @if (row.IsStarter)
+                        {
+                            <span class="cb-rg-tag is-start" title="Started Q1">S</span>
+                        }
+                        @if (row.IsCloser)
+                        {
+                            <span class="cb-rg-tag is-close" title="Closed the game">C</span>
+                        }
+                    </div>
+
+                    <div class="cb-rg-track">
+                        @for (var p = 2; p <= Rotations.MaxPeriod; p++)
+                        {
+                            var pStart = p <= 4 ? (p - 1) * 720.0 : 2880.0 + (p - 5) * 300.0;
+                            var tickPct = pStart / totalSec * 100.0;
+                            <span class="cb-rg-qtick" style="left: @($"{Fmt(tickPct)}%");"></span>
+                        }
+
+                        @foreach (var st in row.Stints)
+                        {
+                            var leftPct = Math.Clamp(st.StartElapsedSec / totalSec * 100.0, 0.0, 99.4);
+                            var maxWidth = Math.Max(0.6, 100.0 - leftPct);
+                            var rawWidth = Math.Max(0.6, (st.EndElapsedSec - st.StartElapsedSec) / totalSec * 100.0);
+                            var widthPct = Math.Min(rawWidth, maxWidth);
+                            var stCss = st.PlusMinus > 0 ? "is-pos" : st.PlusMinus < 0 ? "is-neg" : "is-even";
+                            var pmStr = st.PlusMinus > 0 ? $"+{st.PlusMinus}" : st.PlusMinus.ToString();
+                            <span class="cb-rg-stint @stCss"
+                                  style="left: @($"{Fmt(leftPct)}%"); width: @($"{Fmt(widthPct)}%");"
+                                  title="@($"{row.DisplayName} • Q{st.Period} • {pmStr} +/-")"></span>
+                        }
+                    </div>
+
+                    <div class="cb-rg-stat ec-mono">
+                        <span>@row.TotalMinutes.ToString("0")m</span>
+                        <span class="@(row.GamePlusMinus >= 0 ? "is-pos-txt" : "is-neg-txt")">
+                            @(row.GamePlusMinus >= 0 ? $"+{row.GamePlusMinus}" : $"{row.GamePlusMinus}")
+                        </span>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="cb-rg-legend">
+            <span><i class="is-pos"></i> + Stint</span>
+            <span><i class="is-even"></i> Even</span>
+            <span><i class="is-neg"></i> - Stint</span>
+            <span><strong><CbAbbr Term="S" /></strong> Starter • <strong><CbAbbr Term="C" /></strong> Closer</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RotationGanttDto Rotations { get; set; } = default!;
+    [Parameter] public string AwayTeam { get; set; } = string.Empty;
+    [Parameter] public string HomeTeam { get; set; } = string.Empty;
+
+    private bool _showHome = true;
+
+    private IReadOnlyList<PlayerRotationRowDto> ActiveRows =>
+        _showHome ? Rotations.HomeRows : Rotations.AwayRows;
+
+    private static string Fmt(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

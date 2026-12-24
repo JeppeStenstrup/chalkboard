@@ -449,6 +449,11 @@ else if (_games is not null)
                     </CbCardBody>
                 </CbCard>
 
+                @if (_overview.GameDna is not null)
+                {
+                    <GameDnaPanel GameDna="@_overview.GameDna" />
+                }
+
                 <!-- Team-vs-Team Middle-Out Diverging Bar Graph -->
                 <CbCard>
                     <CbCardHeader Title="Team-vs-Team Comparison">

@@ -1,240 +1,338 @@
 ﻿@page "/"
-@using Chalkboard.Data.Quizzes
-@inject QuizProgressService QuizProgressService
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nba
+@inject DailyHubService DailyHubService
+@inject TeamStatsService TeamStatsService
+@inject NbaDataIngestionService IngestionService
+@inject ChalkboardPreferences Preferences
 
-<PageTitle>Chalkboard — NBA Play Study Lab</PageTitle>
+<PageTitle>Today on Chalkboard — NBA Visual Intelligence</PageTitle>
 
-<CbPageHeader Title="Learning Dashboard"
-              Subtitle="Daily spaced-repetition play recognition, animated playbook lab, and NBA film study.">
+<CbPageHeader Title="Today on Chalkboard"
+              Subtitle="Your daily NBA command center: Tonight's Matchup Blueprint, Last Night's Game DNA, and the league slate.">
+    <Badges>
+        @if (_hub is not null)
+        {
+            <CbBadge Variant="CbVariant.Success">@_hub.FocusTeamAbbreviation @_hub.FocusTeamRecord</CbBadge>
+            @if (_hub.FocusConferenceRank > 0)
+            {
+                <CbBadge Variant="CbVariant.Info">#@_hub.FocusConferenceRank @_hub.FocusConference</CbBadge>
+            }
+            @if (!string.IsNullOrWhiteSpace(_hub.FocusStreak) && _hub.FocusStreak != "—")
+            {
+                <CbBadge Variant="CbVariant.Neutral">Streak @_hub.FocusStreak</CbBadge>
+            }
+        }
+    </Badges>
     <Actions>
-        @if (_dashboard is not null && _dashboard.DueForReviewCount > 0)
+        @if (_teamOptions.Count > 0)
         {
-            <CbButton Href="/quizzes?review=due" Variant="CbVariant.Primary">
-                Start Due Review (@_dashboard.DueForReviewCount)
-            </CbButton>
+            <select class="cb-hub-team-select"
+                    aria-label="Focus team"
+                    value="@_selectedTeamAbbr"
+                    @onchange="OnTeamChangedAsync">
+                @foreach (var t in _teamOptions)
+                {
+                    <option value="@t.Abbreviation">@t.Abbreviation — @t.Nickname (@t.Wins-@t.Losses)</option>
+                }
+            </select>
         }
-        else
-        {
-            <CbButton Href="/quizzes" Variant="CbVariant.Primary">
-                Start Quick Quiz
-            </CbButton>
-        }
-        <CbButton Href="/playbook" Variant="CbVariant.Default">
-            Playbook Sandbox
+        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
+            @(_isIngesting ? "Ingesting..." : "Refresh Data")
         </CbButton>
     </Actions>
 </CbPageHeader>
 
 @if (_errorMessage is not null)
 {
-    <CbCallout Variant="CbVariant.Danger" Title="Dashboard unavailable">
+    <CbCallout Variant="CbVariant.Danger" Title="Daily Hub unavailable">
         @_errorMessage
     </CbCallout>
 }
-else if (_dashboard is not null)
+else if (_isLoading)
 {
-    <div class="cb-dashboard-strip">
-        <CbSummaryStrip Items="@SummaryItems" />
-    </div>
+    <CbCard>
+        <CbCardBody>
+            <p class="cb-hub-muted">Loading daily NBA loop for @_selectedTeamAbbr...</p>
+        </CbCardBody>
+    </CbCard>
+}
+else if (_hub is not null)
+{
+    <div class="cb-daily-hub">
+        <!-- 2-Card Daily Brief Strip (Both halves of the loop visible immediately) -->
+        <div class="cb-brief-strip">
+            <!-- Tonight Brief -->
+            <button type="button"
+                    class="cb-brief-card @(_activeLoopTab == "tonight" ? "is-active" : "")"
+                    @onclick="@(() => _activeLoopTab = "tonight")">
+                <div class="cb-brief-top">
+                    <span class="cb-brief-eyebrow">Tonight • Pre-Game Blueprint</span>
+                    @if (_hub.TonightGame is not null)
+                    {
+                        <span class="cb-brief-pill is-info">
+                            @_hub.TonightGame.Prediction.FavoredTeamAbbreviation @_hub.TonightGame.Prediction.FavoriteWinProbabilityPct.ToString("0")%
+                        </span>
+                    }
+                </div>
 
-    <div class="cb-dashboard-grid">
-        <CbCard>
-            <CbCardHeader Title="Due for Review">
-                <Actions>
-                    <CbBadge Variant="@(_dashboard.DueForReviewCount > 0 ? CbVariant.Warning : CbVariant.Success)">
-                        @_dashboard.DueForReviewCount Due
-                    </CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                @if (_dashboard.DuePlays.Count == 0)
+                @if (_hub.TonightGame is not null)
                 {
-                    <p class="cb-dash-muted">
-                        All @_dashboard.TotalPlays plays are up to date! Come back when your next SM-2 review interval opens, or run a free-practice quiz.
-                    </p>
-                    <CbButton Href="/quizzes" Variant="CbVariant.Primary" Size="CbSize.Sm">
-                        Free Practice Quiz
-                    </CbButton>
-                }
-                else
-                {
-                    <p class="cb-dash-muted">
-                        Plays you haven't reviewed yet or recently missed resurface here first.
-                    </p>
-                    <div class="cb-dash-list">
-                        @foreach (var play in _dashboard.DuePlays.Take(5))
+                    var ng = _hub.TonightGame;
+                    <div class="cb-brief-headline">
+                        @if (ng.FavoriteIsHome)
                         {
-                            <div class="cb-dash-row">
-                                <div class="cb-dash-row-main">
-                                    <span class="cb-dash-row-title">@play.Name</span>
-                                    <span class="cb-dash-row-sub">
-                                        @play.Category • @(play.TotalAttempts == 0 ? "Not yet quizzed" : $"{play.AccuracyPct:0}% accuracy")
-                                    </span>
-                                </div>
-                                <div class="cb-dash-row-actions">
-                                    <CbButton Href="@($"/quizzes?play={play.Slug}")" Variant="CbVariant.Primary" Size="CbSize.Sm">
-                                        Quiz
-                                    </CbButton>
-                                    <CbButton Href="@($"/playbook/{play.Slug}")" Variant="CbVariant.Ghost" Size="CbSize.Sm">
-                                        Inspect
-                                    </CbButton>
-                                </div>
-                            </div>
+                            <CbAbbr Term="@ng.FavoriteTeam.Abbreviation" /> <text>vs</text> <CbAbbr Term="@ng.OpponentTeam.Abbreviation" />
                         }
+                        else
+                        {
+                            <CbAbbr Term="@ng.FavoriteTeam.Abbreviation" /> <text>@@</text> <CbAbbr Term="@ng.OpponentTeam.Abbreviation" />
+                        }
+                        <span class="cb-brief-subdate">
+                            @GameTimeFormatter.FormatGameDate(ng.GameTimeUtc, ng.GameDate, Preferences.TimeZoneId) • @GameTimeFormatter.FormatTipoff(ng.GameTimeUtc, ng.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)
+                        </span>
                     </div>
-                    <div class="cb-dash-footer-action">
-                        <CbButton Href="/quizzes?review=due" Variant="CbVariant.Primary" Size="CbSize.Sm">
-                            Launch Due Review Queue
-                        </CbButton>
-                    </div>
-                }
-            </CbCardBody>
-        </CbCard>
-
-        <CbCard>
-            <CbCardHeader Title="Weakest Concepts">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Info"><CbAbbr Term="SM-2" /> Mastery</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                @if (_dashboard.WeakestPlays.Count == 0)
-                {
-                    <p class="cb-dash-muted">
-                        Answer a few quiz questions to identify your weakest concepts and track per-action accuracy.
-                    </p>
-                    <div class="cb-quick-modes">
-                        <CbButton Href="/quizzes/identify-action" Variant="CbVariant.Default" Size="CbSize.Sm">
-                            Identify Action
-                        </CbButton>
-                        <CbButton Href="/quizzes/make-the-read" Variant="CbVariant.Default" Size="CbSize.Sm">
-                            Make the Read
-                        </CbButton>
-                        <CbButton Href="/quizzes/read-coverage" Variant="CbVariant.Default" Size="CbSize.Sm">
-                            Read Coverage
-                        </CbButton>
+                    <div class="cb-brief-foot">
+                        @(ng.Blueprint?.SpatialPredictionSummary ?? "Spatial matchup & quarter wave ready")
                     </div>
                 }
                 else
                 {
-                    <div class="cb-dash-list">
-                        @foreach (var play in _dashboard.WeakestPlays)
+                    <div class="cb-brief-headline">No upcoming game scheduled</div>
+                    <div class="cb-brief-foot">Run schedule scraper or switch focus team above.</div>
+                }
+            </button>
+
+            <!-- Last Night Brief -->
+            <button type="button"
+                    class="cb-brief-card @(_activeLoopTab == "lastnight" ? "is-active" : "")"
+                    @onclick="@(() => _activeLoopTab = "lastnight")">
+                <div class="cb-brief-top">
+                    <span class="cb-brief-eyebrow">Last Night • Post-Game DNA</span>
+                    @if (_hub.LastNightGame?.GameDna is not null)
+                    {
+                        <span class="cb-brief-pill is-verdict">@_hub.LastNightGame.GameDna.ProcessLuck.VerdictBadge</span>
+                    }
+                </div>
+
+                @if (_hub.LastNightGame is not null)
+                {
+                    var lg = _hub.LastNightGame.Game;
+                    <div class="cb-brief-headline">
+                        <CbAbbr Term="@lg.AwayTeamAbbreviation" /> @lg.AwayScore @@ <CbAbbr Term="@lg.HomeTeamAbbreviation" /> @lg.HomeScore
+                        <span class="cb-brief-subdate">@lg.GameDate</span>
+                    </div>
+                    <div class="cb-brief-foot">
+                        @if (_hub.LastNightGame.GameDna is not null)
                         {
-                            <div class="cb-weak-row">
-                                <div class="cb-weak-header">
-                                    <span class="cb-dash-row-title">@play.Name</span>
-                                    <span class="cb-weak-stat">
-                                        @play.CorrectAttempts/@play.TotalAttempts (@play.AccuracyPct.ToString("0")%)
-                                    </span>
-                                </div>
-                                <div class="cb-progress-track">
-                                    <div class="cb-progress-fill @GetAccuracyClass(play.AccuracyPct)"
-                                         style="width: @($"{Math.Clamp(play.AccuracyPct, 4, 100):0}%")"></div>
-                                </div>
-                                <div class="cb-weak-meta">
-                                    <span>Streak: @play.Streak • Interval: @(play.IntervalDays)d</span>
-                                    <a href="@($"/quizzes?play={play.Slug}")" class="cb-inline-link">Drill now</a>
-                                </div>
-                            </div>
+                            <CbRichStatText Text="@_hub.LastNightGame.GameDna.ProcessLuck.VerdictDetail" />
+                        }
+                        else
+                        {
+                            <span>@lg.EventCount <CbAbbr Term="PBP" /> events analyzed</span>
                         }
                     </div>
                 }
-            </CbCardBody>
-        </CbCard>
-    </div>
+                else
+                {
+                    <div class="cb-brief-headline">No concluded game found</div>
+                    <div class="cb-brief-foot">Ingest scraped NBA data to inspect Game DNA.</div>
+                }
+            </button>
+        </div>
 
-    <div class="cb-modules-grid">
-        <CbCard>
-            <CbCardHeader Title="Playbook Sandbox">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Success">@_dashboard.TotalPlays Plays</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                <p class="cb-dash-muted">
-                    Step through classic NBA actions frame by frame on an animated half-court and toggle Drop, Switch, Hedge, and Ice coverages.
-                </p>
-                <CbButton Href="/playbook" Variant="CbVariant.Default" Size="CbSize.Sm">
-                    Launch Sandbox
+        <!-- Active Visual Stage -->
+        @if (_activeLoopTab == "tonight" && _hub.TonightGame?.Blueprint is not null)
+        {
+            <div class="cb-stage-header">
+                <div>
+                    <span class="cb-stage-eyebrow">Matchup Blueprint</span>
+                    <h2 class="cb-stage-title">
+                        @(_hub.TonightGame.FavoriteIsHome
+                            ? $"{_hub.TonightGame.FavoriteTeam.FullName} vs {_hub.TonightGame.OpponentTeam.FullName}"
+                            : $"{_hub.TonightGame.FavoriteTeam.FullName} @ {_hub.TonightGame.OpponentTeam.FullName}")
+                    </h2>
+                </div>
+                <CbButton Href="/game-prep" Variant="CbVariant.Default" Size="CbSize.Sm">
+                    Full Game Prep ↗
                 </CbButton>
-            </CbCardBody>
-        </CbCard>
+            </div>
 
-        <CbCard>
-            <CbCardHeader Title="Recognition Quizzes">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Info">3 Modes</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                <p class="cb-dash-muted">
-                    Identify animated actions, click open teammates mid-play in Make the Read, and diagnose pick-and-roll coverages.
-                </p>
-                <CbButton Href="/quizzes" Variant="CbVariant.Default" Size="CbSize.Sm">
-                    Open Quizzes
-                </CbButton>
-            </CbCardBody>
-        </CbCard>
-
-        <CbCard>
-            <CbCardHeader Title="Shot Charts & Film Study">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Success">Live</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                <p class="cb-dash-muted">
-                    Overlay real NBA shot charts and Synergy play-type profiles on the same half-court and tag clutch game possessions.
-                </p>
-                <div class="cb-quick-modes">
-                    <CbButton Href="/shots" Variant="CbVariant.Default" Size="CbSize.Sm">
-                        Shot Charts
+            <MatchupBlueprintPanel Blueprint="@_hub.TonightGame.Blueprint" />
+        }
+        else if (_hub.LastNightGame?.GameDna is not null)
+        {
+            var lg = _hub.LastNightGame.Game;
+            <div class="cb-stage-header">
+                <div>
+                    <span class="cb-stage-eyebrow">30-Second Visual Storyboard</span>
+                    <h2 class="cb-stage-title">
+                        @lg.AwayTeamAbbreviation @lg.AwayScore @@ @lg.HomeTeamAbbreviation @lg.HomeScore (@lg.GameDate)
+                    </h2>
+                </div>
+                <div class="cb-stage-actions">
+                    <CbButton Href="@($"/games/{lg.GameId}")" Variant="CbVariant.Default" Size="CbSize.Sm">
+                        Full Game Breakdown ↗
                     </CbButton>
-                    <CbButton Href="/play-types" Variant="CbVariant.Default" Size="CbSize.Sm">
-                        Play-Types
-                    </CbButton>
-                    <CbButton Href="/film-study" Variant="CbVariant.Default" Size="CbSize.Sm">
-                        Film Study
+                    <CbButton Href="@($"/film-study/{lg.GameId}")" Variant="CbVariant.Primary" Size="CbSize.Sm">
+                        Film Study ↗
                     </CbButton>
                 </div>
-            </CbCardBody>
-        </CbCard>
+            </div>
+
+            <GameDnaPanel GameDna="@_hub.LastNightGame.GameDna" />
+        }
+
+        <!-- League Slate Strip -->
+        <div class="cb-slate-grid">
+            <CbCard>
+                <CbCardHeader Title="Recent League Results">
+                    <Actions>
+                        <CbButton Href="/games" Variant="CbVariant.Ghost" Size="CbSize.Sm">All Games ↗</CbButton>
+                    </Actions>
+                </CbCardHeader>
+                <CbCardBody>
+                    @if (_hub.RecentLeagueGames.Count == 0)
+                    {
+                        <p class="cb-hub-muted">No concluded games ingested yet.</p>
+                    }
+                    else
+                    {
+                        <div class="cb-slate-items">
+                            @foreach (var g in _hub.RecentLeagueGames)
+                            {
+                                <a class="cb-slate-pill @(g.InvolvesFocusTeam ? "is-focus" : "")"
+                                   href="@($"/games/{g.GameId}")">
+                                    <span class="cb-slate-match">
+                                        <strong><CbAbbr Term="@g.AwayTeam" /> @g.AwayScore</strong> @@ <strong><CbAbbr Term="@g.HomeTeam" /> @g.HomeScore</strong>
+                                    </span>
+                                    <span class="cb-slate-meta">
+                                        @g.GameDate
+                                        @if (g.ClutchEvents > 0)
+                                        {
+                                            <span class="cb-clutch-chip">Clutch</span>
+                                        }
+                                    </span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </CbCardBody>
+            </CbCard>
+
+            <CbCard>
+                <CbCardHeader Title="Upcoming League Mismatches">
+                    <Actions>
+                        <CbButton Href="/games" Variant="CbVariant.Ghost" Size="CbSize.Sm">Schedule ↗</CbButton>
+                    </Actions>
+                </CbCardHeader>
+                <CbCardBody>
+                    @if (_hub.UpcomingLeagueGames.Count == 0)
+                    {
+                        <p class="cb-hub-muted">No upcoming games scheduled.</p>
+                    }
+                    else
+                    {
+                        <div class="cb-slate-items">
+                            @foreach (var u in _hub.UpcomingLeagueGames)
+                            {
+                                <a class="cb-slate-pill @(u.InvolvesFocusTeam ? "is-focus" : "")"
+                                   href="@($"/games/{u.GameId}")">
+                                    <span class="cb-slate-match">
+                                        <strong><CbAbbr Term="@u.AwayTeam" /> @@ <CbAbbr Term="@u.HomeTeam" /></strong>
+                                        <span class="cb-slate-time">
+                                            @GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId) • @GameTimeFormatter.FormatTipoff(u.GameTimeUtc, u.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)
+                                        </span>
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(u.TopMismatchBadge))
+                                    {
+                                        <span class="cb-mismatch-chip">@u.TopMismatchBadge</span>
+                                    }
+                                </a>
+                            }
+                        </div>
+                    }
+                </CbCardBody>
+            </CbCard>
+        </div>
     </div>
 }
 
 @code {
-    private LearningDashboardSummary? _dashboard;
+    private DailyHubDto? _hub;
+    private IReadOnlyList<TeamSeasonStatDto> _teamOptions = [];
+    private string _selectedTeamAbbr = string.Empty;
+    private string _activeLoopTab = "tonight";
+    private bool _isLoading = true;
+    private bool _isIngesting;
     private string? _errorMessage;
-
-    private IReadOnlyList<CbSummaryItem> SummaryItems => _dashboard is null
-        ? []
-        :
-        [
-            new("Due for Review", _dashboard.DueForReviewCount.ToString(), $"of {_dashboard.TotalPlays} plays", _dashboard.DueForReviewCount > 0 ? CbVariant.Warning : CbVariant.Success),
-            new("Overall Accuracy", _dashboard.TotalAttempts > 0 ? $"{_dashboard.OverallAccuracyPct:0.0}%" : "—", $"{_dashboard.CorrectAttempts}/{_dashboard.TotalAttempts} answers", _dashboard.OverallAccuracyPct >= 75 ? CbVariant.Success : CbVariant.Primary),
-            new("Best Play Streak", _dashboard.BestStreak.ToString(), "consecutive correct", CbVariant.Primary),
-            new("Plays Studied", $"{_dashboard.StudiedPlays}/{_dashboard.TotalPlays}", "tracked in SQLite", CbVariant.Default)
-        ];
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await QuizProgressService.GetDashboardAsync();
-        if (result.TryGetValue(out var dashboard))
+        _selectedTeamAbbr = Preferences.DefaultTeamAbbreviation;
+        var teamsRes = await TeamStatsService.QueryTeamStatsAsync(new TeamStatsQuery());
+        if (teamsRes.TryGetValue(out var ts))
         {
-            _dashboard = dashboard;
+            _teamOptions = ts.Teams.OrderBy(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase).ToList();
         }
-        else
-        {
-            _errorMessage = result.TryGetError(out var error)
-                ? error.Description
-                : "Could not load learning dashboard.";
-        }
+
+        await LoadHubAsync();
     }
 
-    private static string GetAccuracyClass(double pct) => pct switch
+    private async Task OnTeamChangedAsync(ChangeEventArgs args)
     {
-        >= 80 => "is-high",
-        >= 50 => "is-mid",
-        _ => "is-low"
-    };
+        var next = args.Value?.ToString()?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(next) || string.Equals(next, _selectedTeamAbbr, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _selectedTeamAbbr = next;
+        await LoadHubAsync();
+    }
+
+    private async Task LoadHubAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+
+        var res = await DailyHubService.GetDailyHubAsync(_selectedTeamAbbr);
+        if (res.TryGetValue(out var hub))
+        {
+            _hub = hub;
+            if (_hub.TonightGame?.Blueprint is null && _hub.LastNightGame?.GameDna is not null)
+            {
+                _activeLoopTab = "lastnight";
+            }
+            else if (_hub.TonightGame?.Blueprint is not null)
+            {
+                _activeLoopTab = "tonight";
+            }
+        }
+        else if (res.TryGetError(out var err))
+        {
+            _errorMessage = err.Description;
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _errorMessage = null;
+
+        var res = await IngestionService.IngestAsync();
+        if (res.TryGetError(out var err))
+        {
+            _errorMessage = err.Description;
+            _isIngesting = false;
+            return;
+        }
+
+        _isIngesting = false;
+        await LoadHubAsync();
+    }
 }

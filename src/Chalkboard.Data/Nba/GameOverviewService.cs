@@ -17,7 +17,8 @@ public sealed record GameListItemDto(
 
 public sealed record GameOverviewResult(
     GameListItemDto Game,
-    GameBreakdownResult Breakdown);
+    GameBreakdownResult Breakdown,
+    GameDnaDto? GameDna = null);
 
 public sealed record UpcomingGameDto(
     string GameId,
@@ -45,6 +46,7 @@ public sealed class GameOverviewService(
     ChalkboardDbContext dbContext,
     TeamStatsService teamStatsService,
     PlayerStatsService playerStatsService,
+    PbpAnalyticsService pbpAnalyticsService,
     MatchupBlueprintService blueprintService)
 {
     public async Task<Result<IReadOnlyList<GameListItemDto>>> GetGamesAsync(
@@ -217,7 +219,51 @@ public sealed class GameOverviewService(
             EventCount: rawEvents.Count,
             ClutchEventCount: pbpInputs.Count(e => e.IsClutch));
 
-        return Result.Success(new GameOverviewResult(summary, breakdown));
+        GameDnaDto? gameDna = null;
+        if (rawEvents.Count > 0)
+        {
+            var teams = await dbContext.Teams
+                .AsNoTracking()
+                .Where(t => t.Abbreviation == awayAbbr || t.Abbreviation == homeAbbr)
+                .ToDictionaryAsync(t => t.Abbreviation, t => t.Nickname, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+            var spatialRes = await pbpAnalyticsService.GetLeagueSpatialSummaryAsync(game.Season, cancellationToken);
+            var leagueSpatial = spatialRes.TryGetValue(out var sp) ? sp : null;
+
+            var dnaInputs = rawEvents.Select(e => new GameDnaPbpInput(
+                ActionNumber: e.ActionNumber,
+                Period: e.Period,
+                Clock: e.Clock,
+                SecondsRemaining: e.SecondsRemaining,
+                TeamAbbreviation: e.TeamAbbreviation,
+                PlayerId: e.PlayerId,
+                PlayerName: e.PlayerName,
+                ActionType: e.ActionType,
+                SubType: e.SubType,
+                Description: e.Description,
+                ScoreHome: e.ScoreHome,
+                ScoreAway: e.ScoreAway,
+                IsFieldGoal: e.IsFieldGoal,
+                ShotResult: e.ShotResult,
+                XLegacy: e.XLegacy,
+                YLegacy: e.YLegacy,
+                IsClutch: ScoringRunDetector.IsClutchSituation(e.IsClutch, e.Period, e.SecondsRemaining, e.ScoreMargin)))
+                .ToList();
+
+            gameDna = GameDnaEngine.Analyze(
+                game.GameId,
+                awayAbbr,
+                homeAbbr,
+                teams.GetValueOrDefault(awayAbbr),
+                teams.GetValueOrDefault(homeAbbr),
+                awayFinal,
+                homeFinal,
+                dnaInputs,
+                logDtos,
+                leagueSpatial);
+        }
+
+        return Result.Success(new GameOverviewResult(summary, breakdown, gameDna));
     }
 
     public async Task<Result<IReadOnlyList<UpcomingGameDto>>> GetUpcomingGamesAsync(
