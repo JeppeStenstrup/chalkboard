@@ -1,6 +1,7 @@
 using Chalkboard.Core.Infrastructure;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Data.Nba;
+using Chalkboard.Data.Nhl;
 using Chalkboard.Data.Playbook;
 using Chalkboard.Data.Quizzes;
 using Chalkboard.Data.Seeding;
@@ -25,6 +26,8 @@ public static class ServiceCollectionExtensions
         {
             ScraperDataDir = configuration[$"{IngestionOptions.SectionName}:ScraperDataDir"]
                 ?? "../../data/nba",
+            NhlScraperDataDir = configuration[$"{IngestionOptions.SectionName}:NhlScraperDataDir"]
+                ?? "../../data/nhl",
             IngestOnStartup = bool.TryParse(
                 configuration[$"{IngestionOptions.SectionName}:IngestOnStartup"],
                 out var ingestOnStartup) && ingestOnStartup
@@ -44,6 +47,9 @@ public static class ServiceCollectionExtensions
             options.UseSqlite(connectionString));
         services.AddScoped<NbaDataIngestionService>();
         services.AddScoped<NbaScraperRunnerService>();
+        services.AddScoped<NhlDataIngestionService>();
+        services.AddScoped<NhlScraperRunnerService>();
+        services.AddScoped<NhlAnalyticsService>();
         services.AddScoped<PlaybookSeeder>();
         services.AddScoped<PlaybookService>();
         services.AddScoped<QuizProgressService>();
@@ -80,6 +86,9 @@ public static class ServiceCollectionExtensions
         {
             var ingestion = scope.ServiceProvider.GetRequiredService<NbaDataIngestionService>();
             await ingestion.IngestAsync(cancellationToken: cancellationToken);
+
+            var nhlIngestion = scope.ServiceProvider.GetRequiredService<NhlDataIngestionService>();
+            await nhlIngestion.IngestAsync(cancellationToken: cancellationToken);
         }
 
         var settingsService = scope.ServiceProvider.GetRequiredService<UserSettingsService>();

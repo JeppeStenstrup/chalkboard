@@ -24,6 +24,17 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<IngestedFileEntity> IngestedFiles => Set<IngestedFileEntity>();
     public DbSet<UserSettingsEntity> UserSettings => Set<UserSettingsEntity>();
 
+    // NHL entities
+    public DbSet<NhlTeamEntity> NhlTeams => Set<NhlTeamEntity>();
+    public DbSet<NhlPlayerEntity> NhlPlayers => Set<NhlPlayerEntity>();
+    public DbSet<NhlGameEntity> NhlGames => Set<NhlGameEntity>();
+    public DbSet<NhlShotEntity> NhlShots => Set<NhlShotEntity>();
+    public DbSet<NhlPlayByPlayEventEntity> NhlPlayByPlayEvents => Set<NhlPlayByPlayEventEntity>();
+    public DbSet<NhlShiftEntity> NhlShifts => Set<NhlShiftEntity>();
+    public DbSet<NhlGoalReplayEntity> NhlGoalReplays => Set<NhlGoalReplayEntity>();
+    public DbSet<NhlSkaterSeasonStatEntity> NhlSkaterSeasonStats => Set<NhlSkaterSeasonStatEntity>();
+    public DbSet<NhlGoalieSeasonStatEntity> NhlGoalieSeasonStats => Set<NhlGoalieSeasonStatEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

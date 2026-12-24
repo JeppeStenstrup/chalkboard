@@ -15,7 +15,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223200454_AddPlayerPassingStats";
+    public override string LastMigrationId => "20261223211716_AddNhlSupport";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -100,6 +100,709 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("RelativePath");
 
                 b.ToTable("IngestedFiles");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NhlGameEntity", b =>
+            {
+                b.Property<string>("GameId")
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ArenaName")
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("AwayScore")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("AwayTeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("AwayTeamId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Broadcaster")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("GameDate")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("GameStatus")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("GameTimeUtc")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("GameType")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("HomeScore")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("HomeTeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("HomeTeamId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("LastPeriodType")
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("StatusText")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("GameId");
+
+                b.HasIndex("Season", "GameStatus", "GameDate");
+
+                b.ToTable("NhlGames");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NhlGoalReplayEntity", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("AwayTeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("EventId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("FrameCount")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("FramesJson")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("GameId")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("HomeTeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Period")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("ScorerName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ScorerPlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TimeInPeriod")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GameId", "EventId")
+                    .IsUnique();
+
+                b.ToTable("NhlGoalReplays");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NhlGoalieSeasonStatEntity", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("GamesPlayed")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("GamesStarted")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("GoalsAgainst")
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("GoalsAgainstAvg")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("HeadshotUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Losses")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("OtLosses")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("PlayerName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("SavePct")
+                    .HasColumnType("REAL");
+
+                b.Property<int>("Saves")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("SeasonType")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ShotsAgainst")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Shutouts")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("TeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ToiSeconds")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Wins")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Season", "TeamAbbreviation");
+
+                b.HasIndex("Season", "SeasonType", "PlayerId")
+                    .IsUnique();
+
+                b.ToTable("NhlGoalieSeasonStats");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NhlPlayByPlayEventEntity", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("Assist1PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Assist1PlayerName")
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("Assist2PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Assist2PlayerName")
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("EventId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("EventType")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("GameId")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("GoalieId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("HasGoalReplay")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Period")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("PlayerName")
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ScoreAway")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("ScoreHome")
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("SecondsRemaining")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("ShotType")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("SituationCode")
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TeamAbbreviation")
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("TeamId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("TimeInPeriod")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TimeRemaining")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("XCoord")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("YCoord")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("ZoneCode")
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GameId", "EventId")
+                    .IsUnique();
+
+                b.ToTable("NhlPlayByPlayEvents");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NhlPlayerEntity", b =>
+            {
+                b.Property<int>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("BirthCountry")
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("FullName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("HeadshotUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("HeightIn")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Position")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ShootsCatches")
+                    .HasMaxLength(4)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("SweaterNumber")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("TeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("WeightLb")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("PlayerId");
+
+                b.HasIndex("TeamAbbreviation");
+
+                b.ToTable("NhlPlayers");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NhlShiftEntity", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("DurationSeconds")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("EndSeconds")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("EndTime")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("GameId")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Period")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("PlayerName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ShiftNumber")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("StartSeconds")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("StartTime")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GameId", "PlayerId", "Period", "ShiftNumber");
+
+                b.ToTable("NhlShifts");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NhlShotEntity", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("EventId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("EventType")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("GameDate")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("GameId")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("GoalieId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("GoalieName")
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("IsGoal")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Period")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("PlayerName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ShotType")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("SituationCode")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TimeInPeriod")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("XCoord")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("YCoord")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("ZoneCode")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GameId", "EventId")
+                    .IsUnique();
+
+                b.HasIndex("Season", "PlayerId");
+
+                b.HasIndex("Season", "TeamAbbreviation");
+
+                b.ToTable("NhlShots");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NhlSkaterSeasonStatEntity", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Assists")
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("AvgShiftsPerGame")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("AvgToiSeconds")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("FaceoffWinPct")
+                    .HasColumnType("REAL");
+
+                b.Property<int>("GameWinningGoals")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("GamesPlayed")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Goals")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("HeadshotUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("OvertimeGoals")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("PenaltyMinutes")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("PlayerName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("PlusMinus")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Points")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Position")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("PowerPlayGoals")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("SeasonType")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("ShootingPct")
+                    .HasColumnType("REAL");
+
+                b.Property<int>("ShorthandedGoals")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Shots")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("TeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Season", "TeamAbbreviation");
+
+                b.HasIndex("Season", "SeasonType", "PlayerId")
+                    .IsUnique();
+
+                b.ToTable("NhlSkaterSeasonStats");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NhlTeamEntity", b =>
+            {
+                b.Property<string>("Abbreviation")
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("City")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Conference")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ConferenceRank")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Division")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("DivisionRank")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("FullName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("GamesPlayed")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("GoalDiff")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("GoalsAgainst")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("GoalsFor")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("L10Losses")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("L10OtLosses")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("L10Wins")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Losses")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Nickname")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("OtLosses")
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("PointPct")
+                    .HasColumnType("REAL");
+
+                b.Property<int>("Points")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("StreakCode")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("StreakCount")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Wins")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Abbreviation");
+
+                b.ToTable("NhlTeams");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.PlayByPlayEventEntity", b =>
@@ -1131,10 +1834,31 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Id")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("FavoriteNhlPlayerIdsJson")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(4000)
+                    .HasColumnType("TEXT")
+                    .HasDefaultValue("[]");
+
+                b.Property<string>("FavoriteNhlTeamAbbreviation")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT")
+                    .HasDefaultValue("NYR");
+
                 b.Property<string>("FavoritePlayerIdsJson")
                     .IsRequired()
                     .HasMaxLength(4000)
                     .HasColumnType("TEXT");
+
+                b.Property<string>("FavoriteSport")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT")
+                    .HasDefaultValue("NBA");
 
                 b.Property<string>("FavoriteTeamAbbreviation")
                     .IsRequired()
