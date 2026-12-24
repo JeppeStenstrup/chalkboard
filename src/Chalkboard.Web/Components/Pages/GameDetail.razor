@@ -44,6 +44,7 @@ else if (_detail is not null)
     <section class="gdetail-hero">
         <div class="gdetail-hero-team">
             <div class="gdetail-abbr-row">
+                @if (_detail.AwayConferenceRank > 0) { <span class="gdetail-seed">#@_detail.AwayConferenceRank</span> }
                 <span class="gdetail-abbr">@_detail.AwayTeam</span>
                 <span class="gdetail-rec">@_detail.AwayRecord</span>
                 @if (_detail.AwayIsBackToBack) { <CbBadge Variant="CbVariant.Warning">B2B</CbBadge> }
@@ -78,6 +79,7 @@ else if (_detail is not null)
                 @if (_detail.HomeIsBackToBack) { <CbBadge Variant="CbVariant.Warning">B2B</CbBadge> }
                 <span class="gdetail-rec">@_detail.HomeRecord</span>
                 <span class="gdetail-abbr">@_detail.HomeTeam</span>
+                @if (_detail.HomeConferenceRank > 0) { <span class="gdetail-seed">#@_detail.HomeConferenceRank</span> }
             </div>
             <div class="gdetail-fullname">@_detail.HomeFullName</div>
             <div class="gdetail-tagline">@_detail.Clash.HomeDna.SummaryTagline</div>

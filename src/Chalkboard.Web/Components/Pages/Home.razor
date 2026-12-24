@@ -143,6 +143,7 @@ else
                 <div class="tonight-hero-matchup">
                     <div class="tonight-hero-team">
                         <div class="tonight-team-line">
+                            @if (favGame.AwayConferenceRank > 0) { <span class="tonight-seed">#@favGame.AwayConferenceRank</span> }
                             <span class="tonight-abbr">@favGame.AwayTeam</span>
                             <span class="tonight-rec">@favGame.AwayRecord</span>
                             @if (favGame.AwayIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
@@ -173,6 +174,7 @@ else
                             @if (favGame.HomeIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
                             <span class="tonight-rec">@favGame.HomeRecord</span>
                             <span class="tonight-abbr">@favGame.HomeTeam</span>
+                            @if (favGame.HomeConferenceRank > 0) { <span class="tonight-seed">#@favGame.HomeConferenceRank</span> }
                         </div>
                         <div class="tonight-dna-tagline">@favGame.Clash.HomeDna.SummaryTagline</div>
                         @if (favGame.HomeScore.HasValue)
@@ -230,6 +232,7 @@ else
                     <div class="trow-matchup">
                         <div class="trow-teams">
                             <span class="trow-team">
+                                @if (g.AwayConferenceRank > 0) { <span class="tonight-seed">#@g.AwayConferenceRank</span> }
                                 <strong>@g.AwayTeam</strong>
                                 <small>@g.AwayRecord</small>
                                 @if (g.AwayScore.HasValue) { <span class="trow-score">@g.AwayScore</span> }
@@ -238,6 +241,7 @@ else
                             </span>
                             <span class="trow-at">@@</span>
                             <span class="trow-team">
+                                @if (g.HomeConferenceRank > 0) { <span class="tonight-seed">#@g.HomeConferenceRank</span> }
                                 <strong>@g.HomeTeam</strong>
                                 <small>@g.HomeRecord</small>
                                 @if (g.HomeScore.HasValue) { <span class="trow-score">@g.HomeScore</span> }

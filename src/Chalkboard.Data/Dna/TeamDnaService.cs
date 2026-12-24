@@ -33,7 +33,9 @@ public sealed record TonightSlateGameItemDto(
     string? Broadcaster,
     bool InvolvesFavoriteTeam,
     MatchupDnaClashDto Clash,
-    PostGameAutopsyDto? Autopsy);
+    PostGameAutopsyDto? Autopsy,
+    int AwayConferenceRank = 0,
+    int HomeConferenceRank = 0);
 
 public sealed record TonightSlateDto(
     SportKind Sport,
@@ -70,7 +72,9 @@ public sealed record UnifiedGameDetailDto(
     string? ArenaName,
     string? Broadcaster,
     MatchupDnaClashDto Clash,
-    PostGameAutopsyDto? Autopsy);
+    PostGameAutopsyDto? Autopsy,
+    int AwayConferenceRank = 0,
+    int HomeConferenceRank = 0);
 
 public sealed record TeamDnaEvolutionPointDto(
     string SnapshotDate,
@@ -408,6 +412,10 @@ public sealed class TeamDnaService(
             autopsy = await BuildAndGradeNbaAutopsyAsync(gameId, gameDate, awayAbbr, homeAbbr, game.AwayScore.Value, game.HomeScore.Value, clash, cancellationToken);
         }
 
+        var confRanks = ComputeNbaConferenceRanks(rawInputs.Values);
+        confRanks.TryGetValue(awayAbbr, out var awayRank);
+        confRanks.TryGetValue(homeAbbr, out var homeRank);
+
         return Result.Success(new UnifiedGameDetailDto(
             GameId: gameId,
             Sport: SportKind.Nba,
@@ -434,7 +442,9 @@ public sealed class TeamDnaService(
             ArenaName: sched?.ArenaName,
             Broadcaster: sched?.Broadcaster,
             Clash: clash,
-            Autopsy: autopsy));
+            Autopsy: autopsy,
+            AwayConferenceRank: awayRank,
+            HomeConferenceRank: homeRank));
     }
 
     private async Task<TonightSlateGameItemDto?> BuildNbaSlateItemAsync(
@@ -459,6 +469,10 @@ public sealed class TeamDnaService(
         {
             autopsy = await BuildAndGradeNbaAutopsyAsync(gameId, gameDate, awayAbbr, homeAbbr, awayScore.Value, homeScore.Value, clash, cancellationToken);
         }
+
+        var confRanks = ComputeNbaConferenceRanks(rawInputs.Values);
+        confRanks.TryGetValue(awayAbbr, out var awayRank);
+        confRanks.TryGetValue(homeAbbr, out var homeRank);
 
         return new TonightSlateGameItemDto(
             GameId: gameId,
@@ -486,7 +500,9 @@ public sealed class TeamDnaService(
             InvolvesFavoriteTeam: string.Equals(awayAbbr, favAbbr, StringComparison.OrdinalIgnoreCase)
                                   || string.Equals(homeAbbr, favAbbr, StringComparison.OrdinalIgnoreCase),
             Clash: clash,
-            Autopsy: autopsy);
+            Autopsy: autopsy,
+            AwayConferenceRank: awayRank,
+            HomeConferenceRank: homeRank);
     }
 
     private async Task<(Dictionary<string, NbaTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildAndSnapshotNbaLeagueDnaAsync(
@@ -814,6 +830,10 @@ public sealed class TeamDnaService(
             .ThenBy(g => g.GameId)
             .ToListAsync(cancellationToken);
 
+        var nhlTeamsByAbbr = await dbContext.NhlTeams
+            .AsNoTracking()
+            .ToDictionaryAsync(t => t.Abbreviation.ToUpperInvariant(), StringComparer.OrdinalIgnoreCase, cancellationToken);
+
         var items = new List<TonightSlateGameItemDto>();
         foreach (var g in gamesOnDate)
         {
@@ -833,6 +853,9 @@ public sealed class TeamDnaService(
             {
                 autopsy = await BuildAndGradeNhlAutopsyAsync(g, clash, cancellationToken);
             }
+
+            nhlTeamsByAbbr.TryGetValue(awayAbbr, out var awayEnt);
+            nhlTeamsByAbbr.TryGetValue(homeAbbr, out var homeEnt);
 
             items.Add(new TonightSlateGameItemDto(
                 GameId: g.GameId,
@@ -860,7 +883,9 @@ public sealed class TeamDnaService(
                 InvolvesFavoriteTeam: string.Equals(awayAbbr, favAbbr, StringComparison.OrdinalIgnoreCase)
                                       || string.Equals(homeAbbr, favAbbr, StringComparison.OrdinalIgnoreCase),
                 Clash: clash,
-                Autopsy: autopsy));
+                Autopsy: autopsy,
+                AwayConferenceRank: awayEnt?.ConferenceRank ?? 0,
+                HomeConferenceRank: homeEnt?.ConferenceRank ?? 0));
         }
 
         return Result.Success(new TonightSlateDto(
@@ -895,6 +920,9 @@ public sealed class TeamDnaService(
             autopsy = await BuildAndGradeNhlAutopsyAsync(g, clash, cancellationToken);
         }
 
+        var nhlAway = await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == awayAbbr, cancellationToken);
+        var nhlHome = await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == homeAbbr, cancellationToken);
+
         return Result.Success(new UnifiedGameDetailDto(
             GameId: g.GameId,
             Sport: SportKind.Nhl,
@@ -921,7 +949,9 @@ public sealed class TeamDnaService(
             ArenaName: g.ArenaName,
             Broadcaster: g.Broadcaster,
             Clash: clash,
-            Autopsy: autopsy));
+            Autopsy: autopsy,
+            AwayConferenceRank: nhlAway?.ConferenceRank ?? 0,
+            HomeConferenceRank: nhlHome?.ConferenceRank ?? 0));
     }
 
     private async Task<(Dictionary<string, NhlTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildAndSnapshotNhlLeagueDnaAsync(
@@ -1268,6 +1298,24 @@ public sealed class TeamDnaService(
             .FirstOrDefault();
 
         return nextUpcoming ?? availableDates.FirstOrDefault() ?? localToday;
+    }
+
+    private static Dictionary<string, int> ComputeNbaConferenceRanks(IEnumerable<NbaTeamDnaRawInput> teams)
+    {
+        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var confGroup in teams.GroupBy(t => NbaConferenceCatalog.GetAlignment(t.TeamAbbreviation).Conference))
+        {
+            var ordered = confGroup
+                .OrderByDescending(t => t.GamesPlayed > 0 ? (double)t.Wins / t.GamesPlayed : 0.0)
+                .ThenByDescending(t => t.NetRating)
+                .ThenByDescending(t => t.Wins)
+                .ToList();
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                map[ordered[i].TeamAbbreviation] = i + 1;
+            }
+        }
+        return map;
     }
 
     private static double StdDev(IReadOnlyList<double> values)
