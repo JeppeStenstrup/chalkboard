@@ -547,6 +547,10 @@ public sealed class TeamDnaService(
             .GroupBy(x => x.Team)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.GameDate).ToList());
 
+        var gamesById = teamGames
+            .GroupBy(x => x.GameId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
         var targetDt = DateOnly.TryParse(targetDate, out var parsedDt) ? parsedDt : DateOnly.FromDateTime(DateTime.UtcNow);
         var rawList = new List<NbaTeamDnaRawInput>();
 
@@ -594,15 +598,45 @@ public sealed class TeamDnaService(
                 })
                 .ToList();
 
-            // Compute fallback metrics from game logs if team_dna.json hasn't been scraped yet
+            // Compute real fallback metrics from team + opponent game logs when team_dna.json isn't scraped yet
             var totalFga = tGames.Sum(g => g.Fga);
+            var totalFta = tGames.Sum(g => g.Fta);
+            var totalTov = tGames.Sum(g => g.Tov);
+            var totalOreb = tGames.Sum(g => g.Oreb);
+            var totalDreb = tGames.Sum(g => g.Dreb);
+            var totalPoss = tGames.Count > 0
+                ? tGames.Sum(g => g.Fga + 0.44 * g.Fta - g.Oreb + g.Tov)
+                : 0.0;
+
+            var fallbackPace = tGames.Count > 0 ? totalPoss / tGames.Count : 99.0;
             var fallbackEfg = totalFga > 0 ? (tGames.Sum(g => g.Fgm) + 0.5 * tGames.Sum(g => g.Fg3m)) / totalFga * 100.0 : 54.0;
             var fallback3aRate = totalFga > 0 ? (double)tGames.Sum(g => g.Fg3a) / totalFga * 100.0 : 38.0;
             var totalFg3a = tGames.Sum(g => g.Fg3a);
             var fallback3Pct = totalFg3a > 0 ? (double)tGames.Sum(g => g.Fg3m) / totalFg3a * 100.0 : 36.0;
-            var fallbackFtRate = totalFga > 0 ? (double)tGames.Sum(g => g.Fta) / totalFga * 100.0 : 25.0;
+            var fallbackFtRate = totalFga > 0 ? (double)totalFta / totalFga * 100.0 : 25.0;
             var fallbackAstPct = tGames.Sum(g => g.Fgm) > 0 ? (double)tGames.Sum(g => g.Ast) / tGames.Sum(g => g.Fgm) * 100.0 : 62.0;
+            var fallbackTovPct = totalPoss > 0 ? totalTov / totalPoss * 100.0 : 13.5;
             var fallbackNet = tGames.Count > 0 ? tGames.Average(g => g.PlusMinus) : 0.0;
+
+            // Match opponent box-score totals by GameId for real defensive fallback stats
+            var oppGames = tGames
+                .Select(g => gamesById.TryGetValue(g.GameId, out var pair)
+                    ? pair.FirstOrDefault(x => !string.Equals(x.Team, abbr, StringComparison.OrdinalIgnoreCase))
+                    : null)
+                .Where(x => x is not null)
+                .ToList();
+
+            var oppFga = oppGames.Sum(x => x!.Fga);
+            var oppFg3a = oppGames.Sum(x => x!.Fg3a);
+            var oppDreb = oppGames.Sum(x => x!.Dreb);
+            var oppOreb = oppGames.Sum(x => x!.Oreb);
+            var fallbackOrebPct = (totalOreb + oppDreb) > 0 ? (double)totalOreb / (totalOreb + oppDreb) * 100.0 : 28.0;
+            var fallbackDrebPct = (totalDreb + oppOreb) > 0 ? (double)totalDreb / (totalDreb + oppOreb) * 100.0 : 72.0;
+            var fallbackOppEfg = oppFga > 0 ? (oppGames.Sum(x => x!.Fgm) + 0.5 * oppGames.Sum(x => x!.Fg3m)) / oppFga * 100.0 : 54.0;
+            var fallbackOpp3aRate = oppFga > 0 ? (double)oppFg3a / oppFga * 100.0 : 38.0;
+            var fallbackOpp3Pct = oppFg3a > 0 ? (double)oppGames.Sum(x => x!.Fg3m) / oppFg3a * 100.0 : 36.0;
+            var fallbackOppFtRate = oppFga > 0 ? (double)oppGames.Sum(x => x!.Fta) / oppFga * 100.0 : 25.0;
+            var fallbackOppTovPg = oppGames.Count > 0 ? (double)oppGames.Sum(x => x!.Tov) / oppGames.Count : 14.0;
 
             rawList.Add(new NbaTeamDnaRawInput(
                 TeamAbbreviation: abbr,
@@ -613,20 +647,20 @@ public sealed class TeamDnaService(
                 OffRating: stat?.OffRating ?? (113.5 + fallbackNet * 0.5),
                 DefRating: stat?.DefRating ?? (113.5 - fallbackNet * 0.5),
                 NetRating: stat?.NetRating ?? fallbackNet,
-                Pace: stat?.Pace ?? 99.0,
+                Pace: stat?.Pace ?? fallbackPace,
                 EfgPct: stat?.EfgPct ?? fallbackEfg,
                 Fg3aRatePct: stat?.Fg3aRatePct ?? fallback3aRate,
                 Fg3Pct: stat?.Fg3Pct ?? fallback3Pct,
                 FtRatePct: stat?.FtRatePct ?? fallbackFtRate,
-                OrebPct: stat?.OrebPct ?? 28.0,
-                DrebPct: stat?.DrebPct ?? 72.0,
-                TovPct: stat?.TovPct ?? 13.5,
+                OrebPct: stat?.OrebPct ?? fallbackOrebPct,
+                DrebPct: stat?.DrebPct ?? fallbackDrebPct,
+                TovPct: stat?.TovPct ?? fallbackTovPct,
                 AstPct: stat?.AstPct ?? fallbackAstPct,
-                OppEfgPct: stat?.OppEfgPct ?? 54.0,
-                OppFg3aRatePct: stat?.OppFg3aRatePct ?? 38.0,
-                OppFg3Pct: stat?.OppFg3Pct ?? 36.0,
-                OppFtRatePct: stat?.OppFtRatePct ?? 25.0,
-                OppTovPerGame: stat?.OppTovPerGame ?? 14.0,
+                OppEfgPct: stat?.OppEfgPct ?? fallbackOppEfg,
+                OppFg3aRatePct: stat?.OppFg3aRatePct ?? fallbackOpp3aRate,
+                OppFg3Pct: stat?.OppFg3Pct ?? fallbackOpp3Pct,
+                OppFtRatePct: stat?.OppFtRatePct ?? fallbackOppFtRate,
+                OppTovPerGame: stat?.OppTovPerGame ?? fallbackOppTovPg,
                 OffRimFreqPct: stat?.OffRimFreqPct ?? 29.0,
                 OffRimFgPct: stat?.OffRimFgPct ?? 65.0,
                 OppRimFreqPct: stat?.OppRimFreqPct ?? 29.0,

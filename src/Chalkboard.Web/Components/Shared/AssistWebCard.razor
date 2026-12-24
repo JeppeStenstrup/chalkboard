@@ -12,7 +12,7 @@
             <h4 class="cb-aw-title">@(CustomTitle ?? "Assist-Web") (@AssistedPct% <CbAbbr Term="AST" />)</h4>
         </div>
 
-        @if (!SingleTeamMode)
+        @if (!SingleTeamMode && !ForcedShowHome.HasValue)
         {
             <div class="cb-aw-flip" role="tablist" aria-label="Assist web team">
                 <button type="button"
@@ -62,7 +62,7 @@
         }
 
         <div class="cb-aw-court-wrap">
-            <HalfCourt Theme="CourtTheme.Chalkboard" MarkerPrefix="assist" AriaLabel="@($"{ActiveTeam} assisted shot locations")">
+            <HalfCourt Theme="CourtTheme.Chalkboard" MarkerPrefix="@($"assist-{(EffectiveShowHome ? "home" : "away")}")" AriaLabel="@($"{ActiveTeam} assisted shot locations")">
                 @foreach (var shot in filteredShots)
                 {
                     var (sx, sy) = NbaCourtGeometry.ToSvg(shot.LocX, shot.LocY);
@@ -168,6 +168,7 @@
     [Parameter] public string AwayTeam { get; set; } = string.Empty;
     [Parameter] public string HomeTeam { get; set; } = string.Empty;
     [Parameter] public bool SingleTeamMode { get; set; }
+    [Parameter] public bool? ForcedShowHome { get; set; }
     [Parameter] public string? CustomTitle { get; set; }
     [Parameter] public string? CustomEyebrow { get; set; }
 
@@ -176,7 +177,7 @@
     private string? _hoverDuoKey;
     private string _creationFilter = "All";
 
-    private bool EffectiveShowHome => SingleTeamMode || _showHome;
+    private bool EffectiveShowHome => ForcedShowHome ?? (SingleTeamMode || _showHome);
     private string ActiveTeam => EffectiveShowHome ? HomeTeam : AwayTeam;
     private string ActiveTeamFullName => BasketballGlossary.Describe(ActiveTeam) is string name && !name.Contains("Minutes Played", StringComparison.OrdinalIgnoreCase)
         ? name

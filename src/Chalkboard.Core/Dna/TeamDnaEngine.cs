@@ -98,7 +98,7 @@ public static class TeamDnaEngine
             };
 
             // Volatility score: high 3PA rate + high margin std dev
-            var threeVolPct = PercentileFromRank(fg3aRateRanks[abbr], n);
+            var threeVolPct = fg3aRateRanks[abbr].Percentile;
             var stdComponent = Math.Clamp((team.MarginStdDev - 9.0) * 6.5, 0, 100);
             var volatility = Math.Round(Math.Clamp(threeVolPct * 0.55 + stdComponent * 0.45, 10, 95), 0);
             var volLabel = volatility >= 68 ? "High Variance" : volatility >= 42 ? "Balanced" : "Low Variance";
@@ -727,32 +727,60 @@ public static class TeamDnaEngine
 
     private static TeamDnaAxisDto MakeAxis(
         string key, string label, string category, double baseline, double active,
-        string unit, int rank, int leagueSize, bool higherIsBetter, string? adjustmentNote = null) =>
+        string unit, (int Rank, double Percentile) ranking, int leagueSize, bool higherIsBetter, string? adjustmentNote = null) =>
         new(key, label, category, Math.Round(baseline, 3), Math.Round(active, 3), unit,
-            rank, leagueSize, PercentileFromRank(rank, leagueSize), higherIsBetter, adjustmentNote);
+            ranking.Rank, leagueSize, ranking.Percentile, higherIsBetter, adjustmentNote);
 
-    private static double PercentileFromRank(int rank, int total) =>
-        total <= 1 ? 50.0 : Math.Round((1.0 - (rank - 1.0) / (total - 1.0)) * 100.0, 0);
-
-    private static Dictionary<string, int> Rank<T>(
+    private static Dictionary<string, (int Rank, double Percentile)> Rank<T>(
         IReadOnlyList<T> items,
         Func<T, double> selector,
         bool higherIsBetter) where T : class
     {
-        var ordered = higherIsBetter
-            ? items.OrderByDescending(selector).ToList()
-            : items.OrderBy(selector).ToList();
+        var ordered = (higherIsBetter
+                ? items.OrderByDescending(selector)
+                : items.OrderBy(selector))
+            .Select(item => (Item: item, Value: selector(item)))
+            .ToList();
 
-        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < ordered.Count; i++)
+        var map = new Dictionary<string, (int Rank, double Percentile)>(StringComparer.OrdinalIgnoreCase);
+        if (ordered.Count == 0)
+            return map;
+
+        var minVal = ordered.Min(x => x.Value);
+        var maxVal = ordered.Max(x => x.Value);
+        var allTied = Math.Abs(maxVal - minVal) < 0.001;
+
+        int i = 0;
+        while (i < ordered.Count)
         {
-            var abbr = ordered[i] switch
+            int j = i;
+            while (j + 1 < ordered.Count && Math.Abs(ordered[j + 1].Value - ordered[i].Value) < 0.001)
+                j++;
+
+            var rank = i + 1;
+            double pct;
+            if (allTied || ordered.Count <= 1)
             {
-                NbaTeamDnaRawInput nba => nba.TeamAbbreviation.ToUpperInvariant(),
-                NhlTeamDnaRawInput nhl => nhl.TeamAbbreviation.ToUpperInvariant(),
-                _ => i.ToString()
-            };
-            map[abbr] = i + 1;
+                pct = 50.0;
+            }
+            else
+            {
+                var avgIdx = (i + j) / 2.0;
+                pct = Math.Round((1.0 - avgIdx / (ordered.Count - 1.0)) * 100.0, 0);
+            }
+
+            for (int k = i; k <= j; k++)
+            {
+                var abbr = ordered[k].Item switch
+                {
+                    NbaTeamDnaRawInput nba => nba.TeamAbbreviation.ToUpperInvariant(),
+                    NhlTeamDnaRawInput nhl => nhl.TeamAbbreviation.ToUpperInvariant(),
+                    _ => k.ToString()
+                };
+                map[abbr] = (rank, pct);
+            }
+
+            i = j + 1;
         }
         return map;
     }

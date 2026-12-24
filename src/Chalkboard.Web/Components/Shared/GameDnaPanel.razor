@@ -7,23 +7,38 @@
                         AwayScore="@GameDna.AwayScore"
                         HomeScore="@GameDna.HomeScore" />
 
-    <div class="cb-gdna-grid">
-        <div class="cb-gdna-left">
-            <RotationGanttCard Rotations="@GameDna.Rotations"
-                               ScoreFlow="@GameDna.ScoreFlow"
-                               AwayTeam="@GameDna.AwayTeam"
-                               HomeTeam="@GameDna.HomeTeam" />
-
-            <FourFactorsCard FourFactors="@GameDna.FourFactors" />
-        </div>
-
-        <div class="cb-gdna-right">
-            <ProcessLuckCard ProcessLuck="@GameDna.ProcessLuck" />
-
-            <AssistWebCard AssistWeb="@GameDna.AssistWeb"
+    <!-- Side-by-Side Rotations (Away Left | Home Right) -->
+    <div class="cb-gdna-split">
+        <RotationGanttCard Rotations="@GameDna.Rotations"
+                           ScoreFlow="@GameDna.ScoreFlow"
                            AwayTeam="@GameDna.AwayTeam"
-                           HomeTeam="@GameDna.HomeTeam" />
-        </div>
+                           HomeTeam="@GameDna.HomeTeam"
+                           ForcedShowHome="false" />
+
+        <RotationGanttCard Rotations="@GameDna.Rotations"
+                           ScoreFlow="@GameDna.ScoreFlow"
+                           AwayTeam="@GameDna.AwayTeam"
+                           HomeTeam="@GameDna.HomeTeam"
+                           ForcedShowHome="true" />
+    </div>
+
+    <!-- Side-by-Side Four Factors & Process vs. Luck -->
+    <div class="cb-gdna-split">
+        <FourFactorsCard FourFactors="@GameDna.FourFactors" />
+        <ProcessLuckCard ProcessLuck="@GameDna.ProcessLuck" />
+    </div>
+
+    <!-- Side-by-Side Assist-Web (Away Left | Home Right) -->
+    <div class="cb-gdna-split">
+        <AssistWebCard AssistWeb="@GameDna.AssistWeb"
+                       AwayTeam="@GameDna.AwayTeam"
+                       HomeTeam="@GameDna.HomeTeam"
+                       ForcedShowHome="false" />
+
+        <AssistWebCard AssistWeb="@GameDna.AssistWeb"
+                       AwayTeam="@GameDna.AwayTeam"
+                       HomeTeam="@GameDna.HomeTeam"
+                       ForcedShowHome="true" />
     </div>
 </section>
 
