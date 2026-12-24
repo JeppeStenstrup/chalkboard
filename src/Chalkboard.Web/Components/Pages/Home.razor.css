@@ -18,20 +18,28 @@
     color: var(--ec-text-muted, #64748b);
 }
 
-.tonight-date-label .cb-native-select {
-    height: 36px;
-    padding: 0 0.75rem;
+.tonight-date-row {
+    display: flex;
+    align-items: center;
+    gap: var(--ec-spacing-2, 0.5rem);
+    flex-wrap: wrap;
+}
+
+.tonight-date-label .cb-native-date {
+    height: 32px;
+    padding: 0 0.65rem;
     border-radius: var(--ec-radius-md, 8px);
     border: 1px solid var(--ec-input-border, #cbd5e1);
     background: var(--ec-input-bg, #ffffff);
     color: var(--ec-text-primary, #0f172a);
-    font-size: var(--ec-font-size-base, 0.875rem);
+    font-family: var(--ec-font-family);
+    font-size: var(--ec-font-size-sm, 0.8125rem);
     font-weight: var(--ec-font-weight-semibold, 600);
     cursor: pointer;
     box-shadow: var(--ec-shadow-xs);
 }
 
-.tonight-date-label .cb-native-select:hover {
+.tonight-date-label .cb-native-date:hover {
     border-color: var(--ec-input-border-hover, #94a3b8);
 }
 

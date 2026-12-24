@@ -118,7 +118,7 @@
                             <div class="dna-adj-notes">
                                 @foreach (var note in away.ActiveAdjustmentNotes)
                                 {
-                                    <span class="dna-adj-note">⚡ @note</span>
+                                    <span class="dna-adj-note">@note</span>
                                 }
                             </div>
                         }
@@ -140,7 +140,7 @@
                             <div class="dna-adj-notes">
                                 @foreach (var note in home.ActiveAdjustmentNotes)
                                 {
-                                    <span class="dna-adj-note">⚡ @note</span>
+                                    <span class="dna-adj-note">@note</span>
                                 }
                             </div>
                         }
@@ -160,12 +160,12 @@
                         <div class="dna-axis-row">
                             <div class="dna-axis-side away">
                                 <div class="dna-axis-val-line">
-                                    <span class="dna-rank">#@aAx.LeagueRank</span>
-                                    <span class="dna-val">@aAx.FormattedActive</span>
                                     @if (aAx.IsAdjusted)
                                     {
                                         <span class="dna-base-note" title="@aAx.AdjustmentNote">(base @aAx.FormattedBaseline)</span>
                                     }
+                                    <span class="dna-val">@aAx.FormattedActive</span>
+                                    <span class="dna-rank">#@aAx.LeagueRank</span>
                                 </div>
                                 <div class="dna-pct-track">
                                     <div class="dna-pct-bar @GetPctClass(aAx.Percentile)" style="width:@($"{aAx.Percentile:0}%")"></div>
@@ -179,12 +179,12 @@
 
                             <div class="dna-axis-side home">
                                 <div class="dna-axis-val-line">
+                                    <span class="dna-rank">#@hAx.LeagueRank</span>
+                                    <span class="dna-val">@hAx.FormattedActive</span>
                                     @if (hAx.IsAdjusted)
                                     {
                                         <span class="dna-base-note" title="@hAx.AdjustmentNote">(base @hAx.FormattedBaseline)</span>
                                     }
-                                    <span class="dna-val">@hAx.FormattedActive</span>
-                                    <span class="dna-rank">#@hAx.LeagueRank</span>
                                 </div>
                                 <div class="dna-pct-track">
                                     <div class="dna-pct-bar @GetPctClass(hAx.Percentile)" style="width:@($"{hAx.Percentile:0}%")"></div>

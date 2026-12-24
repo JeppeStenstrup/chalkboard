@@ -260,15 +260,16 @@
     border-bottom: 1px solid var(--ec-border, #e2e8f0);
 }
 
+.dna-axis-head span:nth-child(1) { text-align: right; }
 .dna-axis-head span:nth-child(2) { text-align: center; }
-.dna-axis-head span:nth-child(3) { text-align: right; }
+.dna-axis-head span:nth-child(3) { text-align: left; }
 
 .dna-axis-row {
     display: grid;
     grid-template-columns: 1fr 220px 1fr;
     align-items: center;
     gap: var(--ec-spacing-3, 0.75rem);
-    padding: 0.35rem 0;
+    padding: 0.4rem 0;
     border-bottom: 1px solid var(--ec-border-subtle, #f1f5f9);
 }
 
@@ -276,6 +277,9 @@
     text-align: center;
     display: flex;
     flex-direction: column;
+    padding: 0 0.5rem;
+    border-left: 1px solid var(--ec-border, #e2e8f0);
+    border-right: 1px solid var(--ec-border, #e2e8f0);
 }
 
 .dna-axis-cat {
@@ -306,8 +310,13 @@
     font-variant-numeric: tabular-nums;
 }
 
-.dna-axis-side.home .dna-axis-val-line {
+/* Spine-out: Away values hug the center spine on the right; Home values hug the center spine on the left */
+.dna-axis-side.away .dna-axis-val-line {
     justify-content: flex-end;
+}
+
+.dna-axis-side.home .dna-axis-val-line {
+    justify-content: flex-start;
 }
 
 .dna-rank {
@@ -327,14 +336,20 @@
 }
 
 .dna-pct-track {
-    height: 6px;
+    display: flex;
+    height: 7px;
     border-radius: var(--ec-radius-full, 9999px);
     background: var(--ec-bg-subtle, #f1f5f9);
     overflow: hidden;
 }
 
+/* Spine-out: Away bar grows from center spine toward left edge; Home bar grows from center spine toward right edge */
+.dna-axis-side.away .dna-pct-track {
+    justify-content: flex-end;
+}
+
 .dna-axis-side.home .dna-pct-track {
-    direction: rtl;
+    justify-content: flex-start;
 }
 
 .dna-pct-bar {

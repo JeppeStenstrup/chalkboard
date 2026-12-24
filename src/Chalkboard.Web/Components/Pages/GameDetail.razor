@@ -219,9 +219,9 @@ else if (_detail is not null)
     private string ResolveBackLabel()
     {
         var url = ResolveBackUrl().ToLowerInvariant();
-        if (url.StartsWith("/games")) return "Back to Games";
         if (url.StartsWith("/game-prep")) return "Back to Game Prep";
         if (url.StartsWith("/teams")) return "Back to Teams";
-        return "Back to Tonight's Slate";
+        if (url.StartsWith("/dna-evolution")) return "Back to DNA Evolution";
+        return "Back to Games";
     }
 }

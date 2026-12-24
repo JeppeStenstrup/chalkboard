@@ -446,9 +446,9 @@ public static class TeamDnaEngine
         var graded = preGameKeys.Select(k => GradeKey(k, awayTeam, homeTeam, actual)).ToList();
 
         var headline = wasUpset
-            ? $"Upset ⚡ {winner} won by {margin} despite {preGamePrediction.FavoredTeamAbbreviation} entering as a {favProb:0.0}% favorite"
+            ? $"Upset — {winner} won by {margin} despite {preGamePrediction.FavoredTeamAbbreviation} entering as a {favProb:0.0}% favorite"
             : correct
-                ? $"Script Held ✅ {winner} covered the pre-game lean ({favProb:0.0}% favorite) by {margin}"
+                ? $"Script Held — {winner} covered the pre-game lean ({favProb:0.0}% favorite) by {margin}"
                 : $"Toss-Up Flip — {winner} took a close one by {margin}";
 
         var heldCount = graded.Count(g => g.Verdict == "Held");

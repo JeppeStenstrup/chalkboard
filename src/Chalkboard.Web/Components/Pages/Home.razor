@@ -1,5 +1,6 @@
 ﻿@page "/"
 @page "/today"
+@using System.Globalization
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
@@ -20,37 +21,46 @@
         {
             <CbBadge Variant="CbVariant.Primary">@_slate.SelectedDate</CbBadge>
             <CbBadge Variant="CbVariant.Neutral">@_slate.Games.Count games</CbBadge>
-            <CbBadge Variant="CbVariant.Warning">★ @_slate.FavoriteTeamAbbreviation</CbBadge>
+            <CbBadge Variant="CbVariant.Warning">Favorite: @_slate.FavoriteTeamAbbreviation</CbBadge>
         }
     </Badges>
 </CbPageHeader>
 
 <div class="tonight-toolbar">
     <div class="tonight-date-controls">
-        @if (_slate is not null && _slate.AvailableDates.Count > 0)
-        {
-            <label class="tonight-date-label">
-                <span>Slate Date</span>
-                <select class="cb-native-select" value="@_slate.SelectedDate" @onchange="OnDateChanged">
-                    @foreach (var d in _slate.AvailableDates)
-                    {
-                        <option value="@d">@d</option>
-                    }
-                </select>
-            </label>
-        }
+        <div class="tonight-date-label">
+            <span>Slate Date</span>
+            <div class="tonight-date-row">
+                <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(-1))">
+                    Prev
+                </CbButton>
+                <input type="date"
+                       class="cb-native-date"
+                       aria-label="Slate Date"
+                       value="@(_slate?.SelectedDate ?? LocalToday)"
+                       @onchange="OnDateChanged" />
+                <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(1))">
+                    Next
+                </CbButton>
+                <CbButton Variant="@(string.Equals(_slate?.SelectedDate, LocalToday, StringComparison.Ordinal) ? CbVariant.Primary : CbVariant.Neutral)"
+                          Size="CbSize.Sm"
+                          OnClick="JumpToToday">
+                    Today
+                </CbButton>
+            </div>
+        </div>
     </div>
 
     <div class="tonight-layout-toggle" role="group" aria-label="Slate layout mode">
         <CbButton Variant="@(_layout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
                   Size="CbSize.Sm"
                   OnClick="@(() => _layout = TonightSlateLayout.FavoriteSpotlight)">
-            ★ Favorite Spotlight + Slate
+            Favorite Spotlight + Slate
         </CbButton>
         <CbButton Variant="@(_layout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
                   Size="CbSize.Sm"
                   OnClick="@(() => _layout = TonightSlateLayout.ChronologicalList)">
-            🕒 Chronological List
+            Chronological List
         </CbButton>
     </div>
 </div>
@@ -65,8 +75,22 @@ else if (_error is not null)
 }
 else if (_slate is null || _slate.Games.Count == 0)
 {
-    <CbCallout Variant="CbVariant.Info" Title="No games found for this date">
-        Run the @(SportState.IsNhl ? "NHL" : "NBA") scraper from <a href="/settings">Settings</a> or choose another date from the dropdown above.
+    var nextActiveDate = _slate?.AvailableDates
+        .Where(d => string.Compare(d, _slate.SelectedDate, StringComparison.Ordinal) > 0)
+        .OrderBy(d => d, StringComparer.Ordinal)
+        .FirstOrDefault()
+        ?? _slate?.AvailableDates.FirstOrDefault();
+
+    <CbCallout Variant="CbVariant.Info" Title="@($"No games scheduled on {_slate?.SelectedDate ?? LocalToday}")">
+        <span>Use the calendar picker above to choose another date, or run the @(SportState.IsNhl ? "NHL" : "NBA") scraper in <a href="/settings">Settings</a>.</span>
+        @if (!string.IsNullOrWhiteSpace(nextActiveDate))
+        {
+            <div style="margin-top: 0.65rem;">
+                <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@(() => NavigateToDate(nextActiveDate))">
+                    Jump to next slate (@nextActiveDate)
+                </CbButton>
+            </div>
+        }
     </CbCallout>
 }
 else
@@ -83,7 +107,7 @@ else
     {
         var pred = favGame.Clash.Prediction;
         <section class="tonight-spotlight">
-            <div class="tonight-section-label">★ Favorite Team Spotlight — @_slate.FavoriteTeamAbbreviation</div>
+            <div class="tonight-section-label">Favorite Team Spotlight — @_slate.FavoriteTeamAbbreviation</div>
             <a class="tonight-hero-card" href="@BuildGameUrl(favGame.GameId)">
                 <div class="tonight-hero-top">
                     <div class="tonight-hero-time">
@@ -109,7 +133,7 @@ else
                         @if (favGame.Autopsy is not null)
                         {
                             <CbBadge Variant="@(favGame.Autopsy.WasUpset ? CbVariant.Warning : favGame.Autopsy.PredictionCorrect ? CbVariant.Success : CbVariant.Info)">
-                                @(favGame.Autopsy.WasUpset ? "Upset ⚡" : favGame.Autopsy.PredictionCorrect ? "Script Held ✅" : "Toss-Up Flip")
+                                @(favGame.Autopsy.WasUpset ? "Upset" : favGame.Autopsy.PredictionCorrect ? "Script Held" : "Toss-Up Flip")
                             </CbBadge>
                         }
                         <span class="tonight-open-cta">@(favGame.IsCompleted ? "Open Autopsy →" : "Open War Room →")</span>
@@ -199,7 +223,7 @@ else
                         }
                         @if (g.InvolvesFavoriteTeam)
                         {
-                            <span class="trow-fav-star">★ FAV</span>
+                            <span class="trow-fav-star">FAV</span>
                         }
                     </div>
 
@@ -229,7 +253,7 @@ else
                         @if (topAlert is not null)
                         {
                             <div class="trow-alert">
-                                ⚡ <strong>@topAlert.Title</strong> (@topAlert.AdvantageTeam): @topAlert.Detail
+                                <strong>@topAlert.Title</strong> (@topAlert.AdvantageTeam): @topAlert.Detail
                             </div>
                         }
                     </div>
@@ -247,7 +271,7 @@ else
                         @if (g.Autopsy is not null)
                         {
                             <div class="trow-verdict @(g.Autopsy.WasUpset ? "upset" : g.Autopsy.PredictionCorrect ? "held" : "flip")">
-                                @(g.Autopsy.WasUpset ? "Upset ⚡" : g.Autopsy.PredictionCorrect ? "Held ✅" : "Flip")
+                                @(g.Autopsy.WasUpset ? "Upset" : g.Autopsy.PredictionCorrect ? "Held" : "Flip")
                             </div>
                         }
                     </div>
@@ -289,14 +313,33 @@ else
         _loading = false;
     }
 
+    private string LocalToday => TimeZoneInfo.ConvertTime(
+            DateTimeOffset.UtcNow,
+            GameTimeFormatter.ResolveTimeZone(Preferences.TimeZoneId))
+        .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     private void OnDateChanged(ChangeEventArgs e)
     {
         var next = e.Value?.ToString();
         if (!string.IsNullOrWhiteSpace(next))
         {
-            Navigation.NavigateTo($"/?date={Uri.EscapeDataString(next)}");
+            NavigateToDate(next);
         }
     }
+
+    private void JumpToToday() => NavigateToDate(LocalToday);
+
+    private void StepDate(int days)
+    {
+        var currentStr = _slate?.SelectedDate ?? LocalToday;
+        if (DateOnly.TryParse(currentStr, CultureInfo.InvariantCulture, DateTimeStyles.None, out var current))
+        {
+            NavigateToDate(current.AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        }
+    }
+
+    private void NavigateToDate(string dateStr) =>
+        Navigation.NavigateTo($"/?date={Uri.EscapeDataString(dateStr)}");
 
     private string BuildGameUrl(string gameId)
     {

@@ -295,8 +295,7 @@ public sealed class TeamDnaService(
             .Where(g => string.IsNullOrEmpty(season) || g.Season == season)
             .Select(g => g.GameDate)
             .Distinct()
-            .OrderByDescending(d => d)
-            .Take(45)
+            .OrderBy(d => d)
             .ToListAsync(cancellationToken);
 
         var gameDates = await dbContext.Games
@@ -304,18 +303,17 @@ public sealed class TeamDnaService(
             .Where(g => string.IsNullOrEmpty(season) || g.Season == season)
             .Select(g => g.GameDate)
             .Distinct()
-            .OrderByDescending(d => d)
-            .Take(30)
+            .OrderBy(d => d)
             .ToListAsync(cancellationToken);
 
         var availableDates = scheduledDates.Concat(gameDates)
             .Where(d => !string.IsNullOrWhiteSpace(d))
             .Distinct(StringComparer.Ordinal)
             .OrderByDescending(d => d, StringComparer.Ordinal)
-            .Take(45)
             .ToList();
 
-        var selectedDate = ResolveTargetDate(dateOverride, availableDates, scheduledDates);
+        var localToday = GetLocalTodayDateString();
+        var selectedDate = ResolveTargetDate(dateOverride, localToday, availableDates, scheduledDates);
         if (string.IsNullOrEmpty(selectedDate))
         {
             return Result.Success(new TonightSlateDto(
@@ -754,7 +752,6 @@ public sealed class TeamDnaService(
             .Select(g => g.GameDate)
             .Distinct()
             .OrderByDescending(d => d)
-            .Take(45)
             .ToListAsync(cancellationToken);
 
         var upcomingDates = await dbContext.NhlGames
@@ -765,7 +762,8 @@ public sealed class TeamDnaService(
             .OrderBy(d => d)
             .ToListAsync(cancellationToken);
 
-        var selectedDate = ResolveTargetDate(dateOverride, availableDates, upcomingDates);
+        var localToday = GetLocalTodayDateString();
+        var selectedDate = ResolveTargetDate(dateOverride, localToday, availableDates, upcomingDates);
         if (string.IsNullOrEmpty(selectedDate))
         {
             return Result.Success(new TonightSlateDto(
@@ -1211,24 +1209,31 @@ public sealed class TeamDnaService(
     private async Task<string> ResolveLatestNhlSeasonAsync(CancellationToken cancellationToken) =>
         await dbContext.NhlGames.AsNoTracking().OrderByDescending(g => g.Season).Select(g => g.Season).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
 
+    private string GetLocalTodayDateString()
+    {
+        var tz = GameTimeFormatter.ResolveTimeZone(preferences.TimeZoneId);
+        return TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz)
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
     private static string ResolveTargetDate(
         string? dateOverride,
+        string localToday,
         IReadOnlyList<string> availableDates,
         IReadOnlyList<string> upcomingDates)
     {
         if (!string.IsNullOrWhiteSpace(dateOverride))
             return dateOverride.Trim();
 
-        var today = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        if (availableDates.Contains(today, StringComparer.Ordinal))
-            return today;
+        if (availableDates.Contains(localToday, StringComparer.Ordinal))
+            return localToday;
 
         var nextUpcoming = upcomingDates
-            .Where(d => string.Compare(d, today, StringComparison.Ordinal) >= 0)
+            .Where(d => string.Compare(d, localToday, StringComparison.Ordinal) >= 0)
             .OrderBy(d => d, StringComparer.Ordinal)
             .FirstOrDefault();
 
-        return nextUpcoming ?? availableDates.FirstOrDefault() ?? today;
+        return nextUpcoming ?? availableDates.FirstOrDefault() ?? localToday;
     }
 
     private static double StdDev(IReadOnlyList<double> values)
