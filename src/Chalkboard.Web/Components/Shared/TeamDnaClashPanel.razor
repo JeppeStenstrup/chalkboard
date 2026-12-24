@@ -21,7 +21,7 @@
                 <div class="dna-prob-row">
                     <div class="dna-prob-side">
                         <span class="dna-prob-team">@away.TeamAbbreviation</span>
-                        <span class="dna-prob-pct @(pred.AwayWinProbabilityPct >= 50 ? "is-fav" : "")">@($"{pred.AwayWinProbabilityPct:0.1}%")</span>
+                        <span class="dna-prob-pct @(pred.AwayWinProbabilityPct >= 50 ? "is-fav" : "")">@($"{pred.AwayWinProbabilityPct:0.0}%")</span>
                     </div>
                     <div class="dna-prob-bar-wrap">
                         <div class="dna-prob-bar">
@@ -29,7 +29,7 @@
                             <div class="dna-prob-fill home" style="width:@($"{pred.HomeWinProbabilityPct:0.0}%")"></div>
                         </div>
                         <div class="dna-prob-meta">
-                            <span>Projected: <strong>@pred.FavoredTeamAbbreviation by @($"{Math.Abs(pred.ProjectedHomeMargin):0.1}") @pred.MarginUnit</strong></span>
+                            <span>Projected: <strong>@pred.FavoredTeamAbbreviation by @($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit</strong></span>
                             <span class="dna-sep">•</span>
                             <span>Macro: @FormatSigned(pred.MacroHomeMargin) @pred.MarginUnit</span>
                             <span class="dna-sep">•</span>
@@ -38,7 +38,7 @@
                     </div>
                     <div class="dna-prob-side right">
                         <span class="dna-prob-team">@home.TeamAbbreviation</span>
-                        <span class="dna-prob-pct @(pred.HomeWinProbabilityPct >= 50 ? "is-fav" : "")">@($"{pred.HomeWinProbabilityPct:0.1}%")</span>
+                        <span class="dna-prob-pct @(pred.HomeWinProbabilityPct >= 50 ? "is-fav" : "")">@($"{pred.HomeWinProbabilityPct:0.0}%")</span>
                     </div>
                 </div>
 
@@ -52,7 +52,7 @@
                             <div class="dna-factor-top">
                                 <span class="dna-factor-name">@f.Name</span>
                                 <span class="dna-factor-delta @(Math.Abs(f.HomeDelta) < 0.05 ? "is-even" : f.HomeDelta > 0 ? "is-home" : "is-away")">
-                                    @(Math.Abs(f.HomeDelta) < 0.05 ? "Even" : $"{favoredAbbr} +{Math.Abs(f.HomeDelta):0.1}")
+                                    @(Math.Abs(f.HomeDelta) < 0.05 ? "Even" : $"{favoredAbbr} +{Math.Abs(f.HomeDelta):0.0}")
                                 </span>
                             </div>
                             <div class="dna-factor-desc">@f.Summary</div>
@@ -242,5 +242,5 @@
     private static string GetPctClass(double pct) =>
         pct >= 72 ? "is-elite" : pct <= 28 ? "is-weak" : "is-mid";
 
-    private static string FormatSigned(double val) => val >= 0 ? $"+{val:0.1}" : $"{val:0.1}";
+    private static string FormatSigned(double val) => val >= 0 ? $"+{val:0.0}" : $"{val:0.0}";
 }

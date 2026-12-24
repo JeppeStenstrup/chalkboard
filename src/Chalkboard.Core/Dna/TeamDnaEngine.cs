@@ -55,11 +55,11 @@ public static class TeamDnaEngine
             if (team.IsBackToBack)
                 notes.Add("B2B fatigue: slower pace (−1.4), softer perimeter closeouts (+1.2% opp 3PA), tired legs (−0.9% 3P%)");
             if (rimProtectorLoss >= 0.7)
-                notes.Add($"Rim protector injury impact: Opp Rim FG% +{Math.Min(4.5, rimProtectorLoss * 1.8):0.1}%");
+                notes.Add($"Rim protector injury impact: Opp Rim FG% +{Math.Min(4.5, rimProtectorLoss * 1.8):0.0}%");
             if (threePtShooterLoss >= 2.0)
-                notes.Add($"3PT shooter injury impact: 3PA Rate −{Math.Min(4.0, threePtShooterLoss * 0.45):0.1}%");
+                notes.Add($"3PT shooter injury impact: 3PA Rate −{Math.Min(4.0, threePtShooterLoss * 0.45):0.0}%");
             if (playmakerLoss >= 2.0)
-                notes.Add($"Creator injury impact: AST% −{Math.Min(5.0, playmakerLoss * 0.7):0.1}%");
+                notes.Add($"Creator injury impact: AST% −{Math.Min(5.0, playmakerLoss * 0.7):0.0}%");
 
             var activeRimDeter = team.OppRimFgPct + Math.Min(4.5, rimProtectorLoss * 1.8);
             var activeFg3aRate = Math.Max(20.0, team.Fg3aRatePct - Math.Min(4.0, threePtShooterLoss * 0.45));
@@ -256,8 +256,8 @@ public static class TeamDnaEngine
                 ImpactScore: 1.1,
                 Severity: "Watch",
                 Detail: $"Two strong interior defenses with distinct styles: {awayRaw.TeamAbbreviation} relies on {awayStyle}, while {homeRaw.TeamAbbreviation} relies on {homeStyle}.",
-                AwayStatBacking: $"{awayRaw.TeamAbbreviation}: DefRtg {awayRaw.DefRating:0.1} • {awayStyle}",
-                HomeStatBacking: $"{homeRaw.TeamAbbreviation}: DefRtg {homeRaw.DefRating:0.1} • {homeStyle}"));
+                AwayStatBacking: $"{awayRaw.TeamAbbreviation}: DefRtg {awayRaw.DefRating:0.0} • {awayStyle}",
+                HomeStatBacking: $"{homeRaw.TeamAbbreviation}: DefRtg {homeRaw.DefRating:0.0} • {homeStyle}"));
         }
 
         // 4. Offensive Glass battle
@@ -305,7 +305,7 @@ public static class TeamDnaEngine
             new("Recent Form (L10)", formDelta, $"{homeRaw.TeamAbbreviation} {homeRaw.Last10Wins}-{homeRaw.Last10Losses} ({Signed(homeRaw.Last10PointDiff)}) vs {awayRaw.TeamAbbreviation} {awayRaw.Last10Wins}-{awayRaw.Last10Losses} ({Signed(awayRaw.Last10PointDiff)})"),
             new("Home Court", homeCourtDelta, $"{homeRaw.TeamAbbreviation} at home (+2.5)"),
             new("Rest & Schedule", restDelta, restSummary),
-            new("Injury Impact", injDelta, $"{homeRaw.TeamAbbreviation} −{homeInjPen:0.1} ({homeRaw.Injuries.Count}) vs {awayRaw.TeamAbbreviation} −{awayInjPen:0.1} ({awayRaw.Injuries.Count})"),
+            new("Injury Impact", injDelta, $"{homeRaw.TeamAbbreviation} −{homeInjPen:0.0} ({homeRaw.Injuries.Count}) vs {awayRaw.TeamAbbreviation} −{awayInjPen:0.0} ({awayRaw.Injuries.Count})"),
             new("Matchup DNA Clash", dnaHomeDelta, dnaHomeDelta >= 0.4 ? $"Style clash favors {homeRaw.TeamAbbreviation} ({Signed(dnaHomeDelta)})" : dnaHomeDelta <= -0.4 ? $"Style clash favors {awayRaw.TeamAbbreviation} ({Signed(dnaHomeDelta)})" : "Balanced style matchup")
         };
 
@@ -521,7 +521,7 @@ public static class TeamDnaEngine
         var display = key.MetricKey.Contains("sv_pct")
             ? $"{val.Value:.000}"
             : key.MetricKey.Contains("pct") || key.MetricKey.Contains("rate")
-                ? $"{val.Value:0.1}%"
+                ? $"{val.Value:0.0}%"
                 : $"{val.Value:0.0}";
 
         var verdict = passed ? "Held" : "Broke";
@@ -548,11 +548,11 @@ public static class TeamDnaEngine
             KeyId: $"{abbr}_opp3",
             TeamAbbreviation: abbr,
             Title: $"Contain {oppAbbr} from 3",
-            TargetDescription: $"Opp 3P% ≤ {opp3Target:0.1}%",
+            TargetDescription: $"Opp 3P% ≤ {opp3Target:0.0}%",
             MetricKey: "opp_fg3_pct",
             TargetThreshold: opp3Target,
             GreaterOrEqual: false,
-            BackingContext: $"{oppAbbr} shoots {opp.Fg3Pct:0.1}% on {opp.Fg3aRatePct:0.1}% 3PA rate."));
+            BackingContext: $"{oppAbbr} shoots {opp.Fg3Pct:0.0}% on {opp.Fg3aRatePct:0.0}% 3PA rate."));
 
         // Key 2: Efficiency / Shot-making
         var efgTarget = Math.Round(Math.Clamp(team.EfgPct, 51.0, 57.0), 1);
@@ -560,11 +560,11 @@ public static class TeamDnaEngine
             KeyId: $"{abbr}_efg",
             TeamAbbreviation: abbr,
             Title: "Hit Baseline Shot Efficiency",
-            TargetDescription: $"Team eFG% ≥ {efgTarget:0.1}%",
+            TargetDescription: $"Team eFG% ≥ {efgTarget:0.0}%",
             MetricKey: "team_efg_pct",
             TargetThreshold: efgTarget,
             GreaterOrEqual: true,
-            BackingContext: $"{abbr} season eFG% {team.EfgPct:0.1}% vs {oppAbbr} opp eFG% {opp.OppEfgPct:0.1}%."));
+            BackingContext: $"{abbr} season eFG% {team.EfgPct:0.0}% vs {oppAbbr} opp eFG% {opp.OppEfgPct:0.0}%."));
 
         // Key 3: Ball security vs havoc
         var tovTarget = Math.Round(Math.Clamp(opp.OppTovPerGame - 0.5, 11.0, 15.0), 0);
@@ -576,7 +576,7 @@ public static class TeamDnaEngine
             MetricKey: "team_tov",
             TargetThreshold: tovTarget,
             GreaterOrEqual: false,
-            BackingContext: $"{oppAbbr} forces {opp.OppTovPerGame:0.1} TOV/G (#{Axis(oppDna, "havoc")?.LeagueRank ?? 15})."));
+            BackingContext: $"{oppAbbr} forces {opp.OppTovPerGame:0.0} TOV/G (#{Axis(oppDna, "havoc")?.LeagueRank ?? 15})."));
 
         return keys;
     }
@@ -596,9 +596,9 @@ public static class TeamDnaEngine
             new($"{abbr}_sv", abbr, "Goaltending Benchmark", $"Team SV% ≥ {svTarget:.000}", "team_sv_pct", svTarget, true,
                 $"{abbr} averages {team.TeamSavePct:.000} SV%{(team.IsBackToBack ? " (B2B backup risk)" : "")}."),
             new($"{abbr}_shots", abbr, "Drive Shot Volume", $"Shots ≥ {shotTarget:0}", "team_shots", shotTarget, true,
-                $"{abbr} averages {team.ShotsForPerGame:0.1} SF/G vs {oppAbbr} {opp.ShotsAgainstPerGame:0.1} SA/G."),
+                $"{abbr} averages {team.ShotsForPerGame:0.0} SF/G vs {oppAbbr} {opp.ShotsAgainstPerGame:0.0} SA/G."),
             new($"{abbr}_ga", abbr, $"Limit {oppAbbr} Scoring", $"Goals Allowed ≤ {goalLimit:0}", "opp_goals", goalLimit, false,
-                $"{oppAbbr} averages {opp.GoalsForPerGame:0.2} GF/G.")
+                $"{oppAbbr} averages {opp.GoalsForPerGame:0.00} GF/G.")
         ];
     }
 
@@ -689,7 +689,7 @@ public static class TeamDnaEngine
             badges.Add(new("Glass Crasher", "Offense", "info", $"#{byKey["oreb"].LeagueRank} ORB% ({byKey["oreb"].FormattedActive})"));
 
         if (badges.Count < 3)
-            badges.Add(new(volLabel, "Volatility", volatility >= 68 ? "warning" : "neutral", $"Volatility {volatility:0}/100 (σ {raw.MarginStdDev:0.1} pts)"));
+            badges.Add(new(volLabel, "Volatility", volatility >= 68 ? "warning" : "neutral", $"Volatility {volatility:0}/100 (σ {raw.MarginStdDev:0.0} pts)"));
 
         return badges.Take(3).ToList();
     }
@@ -794,5 +794,5 @@ public static class TeamDnaEngine
         };
     }
 
-    private static string Signed(double v) => v >= 0 ? $"+{v:0.1}" : $"{v:0.1}";
+    private static string Signed(double v) => v >= 0 ? $"+{v:0.0}" : $"{v:0.0}";
 }

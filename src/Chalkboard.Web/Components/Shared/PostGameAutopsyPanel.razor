@@ -33,11 +33,11 @@
                 <div class="autopsy-summary-strip">
                     <div class="autopsy-stat-box">
                         <span class="autopsy-stat-label">Pre-Game Favorite</span>
-                        <strong>@Autopsy.PreGamePrediction.FavoredTeamAbbreviation (@($"{Math.Max(Autopsy.PreGamePrediction.HomeWinProbabilityPct, Autopsy.PreGamePrediction.AwayWinProbabilityPct):0.1}%"))</strong>
+                        <strong>@Autopsy.PreGamePrediction.FavoredTeamAbbreviation (@($"{Math.Max(Autopsy.PreGamePrediction.HomeWinProbabilityPct, Autopsy.PreGamePrediction.AwayWinProbabilityPct):0.0}%"))</strong>
                     </div>
                     <div class="autopsy-stat-box">
                         <span class="autopsy-stat-label">Pre-Game Margin</span>
-                        <strong>@Autopsy.PreGamePrediction.FavoredTeamAbbreviation by @($"{Math.Abs(Autopsy.PreGamePrediction.ProjectedHomeMargin):0.1}") @Autopsy.PreGamePrediction.MarginUnit</strong>
+                        <strong>@Autopsy.PreGamePrediction.FavoredTeamAbbreviation by @($"{Math.Abs(Autopsy.PreGamePrediction.ProjectedHomeMargin):0.0}") @Autopsy.PreGamePrediction.MarginUnit</strong>
                     </div>
                     <div class="autopsy-stat-box">
                         <span class="autopsy-stat-label">Final Score</span>

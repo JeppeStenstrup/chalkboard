@@ -707,12 +707,12 @@ public sealed class TeamDnaService(
         {
             var awayExp3 = fallbackClash.AwayDna.Axes.FirstOrDefault(a => a.Key == "three_acc")?.FormattedActive ?? "—";
             var homeExp3 = fallbackClash.HomeDna.Axes.FirstOrDefault(a => a.Key == "three_acc")?.FormattedActive ?? "—";
-            comparisons.Add(new("3PT%", awayExp3, $"{actual.AwayFg3Pct:0.1}%", homeExp3, $"{actual.HomeFg3Pct:0.1}%",
+            comparisons.Add(new("3PT%", awayExp3, $"{actual.AwayFg3Pct:0.0}%", homeExp3, $"{actual.HomeFg3Pct:0.0}%",
                 actual.HomeFg3Pct >= actual.AwayFg3Pct ? $"{homeAbbr} edge" : $"{awayAbbr} edge"));
         }
         if (actual.AwayEfgPct.HasValue && actual.HomeEfgPct.HasValue)
         {
-            comparisons.Add(new("eFG%", "—", $"{actual.AwayEfgPct:0.1}%", "—", $"{actual.HomeEfgPct:0.1}%",
+            comparisons.Add(new("eFG%", "—", $"{actual.AwayEfgPct:0.0}%", "—", $"{actual.HomeEfgPct:0.0}%",
                 actual.HomeEfgPct >= actual.AwayEfgPct ? $"{homeAbbr} edge" : $"{awayAbbr} edge"));
         }
         if (actual.AwayTov.HasValue && actual.HomeTov.HasValue)

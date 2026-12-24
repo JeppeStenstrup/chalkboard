@@ -134,8 +134,8 @@ else
                     <div class="tonight-hero-center">
                         <div class="tonight-vs">@@</div>
                         <div class="tonight-prob-pill">
-                            <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.1}%")</strong>
-                            <span>(@($"{Math.Abs(pred.ProjectedHomeMargin):0.1}") @pred.MarginUnit)</span>
+                            <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.0}%")</strong>
+                            <span>(@($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit)</span>
                         </div>
                         <div class="tonight-mini-bar">
                             <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>
@@ -237,7 +237,7 @@ else
                     <div class="trow-pred">
                         <div class="trow-prob">
                             <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.0}%")</strong>
-                            <small>@($"{Math.Abs(pred.ProjectedHomeMargin):0.1}") @pred.MarginUnit</small>
+                            <small>@($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit</small>
                         </div>
                         <div class="trow-mini-bar">
                             <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>

@@ -16,7 +16,7 @@
         <CbBadge Variant="CbVariant.Primary">@SportState.ActiveSport.DisplayName()</CbBadge>
         @if (_ledger is not null)
         {
-            <CbBadge Variant="CbVariant.Success">@($"{_ledger.AccuracyPct:0.1}%") Accuracy (@_ledger.CorrectCount/@_ledger.GradedCount)</CbBadge>
+            <CbBadge Variant="CbVariant.Success">@($"{_ledger.AccuracyPct:0.0}%") Accuracy (@_ledger.CorrectCount/@_ledger.GradedCount)</CbBadge>
             <CbBadge Variant="CbVariant.Warning">@_ledger.UpsetCount Upsets</CbBadge>
         }
     </Badges>
@@ -146,7 +146,7 @@ else
                             <a class="evo-ledger-row" href="/game/@item.GameId?sport=@sportCode&from=%2Fdna-evolution">
                                 <span>@item.GameDate</span>
                                 <strong>@item.AwayTeam @@ @item.HomeTeam</strong>
-                                <span>@item.FavoredTeam (@($"{item.FavoredWinPct:0.1}%"))</span>
+                                <span>@item.FavoredTeam (@($"{item.FavoredWinPct:0.0}%"))</span>
                                 <span class="evo-muted">@item.VolatilityLabel</span>
                                 <span>
                                     @if (!item.IsGraded)
