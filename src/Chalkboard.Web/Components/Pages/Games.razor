@@ -8,7 +8,14 @@
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
+@inject SportState SportState
 
+@if (SportState.IsNhl)
+{
+    <NhlGamesView InitialGameId="@GameIdSlug" />
+}
+else
+{
 <PageTitle>Games Overview — Chalkboard</PageTitle>
 
 <CbPageHeader Title="Games Overview"
@@ -687,6 +694,7 @@ else if (_games is not null)
             </section>
         }
     </div>
+}
 }
 
 @code {

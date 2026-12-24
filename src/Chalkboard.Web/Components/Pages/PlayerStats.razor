@@ -15,7 +15,14 @@
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
+@inject SportState SportState
 
+@if (SportState.IsNhl)
+{
+    <NhlTeamsPlayersView InitialTeamSlug="@TeamSlug" />
+}
+else
+{
 <PageTitle>Teams &amp; League Stats — Chalkboard</PageTitle>
 
 <CbPageHeader Title="NBA Teams &amp; League Stats"
@@ -529,6 +536,7 @@ else if (_options is not null)
             </Footer>
         </CbTable>
     }
+}
 }
 
 @code {

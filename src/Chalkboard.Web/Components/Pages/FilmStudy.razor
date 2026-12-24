@@ -13,7 +13,14 @@
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
+@inject SportState SportState
 
+@if (SportState.IsNhl)
+{
+    <NhlFilmStudyView InitialGameId="@GameIdSlug" />
+}
+else
+{
 <PageTitle>Film Study — Chalkboard</PageTitle>
 
 <CbPageHeader Title="Play-by-Play Film Study"
@@ -525,6 +532,7 @@ else
             </div>
         }
     </div>
+}
 }
 
 @code {

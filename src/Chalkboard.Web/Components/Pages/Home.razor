@@ -7,7 +7,14 @@
 @inject TeamStatsService TeamStatsService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
+@inject SportState SportState
 
+@if (SportState.IsNhl)
+{
+    <NhlHomeView />
+}
+else
+{
 <PageTitle>Today on Chalkboard — NBA Visual Intelligence</PageTitle>
 
 <CbPageHeader Title="Today on Chalkboard"
@@ -259,6 +266,7 @@ else if (_hub is not null)
         </div>
     </div>
 }
+}
 
 @code {
     private DailyHubDto? _hub;
@@ -271,6 +279,7 @@ else if (_hub is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        if (SportState.IsNhl) return;
         _selectedTeamAbbr = Preferences.DefaultTeamAbbreviation;
         var teamsRes = await TeamStatsService.QueryTeamStatsAsync(new TeamStatsQuery());
         if (teamsRes.TryGetValue(out var ts))

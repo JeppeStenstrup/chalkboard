@@ -1,10 +1,32 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@using Chalkboard.Core.Common
+@using Chalkboard.Web.State
+@inject SportState SportState
+@inject NavigationManager Navigation
 
 <CbShell>
     <Sidebar>
         <div class="cb-brand">
             <span class="cb-brand-title">Chalkboard</span>
-            <span class="cb-brand-sub">NBA Visual Intelligence</span>
+            <span class="cb-brand-sub">@(SportState.IsNhl ? "NHL Rink Intelligence" : "NBA Visual Intelligence")</span>
+        </div>
+
+        <div class="cb-sport-switch" role="tablist" aria-label="Active sport">
+            <button type="button"
+                    role="tab"
+                    aria-selected="@SportState.IsNba"
+                    class="cb-sport-pill @(SportState.IsNba ? "is-active" : "")"
+                    @onclick="@(() => SwitchSport(SportKind.Nba))">
+                NBA
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@SportState.IsNhl"
+                    class="cb-sport-pill @(SportState.IsNhl ? "is-active is-nhl" : "")"
+                    @onclick="@(() => SwitchSport(SportKind.Nhl))">
+                NHL
+            </button>
         </div>
 
         <CbNavSection Title="Daily">
@@ -15,17 +37,23 @@
 
         <CbNavSection Title="Analytics">
             <CbNavItem Href="/teams" Match="NavLinkMatch.All">Teams</CbNavItem>
-            <CbNavItem Href="/teams/all">Players</CbNavItem>
-            <CbNavItem Href="/shots">Shot Charts</CbNavItem>
-            <CbNavItem Href="/fun-stats">Fun Stats Lab</CbNavItem>
-            <CbNavItem Href="/play-types">Play-Type Pairing</CbNavItem>
-            <CbNavItem Href="/film-study">Film Study</CbNavItem>
+            <CbNavItem Href="/teams/all">@(SportState.IsNhl ? "Skaters & Goalies" : "Players")</CbNavItem>
+            <CbNavItem Href="/shots">@(SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts")</CbNavItem>
+            @if (SportState.IsNba)
+            {
+                <CbNavItem Href="/fun-stats">Fun Stats Lab</CbNavItem>
+                <CbNavItem Href="/play-types">Play-Type Pairing</CbNavItem>
+            }
+            <CbNavItem Href="/film-study">@(SportState.IsNhl ? "Film & Goal Replays" : "Film Study")</CbNavItem>
         </CbNavSection>
 
-        <CbNavSection Title="Study">
-            <CbNavItem Href="/playbook">Playbook Sandbox</CbNavItem>
-            <CbNavItem Href="/quizzes">Play Quizzes</CbNavItem>
-        </CbNavSection>
+        @if (SportState.IsNba)
+        {
+            <CbNavSection Title="Study">
+                <CbNavItem Href="/playbook">Playbook Sandbox</CbNavItem>
+                <CbNavItem Href="/quizzes">Play Quizzes</CbNavItem>
+            </CbNavSection>
+        }
 
         <CbNavSection Title="Preferences">
             <CbNavItem Href="/settings">Settings &amp; Favorites</CbNavItem>
@@ -33,7 +61,9 @@
     </Sidebar>
 
     <TopbarLeft>
-        <span class="cb-topbar-title">Daily Loop • NBA Analytics</span>
+        <span class="cb-topbar-title">
+            Daily Loop • @(SportState.IsNhl ? "NHL Analytics & 10 FPS Replays" : "NBA Analytics")
+        </span>
     </TopbarLeft>
 
     <TopbarRight>
@@ -43,7 +73,7 @@
     </TopbarRight>
 
     <ChildContent>
-        <div class="cb-main-content">
+        <div class="cb-main-content" @key="SportState.ActiveSport">
             @Body
         </div>
         <CbToastContainer />
@@ -55,3 +85,35 @@
     <a href="." class="reload">Reload</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        SportState.OnChanged += HandleSportChanged;
+    }
+
+    private void SwitchSport(SportKind sport)
+    {
+        if (SportState.ActiveSport == sport)
+            return;
+
+        SportState.SetSport(sport);
+
+        // If switching to NHL while on an NBA-only page, redirect cleanly to Today.
+        if (sport == SportKind.Nhl)
+        {
+            var rel = Navigation.ToBaseRelativePath(Navigation.Uri).ToLowerInvariant();
+            if (rel.StartsWith("playbook") || rel.StartsWith("quizzes") || rel.StartsWith("play-types") || rel.StartsWith("fun-stats"))
+            {
+                Navigation.NavigateTo("/");
+            }
+        }
+    }
+
+    private void HandleSportChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        SportState.OnChanged -= HandleSportChanged;
+    }
+}

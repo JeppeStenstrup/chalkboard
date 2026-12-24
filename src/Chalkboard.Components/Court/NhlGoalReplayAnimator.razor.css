@@ -1,0 +1,146 @@
+.cb-replay-root {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.cb-replay-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.cb-replay-title {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-right: 0.5rem;
+}
+
+.cb-replay-sub {
+    font-size: 0.82rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-replay-legend {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.cb-leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.cb-leg-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    display: inline-block;
+}
+
+.cb-leg-dot.is-home { background: #38bdf8; }
+.cb-leg-dot.is-away { background: #fb923c; }
+.cb-leg-dot.is-puck { background: #facc15; }
+
+.cb-sprite-node {
+    transition: transform 95ms linear;
+}
+
+.cb-skater-home {
+    fill: #0284c7;
+    stroke: #e0f2fe;
+    stroke-width: 1.8;
+}
+
+.cb-skater-away {
+    fill: #ea580c;
+    stroke: #ffedd5;
+    stroke-width: 1.8;
+}
+
+.cb-scorer-ring {
+    fill: none;
+    stroke: #facc15;
+    stroke-width: 2.2;
+    stroke-dasharray: 4 3;
+}
+
+.cb-skater-num {
+    fill: #ffffff;
+    font-size: 9.5px;
+    font-weight: 800;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    pointer-events: none;
+}
+
+.cb-puck-halo {
+    fill: rgba(250, 204, 21, 0.32);
+}
+
+.cb-puck-dot {
+    fill: #facc15;
+    stroke: #0f172a;
+    stroke-width: 1.2;
+}
+
+.cb-puck-trail {
+    stroke: #facc15;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.72;
+}
+
+.cb-replay-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 10px;
+    background: var(--ec-surface-subtle, #f1f5f9);
+}
+
+.cb-speed-pills {
+    display: inline-flex;
+    gap: 0.25rem;
+}
+
+.cb-speed-pill {
+    border: 1px solid var(--ec-border, #cbd5e1);
+    background: transparent;
+    border-radius: 6px;
+    padding: 0.2rem 0.45rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cb-speed-pill.is-active {
+    background: #0f172a;
+    color: #fff;
+    border-color: #0f172a;
+}
+
+.cb-frame-scrubber {
+    flex: 1;
+    min-width: 140px;
+}
+
+.cb-frame-counter {
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ec-text-muted, #475569);
+}
+
+.cb-replay-empty {
+    padding: 1rem;
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.9rem;
+}

@@ -1,0 +1,212 @@
+@namespace Chalkboard.Components
+@implements IDisposable
+@using Chalkboard.Core.Court
+@using Chalkboard.Core.Nhl
+
+@if (Replay is null || Replay.Frames.Count == 0)
+{
+    <div class="cb-replay-empty">No 10 FPS tracking frames available for this goal.</div>
+}
+else
+{
+    var frame = Replay.Frames[Math.Clamp(_frameIndex, 0, Replay.Frames.Count - 1)];
+    var puckTrail = BuildPuckTrail(_frameIndex);
+
+    <div class="cb-replay-root">
+        <div class="cb-replay-meta">
+            <div>
+                <strong class="cb-replay-title">@Replay.ScorerName</strong>
+                <span class="cb-replay-sub">@Replay.TeamAbbreviation • @NhlSituationFormatter.FormatPeriod(Replay.Period) @Replay.TimeInPeriod</span>
+            </div>
+            <div class="cb-replay-legend">
+                <span class="cb-leg-item"><i class="cb-leg-dot is-home"></i> @Replay.HomeTeamAbbreviation</span>
+                <span class="cb-leg-item"><i class="cb-leg-dot is-away"></i> @Replay.AwayTeamAbbreviation</span>
+                <span class="cb-leg-item"><i class="cb-leg-dot is-puck"></i> Puck</span>
+            </div>
+        </div>
+
+        <HockeyRink DarkMode="true" AriaLabel="@($"10 FPS NHL goal replay: {Replay.Description}")">
+            @if (!string.IsNullOrEmpty(puckTrail))
+            {
+                <polyline points="@puckTrail" class="cb-puck-trail" fill="none" />
+            }
+
+            @foreach (var entity in frame.Entities)
+            {
+                var (sx, sy) = NhlRinkGeometry.SpriteInchesToFullRinkSvg(entity.X, entity.Y);
+                if (entity.IsPuck)
+                {
+                    <g @key="@("puck")"
+                       class="cb-sprite-node"
+                       style="transform: translate(@(NhlRinkGeometry.Fmt(sx))px, @(NhlRinkGeometry.Fmt(sy))px);">
+                        <circle r="6" class="cb-puck-halo" />
+                        <circle r="3.8" class="cb-puck-dot" />
+                    </g>
+                }
+                else
+                {
+                    var isHome = string.Equals(entity.TeamAbbrev, Replay.HomeTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+                    var isScorer = Replay.ScorerPlayerId.HasValue && entity.PlayerId == Replay.ScorerPlayerId;
+                    var key = entity.PlayerId?.ToString() ?? $"{entity.TeamAbbrev}-{entity.Sweater}";
+
+                    <g @key="@key"
+                       class="cb-sprite-node"
+                       style="transform: translate(@(NhlRinkGeometry.Fmt(sx))px, @(NhlRinkGeometry.Fmt(sy))px);">
+                        @if (isScorer)
+                        {
+                            <circle r="15" class="cb-scorer-ring" />
+                        }
+                        <circle r="11" class="@(isHome ? "cb-skater-home" : "cb-skater-away")" />
+                        <text y="3.5" text-anchor="middle" class="cb-skater-num">@(entity.Sweater?.ToString() ?? "")</text>
+                    </g>
+                }
+            }
+        </HockeyRink>
+
+        <div class="cb-replay-controls">
+            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@TogglePlay">
+                @(_isPlaying ? "Pause" : "Play 10 FPS")
+            </CbButton>
+            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@Reset">
+                Reset
+            </CbButton>
+
+            <div class="cb-speed-pills">
+                @foreach (var spd in SpeedOptions)
+                {
+                    <button type="button"
+                            class="cb-speed-pill @(Math.Abs(_speed - spd) < 0.01 ? "is-active" : "")"
+                            @onclick="@(() => SetSpeed(spd))">
+                        @(spd.ToString("0.#"))x
+                    </button>
+                }
+            </div>
+
+            <input type="range"
+                   class="cb-frame-scrubber"
+                   min="0"
+                   max="@(Replay.Frames.Count - 1)"
+                   value="@_frameIndex"
+                   @oninput="OnScrub" />
+
+            <span class="cb-frame-counter">
+                Frame @(_frameIndex + 1) / @Replay.Frames.Count (@((_frameIndex * 0.1).ToString("0.0"))s)
+            </span>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly double[] SpeedOptions = [0.5, 1.0, 2.0];
+
+    [Parameter] public NhlGoalReplayDto? Replay { get; set; }
+
+    private string? _loadedKey;
+    private int _frameIndex;
+    private bool _isPlaying;
+    private double _speed = 1.0;
+    private System.Threading.Timer? _timer;
+
+    protected override void OnParametersSet()
+    {
+        var key = Replay is null ? null : $"{Replay.GameId}:{Replay.EventId}";
+        if (!string.Equals(_loadedKey, key, StringComparison.Ordinal))
+        {
+            _loadedKey = key;
+            StopTimer();
+            _frameIndex = 0;
+        }
+    }
+
+    private void TogglePlay()
+    {
+        if (Replay is null || Replay.Frames.Count <= 1) return;
+        if (_isPlaying)
+        {
+            StopTimer();
+        }
+        else
+        {
+            if (_frameIndex >= Replay.Frames.Count - 1)
+                _frameIndex = 0;
+            StartTimer();
+        }
+    }
+
+    private void Reset()
+    {
+        StopTimer();
+        _frameIndex = 0;
+    }
+
+    private void SetSpeed(double speed)
+    {
+        _speed = speed;
+        if (_isPlaying)
+        {
+            StartTimer();
+        }
+    }
+
+    private void OnScrub(ChangeEventArgs e)
+    {
+        StopTimer();
+        if (int.TryParse(e.Value?.ToString(), out var idx) && Replay is not null)
+        {
+            _frameIndex = Math.Clamp(idx, 0, Replay.Frames.Count - 1);
+        }
+    }
+
+    private void StartTimer()
+    {
+        _timer?.Dispose();
+        _isPlaying = true;
+        var intervalMs = Math.Max(40, (int)Math.Round(100.0 / _speed));
+        _timer = new System.Threading.Timer(_ =>
+        {
+            _ = InvokeAsync(() =>
+            {
+                if (Replay is null || Replay.Frames.Count == 0)
+                {
+                    StopTimer();
+                    return;
+                }
+
+                if (_frameIndex < Replay.Frames.Count - 1)
+                {
+                    _frameIndex++;
+                }
+                else
+                {
+                    StopTimer();
+                }
+
+                StateHasChanged();
+            });
+        }, null, intervalMs, intervalMs);
+    }
+
+    private void StopTimer()
+    {
+        _isPlaying = false;
+        _timer?.Dispose();
+        _timer = null;
+    }
+
+    private string BuildPuckTrail(int upToFrame)
+    {
+        if (Replay is null || Replay.Frames.Count == 0) return string.Empty;
+        var start = Math.Max(0, upToFrame - 25);
+        var pts = new List<string>(upToFrame - start + 1);
+        for (var i = start; i <= upToFrame && i < Replay.Frames.Count; i++)
+        {
+            var puck = Replay.Frames[i].Entities.FirstOrDefault(e => e.IsPuck);
+            if (puck is null) continue;
+            var (sx, sy) = NhlRinkGeometry.SpriteInchesToFullRinkSvg(puck.X, puck.Y);
+            pts.Add($"{NhlRinkGeometry.Fmt(sx)},{NhlRinkGeometry.Fmt(sy)}");
+        }
+        return string.Join(" ", pts);
+    }
+
+    public void Dispose() => StopTimer();
+}

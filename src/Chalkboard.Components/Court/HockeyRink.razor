@@ -1,0 +1,115 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+@using Chalkboard.Core.Court
+
+<div class="cb-rink-wrapper @(DarkMode ? "is-dark" : "is-ice") @Class">
+    @if (HalfRink)
+    {
+        <svg class="cb-rink-svg"
+             viewBox="0 0 @NhlRinkGeometry.Fmt(NhlRinkGeometry.HalfViewBoxWidth) @NhlRinkGeometry.Fmt(NhlRinkGeometry.HalfViewBoxHeight)"
+             role="img"
+             aria-label="@AriaLabel"
+             xmlns="http://www.w3.org/2000/svg">
+            <!-- Outer boards apron -->
+            <rect x="0" y="0" width="440" height="380" rx="16" class="cb-rink-apron" />
+
+            <!-- Half-rink ice surface (x=0 center red line to x=100 right boards, 100ft x 85ft -> 400x340) -->
+            <path d="M 20 20 L 340 20 Q 420 20 420 100 L 420 280 Q 420 360 340 360 L 20 360 Z"
+                  class="cb-rink-ice" />
+
+            <!-- Center red line (x=0 -> svgX=20) & center circle half -->
+            <line x1="20" y1="20" x2="20" y2="360" class="cb-rink-red-line" />
+            <path d="M 20 130 A 60 60 0 0 1 20 250" class="cb-rink-blue-thin" fill="none" />
+
+            <!-- Blue line (x=25ft -> svgX=120) -->
+            <line x1="120" y1="20" x2="120" y2="360" class="cb-rink-blue-line" />
+
+            <!-- Goal line (x=89ft -> svgX=376) -->
+            <line x1="376" y1="36" x2="376" y2="344" class="cb-rink-goal-line" />
+
+            <!-- Goalie crease (6ft radius = 24px, centered at (376, 190)) -->
+            <path d="M 376 166 A 24 24 0 0 0 376 214 Z" class="cb-rink-crease" />
+            <!-- Goal net -->
+            <rect x="376" y="178" width="12" height="24" rx="3" class="cb-rink-net" />
+
+            <!-- Offensive zone faceoff circles (x=69ft -> svgX=296, y=+/-22ft -> svgY=102, 278, r=15ft -> 60px) -->
+            <circle cx="296" cy="102" r="60" class="cb-rink-red-circle" fill="none" />
+            <circle cx="296" cy="102" r="4" class="cb-rink-dot" />
+            <circle cx="296" cy="278" r="60" class="cb-rink-red-circle" fill="none" />
+            <circle cx="296" cy="278" r="4" class="cb-rink-dot" />
+
+            <!-- Neutral zone dots (x=20ft -> svgX=100) -->
+            <circle cx="100" cy="102" r="3.5" class="cb-rink-dot" />
+            <circle cx="100" cy="278" r="3.5" class="cb-rink-dot" />
+
+            <!-- Rink boards outline -->
+            <path d="M 20 20 L 340 20 Q 420 20 420 100 L 420 280 Q 420 360 340 360 L 20 360 Z"
+                  class="cb-rink-boards" fill="none" />
+
+            @ChildContent
+        </svg>
+    }
+    else
+    {
+        <svg class="cb-rink-svg"
+             viewBox="0 0 @NhlRinkGeometry.Fmt(NhlRinkGeometry.FullViewBoxWidth) @NhlRinkGeometry.Fmt(NhlRinkGeometry.FullViewBoxHeight)"
+             role="img"
+             aria-label="@AriaLabel"
+             xmlns="http://www.w3.org/2000/svg">
+            <!-- Outer apron -->
+            <rect x="0" y="0" width="840" height="380" rx="16" class="cb-rink-apron" />
+
+            <!-- Full regulation ice surface (200ft x 85ft -> 800x340, corner radius 28ft -> 80px) -->
+            <rect x="20" y="20" width="800" height="340" rx="80" ry="80" class="cb-rink-ice" />
+
+            <!-- Center red line (x=420) & center faceoff circle -->
+            <line x1="420" y1="20" x2="420" y2="360" class="cb-rink-red-line" />
+            <circle cx="420" cy="190" r="60" class="cb-rink-blue-thin" fill="none" />
+            <circle cx="420" cy="190" r="5" class="cb-rink-blue-dot" />
+
+            <!-- Blue lines (x = +/-25ft -> svgX = 320, 520) -->
+            <line x1="320" y1="20" x2="320" y2="360" class="cb-rink-blue-line" />
+            <line x1="520" y1="20" x2="520" y2="360" class="cb-rink-blue-line" />
+
+            <!-- Goal lines (x = +/-89ft -> svgX = 64, 776) -->
+            <line x1="64" y1="38" x2="64" y2="342" class="cb-rink-goal-line" />
+            <line x1="776" y1="38" x2="776" y2="342" class="cb-rink-goal-line" />
+
+            <!-- Left & Right Goalie Creases + Nets -->
+            <path d="M 64 166 A 24 24 0 0 1 64 214 Z" class="cb-rink-crease" />
+            <rect x="52" y="178" width="12" height="24" rx="3" class="cb-rink-net" />
+
+            <path d="M 776 166 A 24 24 0 0 0 776 214 Z" class="cb-rink-crease" />
+            <rect x="776" y="178" width="12" height="24" rx="3" class="cb-rink-net" />
+
+            <!-- 4 End-Zone Faceoff Circles (x = +/-69ft -> svgX = 144, 696; y = +/-22ft -> svgY = 102, 278) -->
+            <circle cx="144" cy="102" r="60" class="cb-rink-red-circle" fill="none" />
+            <circle cx="144" cy="102" r="4" class="cb-rink-dot" />
+            <circle cx="144" cy="278" r="60" class="cb-rink-red-circle" fill="none" />
+            <circle cx="144" cy="278" r="4" class="cb-rink-dot" />
+
+            <circle cx="696" cy="102" r="60" class="cb-rink-red-circle" fill="none" />
+            <circle cx="696" cy="102" r="4" class="cb-rink-dot" />
+            <circle cx="696" cy="278" r="60" class="cb-rink-red-circle" fill="none" />
+            <circle cx="696" cy="278" r="4" class="cb-rink-dot" />
+
+            <!-- 4 Neutral-Zone Faceoff Dots (x = +/-20ft -> svgX = 340, 500) -->
+            <circle cx="340" cy="102" r="3.5" class="cb-rink-dot" />
+            <circle cx="340" cy="278" r="3.5" class="cb-rink-dot" />
+            <circle cx="500" cy="102" r="3.5" class="cb-rink-dot" />
+            <circle cx="500" cy="278" r="3.5" class="cb-rink-dot" />
+
+            <!-- Boards outline -->
+            <rect x="20" y="20" width="800" height="340" rx="80" ry="80" class="cb-rink-boards" fill="none" />
+
+            @ChildContent
+        </svg>
+    }
+</div>
+
+@code {
+    [Parameter] public bool HalfRink { get; set; }
+    [Parameter] public bool DarkMode { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "NHL ice rink diagram";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

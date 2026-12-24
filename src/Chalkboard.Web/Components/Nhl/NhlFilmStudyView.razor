@@ -1,0 +1,193 @@
+@using Chalkboard.Core.Nhl
+@using Chalkboard.Data.Entities
+@using Chalkboard.Data.Nhl
+@inject NhlAnalyticsService NhlService
+
+<PageTitle>NHL Film Study &amp; 10 FPS Goal Replays — Chalkboard</PageTitle>
+
+<CbPageHeader Title="NHL Film Study &amp; 10 FPS Goal Replays"
+              Subtitle="Watch real 10 FPS puck &amp; player tracking replays from NHL EDGE sprites and explore spatial play-by-play events.">
+    <Badges>
+        @if (_detail is not null)
+        {
+            <CbBadge Variant="CbVariant.Success">@_detail.Replays.Count Goal Replays</CbBadge>
+            <CbBadge Variant="CbVariant.Info">@_detail.Events.Count Events</CbBadge>
+        }
+    </Badges>
+</CbPageHeader>
+
+@if (_games.Count == 0)
+{
+    <CbEmptyState Title="No NHL play-by-play games ingested yet"
+                  Description="Run ./scraper/run-nhl and ingest NHL data in Settings to unlock 10 FPS goal replays and spatial PBP." />
+}
+else
+{
+    <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-bottom:1rem;align-items:end;">
+        <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;font-weight:600;">
+            <span>Game</span>
+            <select class="cb-native-select" value="@_selectedGameId" @onchange="OnGameChangedAsync">
+                @foreach (var g in _games)
+                {
+                    <option value="@g.GameId">@g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore (@g.GameDate)</option>
+                }
+            </select>
+        </label>
+
+        <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;font-weight:600;">
+            <span>Event Filter</span>
+            <select class="cb-native-select" @bind="_eventFilter">
+                <option value="all">All Events</option>
+                <option value="goal">Goals Only</option>
+                <option value="shot">All Shots</option>
+                <option value="hit">Hits</option>
+                <option value="penalty">Penalties</option>
+                <option value="turnover">Giveaways &amp; Takeaways</option>
+            </select>
+        </label>
+
+        <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;font-weight:600;flex:1;min-width:200px;">
+            <span>Search PBP</span>
+            <input type="text" class="cb-native-input" placeholder="Search player, shot type, description..." @bind="_search" @bind:event="oninput" />
+        </label>
+    </div>
+
+    @if (_detail is not null)
+    {
+        <div style="display:flex;flex-direction:column;gap:1rem;">
+            @if (_detail.Replays.Count > 0)
+            {
+                <CbCard>
+                    <CbCardHeader Title="10 FPS Puck &amp; Player Tracking Goal Visualizer">
+                        <Actions>
+                            <CbBadge Variant="CbVariant.Success">Real NHL EDGE Sprites</CbBadge>
+                        </Actions>
+                    </CbCardHeader>
+                    <CbCardBody>
+                        <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.85rem;">
+                            @for (var i = 0; i < _detail.Replays.Count; i++)
+                            {
+                                var idx = i;
+                                var r = _detail.Replays[idx];
+                                <CbButton Variant="@(_selectedReplayIdx == idx ? CbVariant.Primary : CbVariant.Neutral)"
+                                          Size="CbSize.Sm"
+                                          OnClick="@(() => _selectedReplayIdx = idx)">
+                                    @r.TeamAbbreviation · @r.ScorerName (@NhlSituationFormatter.FormatPeriod(r.Period) @r.TimeInPeriod)
+                                </CbButton>
+                            }
+                        </div>
+                        <NhlGoalReplayAnimator Replay="@_detail.Replays[Math.Clamp(_selectedReplayIdx, 0, _detail.Replays.Count - 1)]" />
+                    </CbCardBody>
+                </CbCard>
+            }
+
+            <CbCard>
+                <CbCardHeader Title="@($"Play-by-Play Timeline ({FilteredEvents.Count()} events)")" />
+                <CbCardBody>
+                    <div style="display:flex;flex-direction:column;gap:0.35rem;max-height:55vh;overflow-y:auto;">
+                        @foreach (var ev in FilteredEvents.Take(250))
+                        {
+                            var isGoal = ev.EventType == "goal";
+                            <div style="display:grid;grid-template-columns:86px 56px 56px 1fr 90px;gap:0.5rem;align-items:center;padding:0.45rem 0.6rem;border-radius:8px;border:1px solid @(isGoal ? "#eab308" : "var(--ec-border-subtle,#f1f5f9)");background:@(isGoal ? "rgba(250,204,21,0.1)" : "transparent");font-size:0.82rem;">
+                                <span style="font-variant-numeric:tabular-nums;font-weight:600;">
+                                    @NhlSituationFormatter.FormatPeriod(ev.Period) @ev.TimeInPeriod
+                                </span>
+                                <span style="font-weight:700;">@(ev.TeamAbbreviation ?? "—")</span>
+                                <span style="color:var(--ec-text-muted,#64748b);">@NhlSituationFormatter.FormatStrength(ev.SituationCode)</span>
+                                <span>
+                                    @ev.Description
+                                    @if (ev.XCoord.HasValue && ev.YCoord.HasValue)
+                                    {
+                                        <span style="color:var(--ec-text-muted,#64748b);margin-left:0.35rem;">(@ev.XCoord, @ev.YCoord)</span>
+                                    }
+                                </span>
+                                <span style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700;">
+                                    @if (isGoal && ev.HasGoalReplay)
+                                    {
+                                        var replayIdx = _detail.Replays.ToList().FindIndex(r => r.EventId == ev.EventId);
+                                        if (replayIdx >= 0)
+                                        {
+                                            <button type="button"
+                                                    style="border:1px solid #0369a1;background:#0369a1;color:#fff;border-radius:6px;padding:0.15rem 0.45rem;font-size:0.74rem;cursor:pointer;"
+                                                    @onclick="@(() => _selectedReplayIdx = replayIdx)">
+                                                Replay ▶
+                                            </button>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span>@ev.ScoreAway–@ev.ScoreHome</span>
+                                    }
+                                </span>
+                            </div>
+                        }
+                    </div>
+                </CbCardBody>
+            </CbCard>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public string? InitialGameId { get; set; }
+
+    private IReadOnlyList<NhlGameEntity> _games = [];
+    private NhlGameDetailDto? _detail;
+    private string? _selectedGameId;
+    private int _selectedReplayIdx;
+    private string _eventFilter = "all";
+    private string _search = string.Empty;
+
+    private IEnumerable<NhlPlayByPlayEventEntity> FilteredEvents
+    {
+        get
+        {
+            if (_detail is null) return [];
+            IEnumerable<NhlPlayByPlayEventEntity> q = _detail.Events;
+            q = _eventFilter switch
+            {
+                "goal" => q.Where(e => e.EventType == "goal"),
+                "shot" => q.Where(e => e.EventType is "goal" or "shot-on-goal" or "missed-shot" or "blocked-shot"),
+                "hit" => q.Where(e => e.EventType == "hit"),
+                "penalty" => q.Where(e => e.EventType == "penalty"),
+                "turnover" => q.Where(e => e.EventType is "giveaway" or "takeaway"),
+                _ => q
+            };
+            if (!string.IsNullOrWhiteSpace(_search))
+            {
+                var term = _search.Trim();
+                q = q.Where(e => e.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+                              || (e.PlayerName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+            return q;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if ((await NhlService.GetGamesWithPbpAsync()).TryGetValue(out var games))
+            _games = games;
+
+        var target = !string.IsNullOrWhiteSpace(InitialGameId) && _games.Any(g => g.GameId == InitialGameId)
+            ? InitialGameId
+            : _games.FirstOrDefault()?.GameId;
+
+        if (!string.IsNullOrWhiteSpace(target))
+            await SelectGameAsync(target);
+    }
+
+    private async Task OnGameChangedAsync(ChangeEventArgs e)
+    {
+        var gid = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(gid))
+            await SelectGameAsync(gid);
+    }
+
+    private async Task SelectGameAsync(string gameId)
+    {
+        _selectedGameId = gameId;
+        _selectedReplayIdx = 0;
+        var res = await NhlService.GetGameDetailAsync(gameId);
+        _detail = res.TryGetValue(out var detail) ? detail : null;
+    }
+}

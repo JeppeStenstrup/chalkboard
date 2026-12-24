@@ -1,23 +1,27 @@
 @page "/settings"
+@using Chalkboard.Core.Common
 @using Chalkboard.Core.Nba
+@using Chalkboard.Core.Nhl
 @using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Settings
+@using Chalkboard.Web.State
 @inject UserSettingsService SettingsService
 @inject NbaDataIngestionService IngestionService
 @inject NbaScraperRunnerService ScraperRunner
+@inject NhlDataIngestionService NhlIngestionService
+@inject NhlScraperRunnerService NhlScraperRunner
 @inject ChalkboardPreferences Preferences
+@inject SportState SportState
 
 <PageTitle>Settings &amp; Favorites — Chalkboard</PageTitle>
 
 <CbPageHeader Title="Settings &amp; Favorites"
-              Subtitle="Choose your favorite NBA team and players. Your favorite team becomes the default across Games, Player Stats, Fun Stats, Shot Charts, Play-Types, and Film Study.">
+              Subtitle="Choose your default sport (NBA or NHL), favorite teams and players, timezone, and run data scrapers.">
     <Badges>
-        <CbBadge Variant="CbVariant.Warning">Favorite: @Preferences.FavoriteTeamFullName (@Preferences.DefaultTeamAbbreviation)</CbBadge>
-        @if (_selectedPlayerIds.Count > 0)
-        {
-            <CbBadge Variant="CbVariant.Info">@_selectedPlayerIds.Count Favorite Players</CbBadge>
-        }
+        <CbBadge Variant="CbVariant.Primary">Default Sport: @Preferences.FavoriteSport.DisplayName()</CbBadge>
+        <CbBadge Variant="CbVariant.Warning">NBA: @Preferences.DefaultTeamAbbreviation</CbBadge>
+        <CbBadge Variant="CbVariant.Info">NHL: @Preferences.DefaultNhlTeamAbbreviation</CbBadge>
     </Badges>
 </CbPageHeader>
 
@@ -35,36 +39,44 @@ else if (_statusMessage is not null)
 }
 
 <div class="cb-settings-grid">
+    <!-- Default / Favorite Sport -->
     <CbCard>
-        <CbCardHeader Title="Favorite NBA Team" />
+        <CbCardHeader Title="Favorite Sport" />
         <CbCardBody>
             <p class="cb-settings-desc">
-                Select your default team. Every NBA page, highlight bar, and spotlight corner will automatically follow this team.
+                Choose which sport opens by default when you launch Chalkboard. You can still switch between NBA and NHL anytime from the header or sidebar.
             </p>
 
-            <label class="cb-settings-field">
-                <span>Favorite Team</span>
-                <select class="cb-native-select" @bind="_selectedTeam">
-                    @foreach (var team in _teams)
-                    {
-                        <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
-                    }
-                </select>
-            </label>
+            <div class="cb-settings-field">
+                <span>Default Sport</span>
+                <div class="cb-settings-actions">
+                    <CbButton Variant="@(_favoriteSport == SportKind.Nba ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@(() => _favoriteSport = SportKind.Nba)">
+                        NBA Basketball
+                    </CbButton>
+                    <CbButton Variant="@(_favoriteSport == SportKind.Nhl ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@(() => _favoriteSport = SportKind.Nhl)">
+                        NHL Hockey
+                    </CbButton>
+                </div>
+            </div>
 
             <div class="cb-settings-actions">
                 <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
-                    @(_isSaving ? "Saving..." : "Save Favorites")
+                    @(_isSaving ? "Saving..." : "Save Favorite Sport")
                 </CbButton>
             </div>
         </CbCardBody>
     </CbCard>
 
+    <!-- Clock & Timezone -->
     <CbCard>
         <CbCardHeader Title="Clock &amp; Timezone" />
         <CbCardBody>
             <p class="cb-settings-desc">
-                Choose your preferred clock format and timezone. Upcoming NBA tip-off times and game dates across Game Prep, Games, and Team Hubs will automatically convert to your local time.
+                Choose your preferred clock format and timezone. Upcoming NBA tip-offs and NHL puck-drops convert automatically to your local time.
             </p>
 
             <div class="cb-settings-field">
@@ -105,17 +117,73 @@ else if (_statusMessage is not null)
         </CbCardBody>
     </CbCard>
 
+    <!-- Favorite NBA Team -->
     <CbCard>
-        <CbCardHeader Title="Favorite Players">
+        <CbCardHeader Title="Favorite NBA Team" />
+        <CbCardBody>
+            <p class="cb-settings-desc">
+                Your default NBA team across Today, Game Prep, Games, Stats, Shot Charts, and Film Study.
+            </p>
+
+            <label class="cb-settings-field">
+                <span>Favorite NBA Team</span>
+                <select class="cb-native-select" @bind="_selectedTeam">
+                    @foreach (var team in _teams)
+                    {
+                        <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
+                    }
+                </select>
+            </label>
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                    @(_isSaving ? "Saving..." : "Save Favorites")
+                </CbButton>
+            </div>
+        </CbCardBody>
+    </CbCard>
+
+    <!-- Favorite NHL Team -->
+    <CbCard>
+        <CbCardHeader Title="Favorite NHL Team" />
+        <CbCardBody>
+            <p class="cb-settings-desc">
+                Your default NHL team across Today, Game Prep, Games, Skaters/Goalies, Rink Shot Charts, and Goal Replays.
+            </p>
+
+            <label class="cb-settings-field">
+                <span>Favorite NHL Team</span>
+                <select class="cb-native-select" @bind="_selectedNhlTeam">
+                    @if (_nhlTeams.Count == 0)
+                    {
+                        <option value="@_selectedNhlTeam">@_selectedNhlTeam (ingest NHL data to load all 32 teams)</option>
+                    }
+                    else
+                    {
+                        @foreach (var team in _nhlTeams)
+                        {
+                            <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
+                        }
+                    }
+                </select>
+            </label>
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                    @(_isSaving ? "Saving..." : "Save Favorites")
+                </CbButton>
+            </div>
+        </CbCardBody>
+    </CbCard>
+
+    <!-- Favorite NBA Players -->
+    <CbCard>
+        <CbCardHeader Title="Favorite NBA Players">
             <Actions>
                 <CbBadge Variant="CbVariant.Info">@_selectedPlayerIds.Count Selected</CbBadge>
             </Actions>
         </CbCardHeader>
         <CbCardBody>
-            <p class="cb-settings-desc">
-                Star your favorite players to highlight them with a ★ in the Player Stats DataGrid and keep quick links handy.
-            </p>
-
             @if (_selectedPlayerIds.Count > 0)
             {
                 <div class="cb-fav-chips">
@@ -139,12 +207,12 @@ else if (_statusMessage is not null)
 
             <input type="text"
                    class="cb-native-input cb-player-search"
-                   placeholder="Search NBA players by name or team (e.g. Brunson, NYK)..."
+                   placeholder="Search NBA players by name or team..."
                    @bind="_playerSearch"
                    @bind:event="oninput" />
 
             <div class="cb-player-picker-list">
-                @foreach (var player in FilteredPlayers.Take(30))
+                @foreach (var player in FilteredPlayers.Take(25))
                 {
                     var isStarred = _selectedPlayerIds.Contains(player.PlayerId);
                     <button type="button"
@@ -165,37 +233,95 @@ else if (_statusMessage is not null)
         </CbCardBody>
     </CbCard>
 
+    <!-- Favorite NHL Players -->
+    <CbCard>
+        <CbCardHeader Title="Favorite NHL Players">
+            <Actions>
+                <CbBadge Variant="CbVariant.Info">@_selectedNhlPlayerIds.Count Selected</CbBadge>
+            </Actions>
+        </CbCardHeader>
+        <CbCardBody>
+            @if (_selectedNhlPlayerIds.Count > 0)
+            {
+                <div class="cb-fav-chips">
+                    @foreach (var player in SelectedNhlPlayerDetails)
+                    {
+                        <span class="cb-fav-chip">
+                            <a class="cb-bref-link"
+                               href="@HockeyReferenceUrl.ForNhlPlayer(player.PlayerId)"
+                               target="_blank"
+                               rel="noopener noreferrer">
+                                ★ @player.PlayerName (@player.TeamAbbreviation)
+                            </a>
+                            <button type="button"
+                                    class="cb-fav-remove"
+                                    @onclick="@(() => ToggleNhlPlayer(player.PlayerId))"
+                                    aria-label="Remove @player.PlayerName">×</button>
+                        </span>
+                    }
+                </div>
+            }
+
+            <input type="text"
+                   class="cb-native-input cb-player-search"
+                   placeholder="Search NHL skaters & goalies..."
+                   @bind="_nhlPlayerSearch"
+                   @bind:event="oninput" />
+
+            <div class="cb-player-picker-list">
+                @foreach (var player in FilteredNhlPlayers.Take(25))
+                {
+                    var isStarred = _selectedNhlPlayerIds.Contains(player.PlayerId);
+                    <button type="button"
+                            class="cb-player-pick-row @(isStarred ? "is-starred" : "")"
+                            @onclick="@(() => ToggleNhlPlayer(player.PlayerId))">
+                        <span class="cb-star">@(isStarred ? "★" : "☆")</span>
+                        <span class="cb-pick-name">@player.PlayerName</span>
+                        <span class="cb-pick-team">@player.TeamAbbreviation</span>
+                    </button>
+                }
+            </div>
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                    @(_isSaving ? "Saving..." : "Save Favorites")
+                </CbButton>
+            </div>
+        </CbCardBody>
+    </CbCard>
+
+    <!-- NBA Scraper & Ingestion -->
     <CbCard>
         <CbCardHeader Title="NBA Data Scraper &amp; Ingestion" />
         <CbCardBody>
             <p class="cb-settings-desc">
-                Fetch fresh NBA data via <code>./scraper/run</code> (teams, stats, play-by-play, schedule, and live injuries) and re-ingest into SQLite, or re-ingest existing files from disk.
+                Fetch fresh NBA data via <code>./scraper/run</code> and re-ingest into SQLite, or re-ingest existing files from disk.
             </p>
 
             @if (_scrapeSummary is not null)
             {
-                <CbCallout Variant="CbVariant.Success" Title="@($"Scraped & Re-Ingested {_scrapeSummary.Season}")">
+                <CbCallout Variant="CbVariant.Success" Title="@($"Scraped & Re-Ingested NBA {_scrapeSummary.Season}")">
                     Scraper finished in @_scrapeSummary.ScrapeDuration.TotalSeconds.ToString("0.0")s •
-                    Ingested @_scrapeSummary.Ingestion.FilesIngested files (<strong>@_scrapeSummary.Ingestion.RecordsUpserted.ToString("N0")</strong> records upserted in @((long)_scrapeSummary.Ingestion.Duration.TotalMilliseconds) ms).
+                    Ingested @_scrapeSummary.Ingestion.FilesIngested files (<strong>@_scrapeSummary.Ingestion.RecordsUpserted.ToString("N0")</strong> records upserted).
                 </CbCallout>
             }
             else if (_ingestSummary is not null)
             {
-                <CbCallout Variant="CbVariant.Success" Title="@($"Ingested {_ingestSummary.Season}")">
-                    @_ingestSummary.FilesIngested ingested, @_ingestSummary.FilesSkipped skipped (@_ingestSummary.FilesScanned scanned) —
-                    <strong>@_ingestSummary.RecordsUpserted.ToString("N0")</strong> records upserted in @((long)_ingestSummary.Duration.TotalMilliseconds) ms.
+                <CbCallout Variant="CbVariant.Success" Title="@($"Ingested NBA {_ingestSummary.Season}")">
+                    @_ingestSummary.FilesIngested ingested, @_ingestSummary.FilesSkipped skipped —
+                    <strong>@_ingestSummary.RecordsUpserted.ToString("N0")</strong> records upserted.
                 </CbCallout>
             }
 
             <div class="cb-settings-actions">
                 <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@RunFullScrapeAndIngestAsync">
-                    @(_isScraping ? "Running Scraper & Re-Ingesting..." : "Run Scraper & Force Re-Ingest")
+                    @(_isScraping ? "Running NBA Scraper..." : "Run NBA Scraper & Re-Ingest")
                 </CbButton>
                 <CbButton Variant="CbVariant.Neutral" Disabled="@_isIngesting" OnClick="@(() => RunIngestAsync(force: false))">
-                    @(_isIngesting && !_isScraping && !_isForceIngest ? "Ingesting..." : "Ingest New / Changed")
+                    Ingest New / Changed
                 </CbButton>
                 <CbButton Variant="CbVariant.Warning" Disabled="@_isIngesting" OnClick="@(() => RunIngestAsync(force: true))">
-                    @(_isIngesting && !_isScraping && _isForceIngest ? "Force Re-Ingesting..." : "Force Re-Ingest (Disk Only)")
+                    Force Re-Ingest
                 </CbButton>
             </div>
 
@@ -205,87 +331,155 @@ else if (_statusMessage is not null)
             }
         </CbCardBody>
     </CbCard>
+
+    <!-- NHL Scraper & Ingestion -->
+    <CbCard>
+        <CbCardHeader Title="NHL Data Scraper &amp; Ingestion" />
+        <CbCardBody>
+            <p class="cb-settings-desc">
+                Fetch fresh NHL standings, rosters, schedule, skater/goalie stats, PBP shots, shift charts, and <strong>10 FPS goal replay sprites</strong> via <code>./scraper/run-nhl</code>.
+            </p>
+
+            @if (_nhlScrapeSummary is not null)
+            {
+                <CbCallout Variant="CbVariant.Success" Title="@($"Scraped & Re-Ingested NHL {_nhlScrapeSummary.Season}")">
+                    Scraper finished in @_nhlScrapeSummary.ScrapeDuration.TotalSeconds.ToString("0.0")s •
+                    Ingested @_nhlScrapeSummary.Ingestion.FilesIngested files (<strong>@_nhlScrapeSummary.Ingestion.RecordsUpserted.ToString("N0")</strong> records upserted).
+                </CbCallout>
+            }
+            else if (_nhlIngestSummary is not null)
+            {
+                <CbCallout Variant="CbVariant.Success" Title="@($"Ingested NHL {_nhlIngestSummary.Season}")">
+                    @_nhlIngestSummary.FilesIngested ingested, @_nhlIngestSummary.FilesSkipped skipped —
+                    <strong>@_nhlIngestSummary.RecordsUpserted.ToString("N0")</strong> records upserted.
+                </CbCallout>
+            }
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isNhlIngesting" OnClick="@RunFullNhlScrapeAndIngestAsync">
+                    @(_isNhlScraping ? "Running NHL Scraper..." : "Run NHL Scraper & Re-Ingest")
+                </CbButton>
+                <CbButton Variant="CbVariant.Neutral" Disabled="@_isNhlIngesting" OnClick="@(() => RunNhlIngestAsync(force: false))">
+                    Ingest New / Changed
+                </CbButton>
+                <CbButton Variant="CbVariant.Warning" Disabled="@_isNhlIngesting" OnClick="@(() => RunNhlIngestAsync(force: true))">
+                    Force Re-Ingest
+                </CbButton>
+            </div>
+
+            @if (_nhlScraperLogs.Count > 0)
+            {
+                <pre class="cb-scraper-log">@string.Join("\n", _nhlScraperLogs)</pre>
+            }
+        </CbCardBody>
+    </CbCard>
 </div>
 
 @code {
+    private SportKind _favoriteSport = SportKind.Nba;
     private IReadOnlyList<SettingsTeamOption> _teams = [];
     private IReadOnlyList<SettingsPlayerOption> _players = [];
+    private IReadOnlyList<SettingsTeamOption> _nhlTeams = [];
+    private IReadOnlyList<SettingsPlayerOption> _nhlPlayers = [];
+
     private string _selectedTeam = ChalkboardPreferences.InitialDefaultTeamAbbreviation;
     private readonly HashSet<int> _selectedPlayerIds = [];
+    private string _selectedNhlTeam = ChalkboardPreferences.InitialDefaultNhlTeamAbbreviation;
+    private readonly HashSet<int> _selectedNhlPlayerIds = [];
+
     private bool _use24HourClock;
     private string _selectedTimeZoneId = GameTimeFormatter.DefaultTimeZoneId;
     private string _playerSearch = string.Empty;
+    private string _nhlPlayerSearch = string.Empty;
     private bool _isSaving;
+
     private bool _isIngesting;
-    private bool _isForceIngest;
     private bool _isScraping;
     private IngestionSummary? _ingestSummary;
     private ScrapeAndIngestSummary? _scrapeSummary;
     private readonly List<string> _scraperLogs = [];
+
+    private bool _isNhlIngesting;
+    private bool _isNhlScraping;
+    private IngestionSummary? _nhlIngestSummary;
+    private ScrapeAndIngestSummary? _nhlScrapeSummary;
+    private readonly List<string> _nhlScraperLogs = [];
+
     private string? _statusMessage;
     private string? _errorMessage;
 
     private IEnumerable<SettingsPlayerOption> SelectedPlayerDetails =>
         _players.Where(p => _selectedPlayerIds.Contains(p.PlayerId));
 
-    private IEnumerable<SettingsPlayerOption> FilteredPlayers
-    {
-        get
-        {
-            IEnumerable<SettingsPlayerOption> q = _players;
-            if (!string.IsNullOrWhiteSpace(_playerSearch))
-            {
-                var term = _playerSearch.Trim();
-                q = q.Where(p =>
-                    p.PlayerName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                    || p.TeamAbbreviation.Contains(term, StringComparison.OrdinalIgnoreCase));
-            }
-            else
-            {
-                // Surface selected team's players first when search is empty.
-                q = q.OrderByDescending(p => string.Equals(p.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase))
-                     .ThenByDescending(p => _selectedPlayerIds.Contains(p.PlayerId));
-            }
+    private IEnumerable<SettingsPlayerOption> SelectedNhlPlayerDetails =>
+        _nhlPlayers.Where(p => _selectedNhlPlayerIds.Contains(p.PlayerId));
 
-            return q;
+    private IEnumerable<SettingsPlayerOption> FilteredPlayers =>
+        FilterPlayerList(_players, _playerSearch, _selectedTeam, _selectedPlayerIds);
+
+    private IEnumerable<SettingsPlayerOption> FilteredNhlPlayers =>
+        FilterPlayerList(_nhlPlayers, _nhlPlayerSearch, _selectedNhlTeam, _selectedNhlPlayerIds);
+
+    private static IEnumerable<SettingsPlayerOption> FilterPlayerList(
+        IReadOnlyList<SettingsPlayerOption> source,
+        string search,
+        string focusTeam,
+        HashSet<int> starred)
+    {
+        IEnumerable<SettingsPlayerOption> q = source;
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            q = q.Where(p =>
+                p.PlayerName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || p.TeamAbbreviation.Contains(term, StringComparison.OrdinalIgnoreCase));
         }
+        else
+        {
+            q = q.OrderByDescending(p => string.Equals(p.TeamAbbreviation, focusTeam, StringComparison.OrdinalIgnoreCase))
+                 .ThenByDescending(p => starred.Contains(p.PlayerId));
+        }
+        return q;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        var teamsRes = await SettingsService.GetTeamOptionsAsync();
-        if (teamsRes.TryGetValue(out var teams))
-        {
-            _teams = teams;
-        }
-
-        var playersRes = await SettingsService.GetPlayerOptionsAsync();
-        if (playersRes.TryGetValue(out var players))
-        {
-            _players = players;
-        }
+        await LoadOptionsAsync();
 
         var settingsRes = await SettingsService.GetSettingsAsync();
         if (settingsRes.TryGetValue(out var settings))
         {
+            _favoriteSport = settings.FavoriteSport;
             _selectedTeam = settings.FavoriteTeamAbbreviation;
+            _selectedNhlTeam = settings.FavoriteNhlTeamAbbreviation;
             _use24HourClock = settings.Use24HourClock;
             _selectedTimeZoneId = settings.TimeZoneId;
+
             _selectedPlayerIds.Clear();
-            foreach (var id in settings.FavoritePlayerIds)
-            {
-                _selectedPlayerIds.Add(id);
-            }
+            foreach (var id in settings.FavoritePlayerIds) _selectedPlayerIds.Add(id);
+
+            _selectedNhlPlayerIds.Clear();
+            foreach (var id in settings.FavoriteNhlPlayerIds) _selectedNhlPlayerIds.Add(id);
         }
+    }
+
+    private async Task LoadOptionsAsync()
+    {
+        if ((await SettingsService.GetTeamOptionsAsync()).TryGetValue(out var teams)) _teams = teams;
+        if ((await SettingsService.GetPlayerOptionsAsync()).TryGetValue(out var players)) _players = players;
+        if ((await SettingsService.GetNhlTeamOptionsAsync()).TryGetValue(out var nhlTeams)) _nhlTeams = nhlTeams;
+        if ((await SettingsService.GetNhlPlayerOptionsAsync()).TryGetValue(out var nhlPlayers)) _nhlPlayers = nhlPlayers;
     }
 
     private void TogglePlayer(int playerId)
     {
-        if (!_selectedPlayerIds.Add(playerId))
-        {
-            _selectedPlayerIds.Remove(playerId);
-        }
+        if (!_selectedPlayerIds.Add(playerId)) _selectedPlayerIds.Remove(playerId);
+        _statusMessage = null;
+    }
 
+    private void ToggleNhlPlayer(int playerId)
+    {
+        if (!_selectedNhlPlayerIds.Add(playerId)) _selectedNhlPlayerIds.Remove(playerId);
         _statusMessage = null;
     }
 
@@ -300,14 +494,19 @@ else if (_statusMessage is not null)
                 _selectedTeam,
                 _selectedPlayerIds,
                 use24HourClock: _use24HourClock,
-                timeZoneId: _selectedTimeZoneId);
+                timeZoneId: _selectedTimeZoneId,
+                favoriteSport: _favoriteSport,
+                favoriteNhlTeamAbbreviation: _selectedNhlTeam,
+                favoriteNhlPlayerIds: _selectedNhlPlayerIds);
+
             if (!res.TryGetValue(out var saved))
             {
                 _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to save settings.";
                 return;
             }
 
-            _statusMessage = $"Saved: {saved.FavoriteTeamFullName} ({saved.FavoriteTeamAbbreviation}), {saved.FavoritePlayerIds.Count} favorite player(s), {(saved.Use24HourClock ? "24-hour" : "12-hour")} clock ({saved.TimeZoneId}).";
+            SportState.SetSport(saved.FavoriteSport);
+            _statusMessage = $"Saved! Default sport: {saved.FavoriteSport.DisplayName()} • NBA: {saved.FavoriteTeamAbbreviation} • NHL: {saved.FavoriteNhlTeamAbbreviation}.";
         }
         finally
         {
@@ -318,7 +517,6 @@ else if (_statusMessage is not null)
     private async Task RunIngestAsync(bool force)
     {
         _isIngesting = true;
-        _isForceIngest = force;
         _errorMessage = null;
         _ingestSummary = null;
         _scrapeSummary = null;
@@ -327,16 +525,15 @@ else if (_statusMessage is not null)
             var res = await IngestionService.IngestAsync(force: force);
             if (!res.TryGetValue(out var summary))
             {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "Data ingestion failed.";
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "NBA ingestion failed.";
                 return;
             }
-
             _ingestSummary = summary;
+            await LoadOptionsAsync();
         }
         finally
         {
             _isIngesting = false;
-            _isForceIngest = false;
         }
     }
 
@@ -354,31 +551,84 @@ else if (_statusMessage is not null)
             var res = await ScraperRunner.RunScraperAndIngestAsync(
                 forceIngest: true,
                 maxGames: 10,
-                onOutputLine: line =>
+                onOutputLine: line => _ = InvokeAsync(() =>
                 {
-                    _ = InvokeAsync(() =>
-                    {
-                        _scraperLogs.Add(line);
-                        if (_scraperLogs.Count > 25)
-                        {
-                            _scraperLogs.RemoveAt(0);
-                        }
-                        StateHasChanged();
-                    });
-                });
+                    _scraperLogs.Add(line);
+                    if (_scraperLogs.Count > 25) _scraperLogs.RemoveAt(0);
+                    StateHasChanged();
+                }));
 
             if (!res.TryGetValue(out var summary))
             {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "Scrape and re-ingest failed.";
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "NBA scrape failed.";
                 return;
             }
-
             _scrapeSummary = summary;
+            await LoadOptionsAsync();
         }
         finally
         {
             _isScraping = false;
             _isIngesting = false;
+        }
+    }
+
+    private async Task RunNhlIngestAsync(bool force)
+    {
+        _isNhlIngesting = true;
+        _errorMessage = null;
+        _nhlIngestSummary = null;
+        _nhlScrapeSummary = null;
+        try
+        {
+            var res = await NhlIngestionService.IngestAsync(force: force);
+            if (!res.TryGetValue(out var summary))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "NHL ingestion failed.";
+                return;
+            }
+            _nhlIngestSummary = summary;
+            await LoadOptionsAsync();
+        }
+        finally
+        {
+            _isNhlIngesting = false;
+        }
+    }
+
+    private async Task RunFullNhlScrapeAndIngestAsync()
+    {
+        _isNhlIngesting = true;
+        _isNhlScraping = true;
+        _errorMessage = null;
+        _nhlIngestSummary = null;
+        _nhlScrapeSummary = null;
+        _nhlScraperLogs.Clear();
+
+        try
+        {
+            var res = await NhlScraperRunner.RunScraperAndIngestAsync(
+                forceIngest: true,
+                maxGames: 10,
+                onOutputLine: line => _ = InvokeAsync(() =>
+                {
+                    _nhlScraperLogs.Add(line);
+                    if (_nhlScraperLogs.Count > 25) _nhlScraperLogs.RemoveAt(0);
+                    StateHasChanged();
+                }));
+
+            if (!res.TryGetValue(out var summary))
+            {
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "NHL scrape failed.";
+                return;
+            }
+            _nhlScrapeSummary = summary;
+            await LoadOptionsAsync();
+        }
+        finally
+        {
+            _isNhlScraping = false;
+            _isNhlIngesting = false;
         }
     }
 }

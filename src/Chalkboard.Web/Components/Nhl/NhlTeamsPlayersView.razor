@@ -1,0 +1,292 @@
+@using Chalkboard.Core.Nhl
+@using Chalkboard.Data
+@using Chalkboard.Data.Entities
+@using Chalkboard.Data.Nhl
+@inject NhlAnalyticsService NhlService
+@inject ChalkboardPreferences Preferences
+
+<PageTitle>NHL Teams, Skaters &amp; Goalies — Chalkboard</PageTitle>
+
+<CbPageHeader Title="NHL Teams, Skaters &amp; Goalies"
+              Subtitle="Compare all 32 NHL teams by standings and inspect league-wide skater and goalie leaderboards.">
+    <Badges>
+        <CbBadge Variant="CbVariant.Success">@_teams.Count Teams</CbBadge>
+        <CbBadge Variant="CbVariant.Info">@_skaters.Count Skaters</CbBadge>
+        <CbBadge Variant="CbVariant.Warning">@_goalies.Count Goalies</CbBadge>
+    </Badges>
+    <Actions>
+        <CbButton Variant="@(_tab == "teams" ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _tab = "teams")">
+            All Teams
+        </CbButton>
+        <CbButton Variant="@(_tab == "skaters" ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _tab = "skaters")">
+            Skaters
+        </CbButton>
+        <CbButton Variant="@(_tab == "goalies" ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _tab = "goalies")">
+            Goalies
+        </CbButton>
+    </Actions>
+</CbPageHeader>
+
+@if (_tab == "teams")
+{
+    <div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.85rem;align-items:center;">
+        @foreach (var conf in new[] { "All", "Eastern", "Western" })
+        {
+            <CbButton Variant="@(_conference == conf ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _conference = conf)">
+                @conf
+            </CbButton>
+        }
+        <input type="text" class="cb-native-input" style="max-width:260px;" placeholder="Filter teams..." @bind="_search" @bind:event="oninput" />
+    </div>
+
+    <CbCard>
+        <CbCardBody>
+            <div style="overflow-x:auto;">
+                <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
+                    <thead>
+                        <tr style="text-align:left;border-bottom:1px solid var(--ec-border,#e2e8f0);">
+                            <th style="padding:0.45rem 0.35rem;">Team</th>
+                            <th>Conf / Div</th>
+                            <th>GP</th>
+                            <th>W</th>
+                            <th>L</th>
+                            <th>OTL</th>
+                            <th>PTS</th>
+                            <th>P%</th>
+                            <th>GF</th>
+                            <th>GA</th>
+                            <th>DIFF</th>
+                            <th>L10</th>
+                            <th>STRK</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in FilteredTeams)
+                        {
+                            var isFav = string.Equals(t.Abbreviation, Preferences.DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+                            <tr style="border-bottom:1px solid var(--ec-border-subtle,#f1f5f9);background:@(isFav ? "rgba(3,105,161,0.08)" : "transparent");">
+                                <td style="padding:0.45rem 0.35rem;font-weight:700;">
+                                    <button type="button"
+                                            style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left;"
+                                            @onclick="@(() => FilterTeamPlayersAsync(t.Abbreviation))">
+                                        @(isFav ? "★ " : "")@t.FullName (@t.Abbreviation)
+                                    </button>
+                                </td>
+                                <td style="color:var(--ec-text-muted,#64748b);">@t.Conference • @t.Division</td>
+                                <td>@t.GamesPlayed</td>
+                                <td>@t.Wins</td>
+                                <td>@t.Losses</td>
+                                <td>@t.OtLosses</td>
+                                <td><strong>@t.Points</strong></td>
+                                <td>@(t.PointPct.HasValue ? t.PointPct.Value.ToString(".000") : "—")</td>
+                                <td>@t.GoalsFor</td>
+                                <td>@t.GoalsAgainst</td>
+                                <td style="color:@(t.GoalDiff >= 0 ? "#16a34a" : "#dc2626");font-weight:600;">@(t.GoalDiff >= 0 ? "+" : "")@t.GoalDiff</td>
+                                <td>@t.L10Wins-@t.L10Losses-@t.L10OtLosses</td>
+                                <td>@t.StreakCode@t.StreakCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </CbCardBody>
+    </CbCard>
+}
+else
+{
+    <div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.85rem;align-items:center;">
+        <select class="cb-native-select" style="max-width:220px;" value="@(_selectedTeam ?? "")" @onchange="OnTeamFilterChangedAsync">
+            <option value="">All 32 Teams</option>
+            @foreach (var t in _teams.OrderBy(x => x.FullName))
+            {
+                <option value="@t.Abbreviation">@t.FullName (@t.Abbreviation)</option>
+            }
+        </select>
+        <input type="text"
+               class="cb-native-input"
+               style="max-width:260px;"
+               placeholder="Search player name..."
+               value="@_playerSearch"
+               @oninput="OnPlayerSearchChangedAsync" />
+    </div>
+
+    <CbCard>
+        <CbCardBody>
+            <div style="overflow-x:auto;">
+                @if (_tab == "skaters")
+                {
+                    <table style="width:100%;border-collapse:collapse;font-size:0.84rem;">
+                        <thead>
+                            <tr style="text-align:left;border-bottom:1px solid var(--ec-border,#e2e8f0);">
+                                <th style="padding:0.4rem 0.3rem;">Skater</th>
+                                <th>Team</th>
+                                <th>Pos</th>
+                                <th>GP</th>
+                                <th>G</th>
+                                <th>A</th>
+                                <th>PTS</th>
+                                <th>+/-</th>
+                                <th>PPG</th>
+                                <th>GWG</th>
+                                <th>SOG</th>
+                                <th>SH%</th>
+                                <th>TOI/G</th>
+                                <th>FO%</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in _skaters)
+                            {
+                                var isStar = Preferences.FavoriteNhlPlayerIds.Contains(s.PlayerId);
+                                <tr style="border-bottom:1px solid var(--ec-border-subtle,#f1f5f9);background:@(isStar ? "rgba(250,204,21,0.12)" : "transparent");">
+                                    <td style="padding:0.4rem 0.3rem;font-weight:600;">
+                                        <a href="@HockeyReferenceUrl.ForNhlPlayer(s.PlayerId)" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;">
+                                            @(isStar ? "★ " : "")@s.PlayerName
+                                        </a>
+                                    </td>
+                                    <td>@s.TeamAbbreviation</td>
+                                    <td>@s.Position</td>
+                                    <td>@s.GamesPlayed</td>
+                                    <td>@s.Goals</td>
+                                    <td>@s.Assists</td>
+                                    <td><strong>@s.Points</strong></td>
+                                    <td>@(s.PlusMinus >= 0 ? "+" : "")@s.PlusMinus</td>
+                                    <td>@s.PowerPlayGoals</td>
+                                    <td>@s.GameWinningGoals</td>
+                                    <td>@s.Shots</td>
+                                    <td>@(s.ShootingPct.HasValue ? (s.ShootingPct.Value * 100.0).ToString("0.0") + "%" : "—")</td>
+                                    <td>@NhlSituationFormatter.FormatToi(s.AvgToiSeconds)</td>
+                                    <td>@(s.FaceoffWinPct.HasValue ? (s.FaceoffWinPct.Value * 100.0).ToString("0.0") + "%" : "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <table style="width:100%;border-collapse:collapse;font-size:0.84rem;">
+                        <thead>
+                            <tr style="text-align:left;border-bottom:1px solid var(--ec-border,#e2e8f0);">
+                                <th style="padding:0.4rem 0.3rem;">Goalie</th>
+                                <th>Team</th>
+                                <th>GP</th>
+                                <th>GS</th>
+                                <th>W</th>
+                                <th>L</th>
+                                <th>OTL</th>
+                                <th>SV%</th>
+                                <th>GAA</th>
+                                <th>SA</th>
+                                <th>SV</th>
+                                <th>SO</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var g in _goalies)
+                            {
+                                var isStar = Preferences.FavoriteNhlPlayerIds.Contains(g.PlayerId);
+                                <tr style="border-bottom:1px solid var(--ec-border-subtle,#f1f5f9);background:@(isStar ? "rgba(250,204,21,0.12)" : "transparent");">
+                                    <td style="padding:0.4rem 0.3rem;font-weight:600;">
+                                        <a href="@HockeyReferenceUrl.ForNhlPlayer(g.PlayerId)" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;">
+                                            @(isStar ? "★ " : "")@g.PlayerName
+                                        </a>
+                                    </td>
+                                    <td>@g.TeamAbbreviation</td>
+                                    <td>@g.GamesPlayed</td>
+                                    <td>@g.GamesStarted</td>
+                                    <td><strong>@g.Wins</strong></td>
+                                    <td>@g.Losses</td>
+                                    <td>@g.OtLosses</td>
+                                    <td><strong>@(g.SavePct.HasValue ? g.SavePct.Value.ToString(".000") : "—")</strong></td>
+                                    <td>@(g.GoalsAgainstAvg.HasValue ? g.GoalsAgainstAvg.Value.ToString("0.00") : "—")</td>
+                                    <td>@g.ShotsAgainst</td>
+                                    <td>@g.Saves</td>
+                                    <td>@g.Shutouts</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </CbCardBody>
+    </CbCard>
+}
+
+@code {
+    [Parameter] public string? InitialTeamSlug { get; set; }
+
+    private IReadOnlyList<NhlTeamEntity> _teams = [];
+    private IReadOnlyList<NhlSkaterSeasonStatEntity> _skaters = [];
+    private IReadOnlyList<NhlGoalieSeasonStatEntity> _goalies = [];
+    private string _tab = "teams";
+    private string _conference = "All";
+    private string _search = string.Empty;
+    private string? _selectedTeam;
+    private string _playerSearch = string.Empty;
+
+    private IEnumerable<NhlTeamEntity> FilteredTeams
+    {
+        get
+        {
+            IEnumerable<NhlTeamEntity> q = _teams;
+            if (_conference != "All")
+                q = q.Where(t => string.Equals(t.Conference, _conference, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(_search))
+            {
+                var term = _search.Trim();
+                q = q.Where(t => t.FullName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                              || t.Abbreviation.Contains(term, StringComparison.OrdinalIgnoreCase)
+                              || t.Division.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+            return q;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if ((await NhlService.GetTeamsAsync()).TryGetValue(out var teams))
+            _teams = teams;
+
+        if (string.Equals(InitialTeamSlug, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            _tab = "skaters";
+        }
+        else if (!string.IsNullOrWhiteSpace(InitialTeamSlug))
+        {
+            _tab = "skaters";
+            _selectedTeam = InitialTeamSlug.Trim().ToUpperInvariant();
+        }
+
+        await LoadPlayersAsync();
+    }
+
+    private async Task LoadPlayersAsync()
+    {
+        var res = await NhlService.GetPlayerStatsAsync(_selectedTeam, _playerSearch);
+        if (res.TryGetValue(out var data))
+        {
+            _skaters = data.Skaters;
+            _goalies = data.Goalies;
+        }
+    }
+
+    private async Task FilterTeamPlayersAsync(string abbr)
+    {
+        _selectedTeam = abbr;
+        _tab = "skaters";
+        await LoadPlayersAsync();
+    }
+
+    private async Task OnTeamFilterChangedAsync(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString();
+        _selectedTeam = string.IsNullOrWhiteSpace(val) ? null : val;
+        await LoadPlayersAsync();
+    }
+
+    private async Task OnPlayerSearchChangedAsync(ChangeEventArgs e)
+    {
+        _playerSearch = e.Value?.ToString() ?? string.Empty;
+        await LoadPlayersAsync();
+    }
+}
