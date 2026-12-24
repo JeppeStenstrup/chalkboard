@@ -263,3 +263,24 @@ internal sealed record InjuryRecord(
     [property: JsonPropertyName("return_date")] string? ReturnDate,
     [property: JsonPropertyName("short_comment")] string? ShortComment,
     [property: JsonPropertyName("updated_utc")] string? UpdatedUtc);
+
+internal sealed record PlayerPassingStatsFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("season_type")] string SeasonType,
+    [property: JsonPropertyName("players")] List<PlayerPassingStatRecord> Players);
+
+internal sealed record PlayerPassingStatRecord(
+    [property: JsonPropertyName("player_id")] int PlayerId,
+    [property: JsonPropertyName("player_name")] string PlayerName,
+    [property: JsonPropertyName("team_id")] int? TeamId,
+    [property: JsonPropertyName("team_abbreviation")] string TeamAbbreviation,
+    [property: JsonPropertyName("games_played")] int GamesPlayed,
+    [property: JsonPropertyName("passes_made")] double? PassesMade,
+    [property: JsonPropertyName("passes_received")] double? PassesReceived,
+    [property: JsonPropertyName("ast")] double? Ast,
+    [property: JsonPropertyName("secondary_ast")] double? SecondaryAst,
+    [property: JsonPropertyName("potential_ast")] double? PotentialAst,
+    [property: JsonPropertyName("ast_points_created")] double? AstPointsCreated,
+    [property: JsonPropertyName("ast_adj")] double? AstAdj,
+    [property: JsonPropertyName("ast_to_pass_pct")] double? AstToPassPct,
+    [property: JsonPropertyName("ast_to_pass_pct_adj")] double? AstToPassPctAdj);

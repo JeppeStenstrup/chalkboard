@@ -11,6 +11,7 @@
 @inject PlayerStatsService PlayerStatsService
 @inject TeamStatsService TeamStatsService
 @inject TeamHubService TeamHubService
+@inject PbpAnalyticsService PbpAnalyticsService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
@@ -126,6 +127,13 @@ else if (_options is not null && _topMode == "teams")
         <div class="cb-stats-strip">
             <CbSummaryStrip Items="@TeamSummaryItems" />
         </div>
+
+        @if (_leagueSpatial is not null)
+        {
+            <ProcessLuckQuadrantCard Spatial="@_leagueSpatial"
+                                     FocusTeamAbbreviation="@Preferences.DefaultTeamAbbreviation"
+                                     OnSelectTeam="@OpenTeamRosterAsync" />
+        }
 
         <CbTable TItem="TeamSeasonStatDto"
                  Items="@_teamResult.Teams"
@@ -563,6 +571,7 @@ else if (_options is not null)
     private double _newRuleValue = 20;
 
     private TeamHubDto? _teamHub;
+    private LeagueSpatialSummaryDto? _leagueSpatial;
     private bool _appliedDefaultTeam;
     private bool _isIngesting;
     private string? _errorMessage;
@@ -724,6 +733,14 @@ else if (_options is not null)
         }
 
         await QueryTeamStatsAsync();
+        if (!string.IsNullOrWhiteSpace(options.Season))
+        {
+            var spatialRes = await PbpAnalyticsService.GetLeagueSpatialSummaryAsync(options.Season);
+            if (spatialRes.TryGetValue(out var sp))
+            {
+                _leagueSpatial = sp;
+            }
+        }
         await QueryAsync();
     }
 

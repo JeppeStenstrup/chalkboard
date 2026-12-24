@@ -1,0 +1,71 @@
+@using System.Globalization
+@using Chalkboard.Core.Nba
+
+<div class="cb-pc-card">
+    <div class="cb-pc-head">
+        <div>
+            <span class="cb-pc-eyebrow">Scoring Distribution (Last 15 Games)</span>
+            <h4 class="cb-pc-title">@TeamAbbreviation Floor vs. Ceiling (<CbAbbr Term="IQR" />)</h4>
+        </div>
+        <div class="cb-pc-legend">
+            <span><i class="is-win"></i> W</span>
+            <span><i class="is-loss"></i> L</span>
+            <span><i class="is-band"></i> P20–P80</span>
+        </div>
+    </div>
+
+    @if (Players.Count == 0)
+    {
+        <p class="cb-pc-empty">Not enough recent game logs to chart scoring consistency.</p>
+    }
+    else
+    {
+        var globalMax = Math.Max(30.0, Players.Max(p => p.MaxPts) + 3.0);
+
+        <div class="cb-pc-rows">
+            @foreach (var p in Players)
+            {
+                var bandLeft = Math.Clamp(p.FloorP20 / globalMax * 100.0, 0, 98);
+                var bandWidth = Math.Max(2.0, Math.Clamp((p.CeilingP80 - p.FloorP20) / globalMax * 100.0, 2, 100 - bandLeft));
+                var medLeft = Math.Clamp(p.MedianPts / globalMax * 100.0, 0.5, 99.5);
+                var archCss = p.Archetype == "Steady Anchor" ? "is-steady" : p.Archetype == "Boom / Bust" ? "is-boom" : "is-bal";
+
+                <div class="cb-pc-row">
+                    <div class="cb-pc-player">
+                        <span class="cb-pc-pname" title="@p.PlayerName">@p.PlayerName</span>
+                        <span class="cb-pc-arch @archCss">@p.Archetype</span>
+                    </div>
+
+                    <div class="cb-pc-track" title="@($"{p.PlayerName}: Avg {p.AvgPts:0.0} PPG • Median {p.MedianPts:0.0} • P20–P80 {p.FloorP20:0}–{p.CeilingP80:0}")">
+                        <!-- P20-P80 IQR Band -->
+                        <span class="cb-pc-band" style="left: @($"{Fmt(bandLeft)}%"); width: @($"{Fmt(bandWidth)}%");"></span>
+                        <!-- Median Vertical Tick -->
+                        <span class="cb-pc-median" style="left: @($"{Fmt(medLeft)}%");"></span>
+
+                        <!-- Individual Game Dots -->
+                        @foreach (var g in p.RecentPoints)
+                        {
+                            var gLeft = Math.Clamp(g.Pts / globalMax * 100.0, 1.0, 99.0);
+                            <a href="@($"/games/{g.GameId}")"
+                               class="cb-pc-dot @(g.Won ? "is-win" : "is-loss")"
+                               style="left: @($"{Fmt(gLeft)}%");"
+                               title="@($"{g.GameDate} vs {g.OpponentAbbreviation} • {g.Pts} PTS ({(g.Won ? "W" : "L")}) • {g.Minutes:0}m")"></a>
+                        }
+                    </div>
+
+                    <div class="cb-pc-stat ec-mono">
+                        <strong>@p.AvgPts.ToString("0.0")</strong>
+                        <span class="cb-pc-range">@p.FloorP20.ToString("0")–@p.CeilingP80.ToString("0")</span>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string TeamAbbreviation { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<PlayerConsistencyRowDto> Players { get; set; } = [];
+
+    private static string Fmt(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

@@ -70,4 +70,6 @@ public sealed record TeamHubDto(
     IReadOnlyList<HotHandPlayerDto> HotHandPlayers,
     IReadOnlyList<TeamRecentGameDto> GameHistory,
     IReadOnlyList<InjuredPlayerDto> Injuries,
-    IReadOnlyList<TeamUpcomingBriefDto> UpcomingGames);
+    IReadOnlyList<TeamUpcomingBriefDto> UpcomingGames,
+    AssistWebDto? SeasonAssistWeb = null,
+    IReadOnlyList<PlayerConsistencyRowDto>? PlayerConsistency = null);

@@ -111,6 +111,7 @@ public sealed class NbaDataIngestionService(
                     "player_game_logs" => await IngestPlayerGameLogsAsync(fullPath, cancellationToken),
                     "schedule" => await IngestScheduleAsync(fullPath, cancellationToken),
                     "injuries" => await IngestInjuriesAsync(fullPath, cancellationToken),
+                    "player_passing_stats" => await IngestPlayerPassingStatsAsync(fullPath, cancellationToken),
                     _ => Result.Success(0)
                 };
 
@@ -661,6 +662,51 @@ public sealed class NbaDataIngestionService(
         return Result.Success(entities.Count);
     }
 
+    private async Task<Result<int>> IngestPlayerPassingStatsAsync(string path, CancellationToken cancellationToken)
+    {
+        var fileRes = await ReadJsonAsync<PlayerPassingStatsFile>(path, cancellationToken);
+        if (!fileRes.TryGetValue(out var file))
+        {
+            return Result.Failure<int>(fileRes.TryGetError(out var err) ? err : Error.Failure("Ingestion.PassingFailed", "Failed to read passing stats file."));
+        }
+
+        await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await dbContext.PlayerPassingStats
+            .Where(p => p.Season == file.Season && p.SeasonType == file.SeasonType)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var entities = file.Players
+            .GroupBy(p => p.PlayerId)
+            .Select(g => g.First())
+            .Select(p => new PlayerPassingStatEntity
+            {
+                Season = file.Season,
+                SeasonType = file.SeasonType,
+                PlayerId = p.PlayerId,
+                PlayerName = p.PlayerName,
+                TeamId = p.TeamId,
+                TeamAbbreviation = p.TeamAbbreviation,
+                GamesPlayed = p.GamesPlayed,
+                PassesMade = p.PassesMade,
+                PassesReceived = p.PassesReceived,
+                Ast = p.Ast,
+                SecondaryAst = p.SecondaryAst,
+                PotentialAst = p.PotentialAst,
+                AstPointsCreated = p.AstPointsCreated,
+                AstAdj = p.AstAdj,
+                AstToPassPct = p.AstToPassPct,
+                AstToPassPctAdj = p.AstToPassPctAdj
+            })
+            .ToList();
+
+        await dbContext.PlayerPassingStats.AddRangeAsync(entities, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+
+        return Result.Success(entities.Count);
+    }
+
     private static int GetDatasetPriority(string dataset) => dataset switch
     {
         "teams" => 1,
@@ -670,6 +716,7 @@ public sealed class NbaDataIngestionService(
         "injuries" => 5,
         "play_types" => 6,
         "player_season_stats" => 7,
+        "player_passing_stats" => 7,
         "shots" => 8,
         "pbp" => 9,
         "player_game_logs" => 10,

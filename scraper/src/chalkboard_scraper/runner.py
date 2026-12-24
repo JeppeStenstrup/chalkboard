@@ -9,6 +9,7 @@ from .config import ScraperConfig
 from .fetchers import (
     fetch_games_and_pbp,
     fetch_injuries,
+    fetch_passing_stats,
     fetch_player_stats,
     fetch_playtypes,
     fetch_schedule,
@@ -51,6 +52,8 @@ def run_once(config: ScraperConfig) -> None:
             fetch_games_and_pbp(config, requester, manifest, sync_state)
         if "player_stats" in config.jobs:
             fetch_player_stats(config, requester, manifest)
+        if "passing" in config.jobs:
+            fetch_passing_stats(config, requester, manifest)
         if "schedule" in config.jobs:
             fetch_schedule(config, requester, manifest)
         if "injuries" in config.jobs:

@@ -97,6 +97,15 @@ public static partial class BasketballGlossary
         ["xFG PTS"] = "Expected Field Goal Points: points expected from shot locations using league-average zone FG% (Process).",
         ["FT"] = "Free Throws made (1 point each).",
         ["AST PTS"] = "Points created directly via assists.",
+        ["TOV%"] = "Turnover %: estimated percentage of team possessions ending in a turnover (lower is better).",
+        ["OREB%"] = "Offensive Rebound %: percentage of available offensive rebounds grabbed by this team.",
+        ["FTr"] = "Free Throw Rate (FTA / FGA): how frequently a team gets to the free-throw line relative to shot attempts.",
+        ["2nd Ch"] = "Second-Chance Points: points scored on the same possession after an offensive rebound.",
+        ["POT"] = "Points Off Turnovers: points scored immediately following an opponent turnover.",
+        ["IQR"] = "Interquartile Range (P20–P80): typical scoring band separating steady anchors from boom/bust scorers.",
+        ["Pot AST"] = "Potential Assists per game: passes to a teammate who shoots within 1 dribble (regardless of make or miss).",
+        ["2nd AST"] = "Secondary ('Hockey') Assists per game: the pass leading directly to the assist pass.",
+        ["AST/Pass"] = "Assist-to-Pass %: share of a player's total passes that directly result in an assist.",
         ["ATO"] = "After-Timeout: the first offensive possession immediately following a called timeout.",
         ["B2B"] = "Back-to-Back: second game played on consecutive calendar days.",
         ["H2H"] = "Head-to-Head: direct season matchup record between these two teams.",
@@ -154,7 +163,7 @@ public static partial class BasketballGlossary
     };
 
     [GeneratedRegex(
-        @"(?<![A-Za-z0-9%+/])(FTA/FGA|AST/TO|OffRtg|DefRtg|NetRtg|STOCKS|Clutch|poss/g|pts/g|pts/100|xEFG%|eFG%|TS%|USG%|AST%|REB%|PIE%|FG%|3P%|FT%|GmSc|OREB|DREB|PPG|RPG|APG|MPG|PTS|REB|AST|STL|BLK|TOV|FGM|FGA|3PM|3PA|3PT|FTM|FTA|DD2|TD3|PPP|Freq|%ile|xEFG|xFG|ATO|B2B|H2H|L10|MIN|eFG|USG|PIE|FG|GP|TS|PF|DD|3P|\+/-)(?![A-Za-z0-9%])")]
+        @"(?<![A-Za-z0-9%+/])(FTA/FGA|AST/TO|OffRtg|DefRtg|NetRtg|STOCKS|Clutch|poss/g|pts/g|pts/100|xEFG%|eFG%|TS%|USG%|AST%|REB%|PIE%|TOV%|OREB%|FG%|3P%|FT%|GmSc|OREB|DREB|PPG|RPG|APG|MPG|PTS|REB|AST|STL|BLK|TOV|FGM|FGA|3PM|3PA|3PT|FTM|FTA|DD2|TD3|PPP|Freq|%ile|xEFG|xFG|ATO|B2B|H2H|L10|FTr|MIN|eFG|USG|PIE|FG|GP|TS|PF|DD|3P|\+/-)(?![A-Za-z0-9%])")]
     private static partial Regex AbbreviationRegex();
 
     public static string? Describe(string? term)

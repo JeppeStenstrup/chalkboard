@@ -15,7 +15,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222222004_AddClockAndTimezoneSettings";
+    public override string LastMigrationId => "20261223200454_AddPlayerPassingStats";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -574,6 +574,78 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Season", "TeamAbbreviation");
 
                 b.ToTable("PlayerInjuries");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.PlayerPassingStatEntity", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("Ast")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("AstAdj")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("AstPointsCreated")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("AstToPassPct")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("AstToPassPctAdj")
+                    .HasColumnType("REAL");
+
+                b.Property<int>("GamesPlayed")
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("PassesMade")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("PassesReceived")
+                    .HasColumnType("REAL");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("PlayerName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("PotentialAst")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("SeasonType")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("SecondaryAst")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("TeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("TeamId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Season", "TeamAbbreviation");
+
+                b.HasIndex("Season", "SeasonType", "PlayerId")
+                    .IsUnique();
+
+                b.ToTable("PlayerPassingStats");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.PlayerSeasonStatEntity", b =>

@@ -1,0 +1,196 @@
+@using Chalkboard.Core.Nba
+
+<CbCard>
+    <CbCardHeader Title="Player Box Score">
+        <Actions>
+            <div class="cb-bs-flip" role="tablist" aria-label="Box score team">
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(_scope == "away")"
+                        class="cb-bs-flip-btn @(_scope == "away" ? "active" : "")"
+                        @onclick="@(() => _scope = "away")">
+                    <CbAbbr Term="@AwayTeam" />
+                </button>
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(_scope == "home")"
+                        class="cb-bs-flip-btn @(_scope == "home" ? "active" : "")"
+                        @onclick="@(() => _scope = "home")">
+                    <CbAbbr Term="@HomeTeam" />
+                </button>
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(_scope == "all")"
+                        class="cb-bs-flip-btn @(_scope == "all" ? "active" : "")"
+                        @onclick="@(() => _scope = "all")">
+                    All
+                </button>
+            </div>
+        </Actions>
+    </CbCardHeader>
+
+    <CbCardBody>
+        @if (SortedRows.Count == 0)
+        {
+            <p class="cb-bs-empty">Player box score logs are not available for this game.</p>
+        }
+        else
+        {
+            <div class="cb-bs-table-wrap">
+                <table class="cb-bs-table">
+                    <thead>
+                        <tr>
+                            <th class="cb-bs-left">Player</th>
+                            @if (_scope == "all")
+                            {
+                                <th>Team</th>
+                            }
+                            @RenderSortTh("min", "MIN", "Minutes Played in this game.")
+                            @RenderSortTh("pts", "PTS")
+                            @RenderSortTh("reb", "REB")
+                            @RenderSortTh("ast", "AST")
+                            @RenderSortTh("stl", "STL")
+                            @RenderSortTh("blk", "BLK")
+                            @RenderSortTh("tov", "TOV")
+                            @RenderSortTh("pf", "PF")
+                            <th><CbAbbr Term="FG" /></th>
+                            <th><CbAbbr Term="3PT" /></th>
+                            <th><CbAbbr Term="FT" /></th>
+                            @RenderSortTh("pm", "+/-")
+                            @RenderSortTh("gmsc", "GmSc")
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in SortedRows)
+                        {
+                            <tr>
+                                <td class="cb-bs-left cb-bs-player">
+                                    <a class="cb-bref-link"
+                                       href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        @p.PlayerName
+                                    </a>
+                                </td>
+                                @if (_scope == "all")
+                                {
+                                    <td><CbAbbr Term="@p.TeamAbbreviation" /></td>
+                                }
+                                <td class="ec-mono">@p.Minutes.ToString("0")</td>
+                                <td class="ec-mono cb-bs-strong">@p.Pts</td>
+                                <td class="ec-mono">@p.Reb</td>
+                                <td class="ec-mono">@p.Ast</td>
+                                <td class="ec-mono">@p.Stl</td>
+                                <td class="ec-mono">@p.Blk</td>
+                                <td class="ec-mono">@p.Tov</td>
+                                <td class="ec-mono">@p.Pf</td>
+                                <td class="ec-mono">@p.Fgm/@p.Fga</td>
+                                <td class="ec-mono">@p.Fg3m/@p.Fg3a</td>
+                                <td class="ec-mono">@p.Ftm/@p.Fta</td>
+                                <td class="ec-mono @(p.PlusMinus > 0 ? "is-pos" : p.PlusMinus < 0 ? "is-neg" : "")">
+                                    @(p.PlusMinus > 0 ? $"+{p.PlusMinus}" : $"{p.PlusMinus}")
+                                </td>
+                                <td class="ec-mono">@p.GameScore.ToString("0.0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (_scope != "all")
+                    {
+                        var rows = SortedRows;
+                        var fgm = rows.Sum(r => r.Fgm);
+                        var fga = rows.Sum(r => r.Fga);
+                        var fg3m = rows.Sum(r => r.Fg3m);
+                        var fg3a = rows.Sum(r => r.Fg3a);
+                        var ftm = rows.Sum(r => r.Ftm);
+                        var fta = rows.Sum(r => r.Fta);
+                        <tfoot>
+                            <tr class="cb-bs-totals">
+                                <td class="cb-bs-left">Totals</td>
+                                <td class="ec-mono">@rows.Sum(r => r.Minutes).ToString("0")</td>
+                                <td class="ec-mono">@rows.Sum(r => r.Pts)</td>
+                                <td class="ec-mono">@rows.Sum(r => r.Reb)</td>
+                                <td class="ec-mono">@rows.Sum(r => r.Ast)</td>
+                                <td class="ec-mono">@rows.Sum(r => r.Stl)</td>
+                                <td class="ec-mono">@rows.Sum(r => r.Blk)</td>
+                                <td class="ec-mono">@rows.Sum(r => r.Tov)</td>
+                                <td class="ec-mono">@rows.Sum(r => r.Pf)</td>
+                                <td class="ec-mono">@fgm/@fga</td>
+                                <td class="ec-mono">@fg3m/@fg3a</td>
+                                <td class="ec-mono">@ftm/@fta</td>
+                                <td class="ec-mono">—</td>
+                                <td class="ec-mono">—</td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+        }
+    </CbCardBody>
+</CbCard>
+
+@code {
+    [Parameter] public string AwayTeam { get; set; } = string.Empty;
+    [Parameter] public string HomeTeam { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<PlayerGameLogDto> AwayPlayers { get; set; } = [];
+    [Parameter] public IReadOnlyList<PlayerGameLogDto> HomePlayers { get; set; } = [];
+
+    private string _scope = "away";
+    private string _sortBy = "min";
+    private bool _sortDesc = true;
+
+    private IReadOnlyList<PlayerGameLogDto> SortedRows
+    {
+        get
+        {
+            IEnumerable<PlayerGameLogDto> source = _scope switch
+            {
+                "home" => HomePlayers,
+                "all" => AwayPlayers.Concat(HomePlayers),
+                _ => AwayPlayers
+            };
+
+            Func<PlayerGameLogDto, double> keySelector = _sortBy switch
+            {
+                "pts" => p => p.Pts,
+                "reb" => p => p.Reb,
+                "ast" => p => p.Ast,
+                "stl" => p => p.Stl,
+                "blk" => p => p.Blk,
+                "tov" => p => p.Tov,
+                "pf" => p => p.Pf,
+                "pm" => p => p.PlusMinus,
+                "gmsc" => p => p.GameScore,
+                _ => p => p.Minutes
+            };
+
+            return (_sortDesc
+                ? source.OrderByDescending(keySelector).ThenByDescending(p => p.Pts)
+                : source.OrderBy(keySelector).ThenByDescending(p => p.Pts)).ToList();
+        }
+    }
+
+    private void ToggleSort(string key)
+    {
+        if (string.Equals(_sortBy, key, StringComparison.OrdinalIgnoreCase))
+        {
+            _sortDesc = !_sortDesc;
+        }
+        else
+        {
+            _sortBy = key;
+            _sortDesc = true;
+        }
+    }
+
+    private RenderFragment RenderSortTh(string key, string term, string? desc = null) => __builder =>
+    {
+        var isActive = string.Equals(_sortBy, key, StringComparison.OrdinalIgnoreCase);
+        <th class="cb-bs-sortable @(isActive ? "is-active" : "")" @onclick="@(() => ToggleSort(key))">
+            <CbAbbr Term="@term" Description="@desc" />
+            @if (isActive)
+            {
+                <span class="cb-bs-arrow">@(_sortDesc ? "▾" : "▴")</span>
+            }
+        </th>
+    };
+}

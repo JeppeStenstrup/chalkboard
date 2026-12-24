@@ -245,3 +245,24 @@ public sealed class PlayerInjuryEntity
     public string? UpdatedUtc { get; set; }
     public DateTime IngestedUtc { get; set; }
 }
+
+public sealed class PlayerPassingStatEntity
+{
+    public long Id { get; set; }
+    public string Season { get; set; } = string.Empty;
+    public string SeasonType { get; set; } = string.Empty;
+    public int PlayerId { get; set; }
+    public string PlayerName { get; set; } = string.Empty;
+    public int? TeamId { get; set; }
+    public string TeamAbbreviation { get; set; } = string.Empty;
+    public int GamesPlayed { get; set; }
+    public double? PassesMade { get; set; }
+    public double? PassesReceived { get; set; }
+    public double? Ast { get; set; }
+    public double? SecondaryAst { get; set; }
+    public double? PotentialAst { get; set; }
+    public double? AstPointsCreated { get; set; }
+    public double? AstAdj { get; set; }
+    public double? AstToPassPct { get; set; }
+    public double? AstToPassPctAdj { get; set; }
+}

@@ -6,7 +6,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Chalkboard.Data.Nba;
 
-public sealed class TeamHubService(ChalkboardDbContext dbContext)
+public sealed class TeamHubService(
+    ChalkboardDbContext dbContext,
+    PbpAnalyticsService pbpAnalyticsService)
 {
     public async Task<Result<TeamHubDto>> GetTeamHubAsync(
         string teamAbbreviation,
@@ -250,6 +252,19 @@ public sealed class TeamHubService(ChalkboardDbContext dbContext)
         var homeGames = teamGamesDesc.Where(g => g.IsHome).ToList();
         var awayGames = teamGamesDesc.Where(g => !g.IsHome).ToList();
 
+        var teamLogDtos = logs
+            .Where(l => string.Equals(l.TeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase))
+            .Select(MatchupBlueprintService.MapLog)
+            .ToList();
+        var consistency = PlayerConsistencyEngine.BuildTeamConsistency(teamLogDtos);
+
+        var assistWebsRes = await pbpAnalyticsService.GetLeagueSeasonAssistWebsAsync(latestSeason, cancellationToken);
+        AssistWebDto? seasonAssistWeb = null;
+        if (assistWebsRes.TryGetValue(out var webs) && webs.TryGetValue(abbr, out var aw))
+        {
+            seasonAssistWeb = aw;
+        }
+
         return Result.Success(new TeamHubDto(
             Season: latestSeason,
             Abbreviation: abbr,
@@ -272,7 +287,9 @@ public sealed class TeamHubService(ChalkboardDbContext dbContext)
             HotHandPlayers: hotHand,
             GameHistory: gameHistory,
             Injuries: injuries,
-            UpcomingGames: upcoming));
+            UpcomingGames: upcoming,
+            SeasonAssistWeb: seasonAssistWeb,
+            PlayerConsistency: consistency));
     }
 
     private static TeamStatRanksDto ComputeLeagueRanks(

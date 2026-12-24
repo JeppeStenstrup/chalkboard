@@ -60,6 +60,7 @@ public static partial class GameDnaEngine
         var processLuck = BuildProcessLuck(
             ordered, awayAbbr, homeAbbr, awayFinal, homeFinal, leagueSpatial);
         var assistWeb = BuildAssistWeb(ordered, awayAbbr, homeAbbr);
+        var fourFactors = BuildFourFactors(ordered, awayAbbr, homeAbbr, gameLogs);
 
         return new GameDnaDto(
             GameId: gameId,
@@ -70,7 +71,8 @@ public static partial class GameDnaEngine
             ScoreFlow: scoreFlow,
             Rotations: rotations,
             ProcessLuck: processLuck,
-            AssistWeb: assistWeb);
+            AssistWeb: assistWeb,
+            FourFactors: fourFactors);
     }
 
     public static double ComputeElapsedSeconds(int period, double? secondsRemaining, string clock)
@@ -420,10 +422,10 @@ public static partial class GameDnaEngine
         int maxPeriod,
         double totalGameSec)
     {
-        var awayRows = BuildTeamRotationRows(ordered, awayAbbr, isHomeTeam: false, gameLogs, maxPeriod);
-        var homeRows = BuildTeamRotationRows(ordered, homeAbbr, isHomeTeam: true, gameLogs, maxPeriod);
+        var (awayRows, awaySummary) = BuildTeamRotationRows(ordered, awayAbbr, isHomeTeam: false, gameLogs, maxPeriod);
+        var (homeRows, homeSummary) = BuildTeamRotationRows(ordered, homeAbbr, isHomeTeam: true, gameLogs, maxPeriod);
 
-        return new RotationGanttDto(totalGameSec, maxPeriod, awayRows, homeRows);
+        return new RotationGanttDto(totalGameSec, maxPeriod, awayRows, homeRows, awaySummary, homeSummary);
     }
 
     private sealed class PlayerIdentity
@@ -433,9 +435,35 @@ public static partial class GameDnaEngine
         public string? BoxLastName { get; set; }
         public double? BoxMinutes { get; set; }
         public int? BoxPlusMinus { get; set; }
+        public int? BoxPts { get; set; }
+        public int? BoxPf { get; set; }
     }
 
-    private static IReadOnlyList<PlayerRotationRowDto> BuildTeamRotationRows(
+    private sealed class ActiveStintTracker
+    {
+        public double StartSec { get; init; }
+        public string StartClock { get; init; } = "12:00";
+        public int StartTeam { get; init; }
+        public int StartOpp { get; init; }
+        public int PlayerPts { get; set; }
+        public int PlayerFgm { get; set; }
+        public int PlayerFga { get; set; }
+        public int PlayerFg3m { get; set; }
+        public int PlayerFg3a { get; set; }
+        public int PlayerAst { get; set; }
+        public int PlayerPf { get; set; }
+    }
+
+    private sealed class LineupAccum
+    {
+        public required string[] Keys { get; init; }
+        public double TotalSec { get; set; }
+        public int TeamPts { get; set; }
+        public int OppPts { get; set; }
+        public List<LineupWindowDto> Windows { get; } = [];
+    }
+
+    private static (IReadOnlyList<PlayerRotationRowDto> Rows, TeamRotationSummaryDto Summary) BuildTeamRotationRows(
         List<GameDnaPbpInput> ordered,
         string teamAbbr,
         bool isHomeTeam,
@@ -453,7 +481,9 @@ public static partial class GameDnaEngine
                 DisplayName = log.PlayerName,
                 BoxLastName = ExtractLastName(log.PlayerName),
                 BoxMinutes = log.Minutes,
-                BoxPlusMinus = log.PlusMinus
+                BoxPlusMinus = log.PlusMinus,
+                BoxPts = log.Pts,
+                BoxPf = log.Pf
             };
         }
 
@@ -534,6 +564,10 @@ public static partial class GameDnaEngine
         }
 
         var stintsByPlayer = new Dictionary<string, List<PlayerStintDto>>(StringComparer.OrdinalIgnoreCase);
+        var foulPinsByPlayer = new Dictionary<string, List<StintFoulPinDto>>(StringComparer.OrdinalIgnoreCase);
+        var lineupMap = new Dictionary<string, LineupAccum>(StringComparer.Ordinal);
+        string? closingLineupSig = null;
+
         var q1Starters = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var closers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -583,14 +617,47 @@ public static partial class GameDnaEngine
                 foreach (var s in starters) q1Starters.Add(s);
             }
 
-            // Pass 2: simulate stints
-            var active = new Dictionary<string, (double StartSec, int StartTeam, int StartOpp)>(StringComparer.OrdinalIgnoreCase);
+            // Pass 2: simulate stints + per-stint stats + foul pins + 5-man lineup windows
+            var active = new Dictionary<string, ActiveStintTracker>(StringComparer.OrdinalIgnoreCase);
             var initTeamScore = isHomeTeam ? prevPeriodHome : prevPeriodAway;
             var initOppScore = isHomeTeam ? prevPeriodAway : prevPeriodHome;
+            var periodStartClock = period <= 4 ? "12:00" : "05:00";
 
             foreach (var s in starters)
             {
-                active[s] = (pStart, initTeamScore, initOppScore);
+                active[s] = new ActiveStintTracker
+                {
+                    StartSec = pStart,
+                    StartClock = periodStartClock,
+                    StartTeam = initTeamScore,
+                    StartOpp = initOppScore
+                };
+            }
+
+            var lineupWinStart = pStart;
+            var lineupStartTeam = initTeamScore;
+            var lineupStartOpp = initOppScore;
+
+            void RecordLineupWindow(double winEnd, int curTeamScore, int curOppScore, bool isFinalClose = false)
+            {
+                if (active.Count is < 4 or > 6) return;
+                var keys = active.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Take(5).ToArray();
+                var sig = string.Join("|", keys);
+                if (isFinalClose) closingLineupSig = sig;
+
+                var dt = winEnd - lineupWinStart;
+                if (dt < 1.0) return;
+
+                if (!lineupMap.TryGetValue(sig, out var acc))
+                {
+                    acc = new LineupAccum { Keys = keys };
+                    lineupMap[sig] = acc;
+                }
+
+                acc.TotalSec += dt;
+                acc.TeamPts += Math.Max(0, curTeamScore - lineupStartTeam);
+                acc.OppPts += Math.Max(0, curOppScore - lineupStartOpp);
+                acc.Windows.Add(new LineupWindowDto(lineupWinStart, winEnd, period));
             }
 
             var endHome = prevPeriodHome;
@@ -602,43 +669,128 @@ public static partial class GameDnaEngine
                 endAway = ev.ScoreAway;
 
                 if (!string.Equals(ev.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase)) continue;
-                if (!string.Equals(ev.ActionType, "Substitution", StringComparison.OrdinalIgnoreCase)) continue;
 
-                var m = SubRegex().Match(ev.Description);
-                if (!m.Success) continue;
-
-                var elapsed = ComputeElapsedSeconds(ev.Period, ev.SecondsRemaining, ev.Clock);
+                var elapsed = Math.Clamp(ComputeElapsedSeconds(ev.Period, ev.SecondsRemaining, ev.Clock), pStart, pEnd);
+                var clk = PlayByPlayPlayMatcher.FormatClock(ev.Clock);
                 var curTeam = isHomeTeam ? ev.ScoreHome : ev.ScoreAway;
                 var curOpp = isHomeTeam ? ev.ScoreAway : ev.ScoreHome;
 
-                var inKey = ResolvePlayerKey(null, m.Groups[1].Value);
-                var outKey = ResolvePlayerKey(ev.PlayerId, m.Groups[2].Value);
-
-                if (active.TryGetValue(outKey, out var outStint))
+                if (string.Equals(ev.ActionType, "Substitution", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (elapsed > outStint.StartSec + 0.5)
+                    var m = SubRegex().Match(ev.Description);
+                    if (!m.Success) continue;
+
+                    RecordLineupWindow(elapsed, curTeam, curOpp);
+
+                    var inKey = ResolvePlayerKey(null, m.Groups[1].Value);
+                    var outKey = ResolvePlayerKey(ev.PlayerId, m.Groups[2].Value);
+
+                    if (active.TryGetValue(outKey, out var outStint))
                     {
-                        var pm = (curTeam - outStint.StartTeam) - (curOpp - outStint.StartOpp);
-                        AddStint(stintsByPlayer, outKey, new PlayerStintDto(outStint.StartSec, elapsed, period, pm));
+                        if (elapsed > outStint.StartSec + 0.5)
+                        {
+                            var teamPts = Math.Max(0, curTeam - outStint.StartTeam);
+                            var oppPts = Math.Max(0, curOpp - outStint.StartOpp);
+                            AddStint(stintsByPlayer, outKey, new PlayerStintDto(
+                                outStint.StartSec, elapsed, period, teamPts - oppPts,
+                                outStint.StartClock, clk, teamPts, oppPts,
+                                outStint.PlayerPts, outStint.PlayerFgm, outStint.PlayerFga,
+                                outStint.PlayerFg3m, outStint.PlayerFg3a, outStint.PlayerAst, outStint.PlayerPf));
+                        }
+                        active.Remove(outKey);
                     }
-                    active.Remove(outKey);
+
+                    if (!active.ContainsKey(inKey))
+                    {
+                        active[inKey] = new ActiveStintTracker
+                        {
+                            StartSec = elapsed,
+                            StartClock = clk,
+                            StartTeam = curTeam,
+                            StartOpp = curOpp
+                        };
+                    }
+
+                    lineupWinStart = elapsed;
+                    lineupStartTeam = curTeam;
+                    lineupStartOpp = curOpp;
+                    continue;
                 }
 
-                if (!active.ContainsKey(inKey))
+                // Attribute field goals, free throws, fouls, and assists to active stints
+                var actorKey = ev.PlayerId.HasValue && ev.PlayerId.Value > 0
+                    ? ResolvePlayerKey(ev.PlayerId, ev.PlayerName)
+                    : null;
+
+                if (ev.IsFieldGoal && actorKey is not null && active.TryGetValue(actorKey, out var shooterStint))
                 {
-                    active[inKey] = (elapsed, curTeam, curOpp);
+                    var isThree = ev.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+                    var made = string.Equals(ev.ShotResult, "Made", StringComparison.OrdinalIgnoreCase);
+                    shooterStint.PlayerFga++;
+                    if (isThree) shooterStint.PlayerFg3a++;
+                    if (made)
+                    {
+                        shooterStint.PlayerFgm++;
+                        if (isThree) shooterStint.PlayerFg3m++;
+                        shooterStint.PlayerPts += isThree ? 3 : 2;
+                    }
+
+                    if (made)
+                    {
+                        var astMatch = AssistRegex().Match(ev.Description);
+                        if (astMatch.Success)
+                        {
+                            var passerKey = ResolvePlayerKey(null, astMatch.Groups[1].Value);
+                            if (active.TryGetValue(passerKey, out var passerStint))
+                            {
+                                passerStint.PlayerAst++;
+                            }
+                        }
+                    }
+                }
+                else if (string.Equals(ev.ActionType, "Free Throw", StringComparison.OrdinalIgnoreCase)
+                         && actorKey is not null
+                         && active.TryGetValue(actorKey, out var ftStint)
+                         && !ev.Description.StartsWith("MISS", StringComparison.OrdinalIgnoreCase))
+                {
+                    ftStint.PlayerPts += 1;
+                }
+                else if (string.Equals(ev.ActionType, "Foul", StringComparison.OrdinalIgnoreCase)
+                         && actorKey is not null
+                         && !ev.Description.Contains("TECH", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (active.TryGetValue(actorKey, out var foulStint))
+                    {
+                        foulStint.PlayerPf++;
+                    }
+
+                    if (!foulPinsByPlayer.TryGetValue(actorKey, out var pins))
+                    {
+                        pins = [];
+                        foulPinsByPlayer[actorKey] = pins;
+                    }
+                    var foulNum = pins.Count + 1;
+                    var isTrouble = (period <= 2 && foulNum >= 3) || foulNum >= 4;
+                    pins.Add(new StintFoulPinDto(elapsed, period, clk, foulNum, isTrouble));
                 }
             }
 
-            // Close all remaining stints at period end
+            // Close all remaining stints & lineup window at period end
             var endTeam = isHomeTeam ? endHome : endAway;
             var endOpp = isHomeTeam ? endAway : endHome;
+            RecordLineupWindow(pEnd, endTeam, endOpp, isFinalClose: period == maxPeriod);
+
             foreach (var (pKey, st) in active)
             {
                 if (pEnd > st.StartSec + 0.5)
                 {
-                    var pm = (endTeam - st.StartTeam) - (endOpp - st.StartOpp);
-                    AddStint(stintsByPlayer, pKey, new PlayerStintDto(st.StartSec, pEnd, period, pm));
+                    var teamPts = Math.Max(0, endTeam - st.StartTeam);
+                    var oppPts = Math.Max(0, endOpp - st.StartOpp);
+                    AddStint(stintsByPlayer, pKey, new PlayerStintDto(
+                        st.StartSec, pEnd, period, teamPts - oppPts,
+                        st.StartClock, "00:00", teamPts, oppPts,
+                        st.PlayerPts, st.PlayerFgm, st.PlayerFga,
+                        st.PlayerFg3m, st.PlayerFg3a, st.PlayerAst, st.PlayerPf));
                 }
 
                 if (period == maxPeriod)
@@ -652,6 +804,9 @@ public static partial class GameDnaEngine
         }
 
         var rows = new List<PlayerRotationRowDto>();
+        string? gasTankPlayer = null;
+        double gasTankMinutes = 0.0;
+
         foreach (var (pKey, stints) in stintsByPlayer)
         {
             if (pKey.StartsWith("unknown:", StringComparison.Ordinal)) continue;
@@ -660,23 +815,155 @@ public static partial class GameDnaEngine
             var totalMin = identity?.BoxMinutes ?? pbpMinutes;
             if (totalMin < 1.0 && pbpMinutes < 1.0) continue;
 
+            var longest = ComputeLongestContinuousMinutes(stints);
+            var displayName = identity?.DisplayName ?? pKey;
+            if (longest > gasTankMinutes)
+            {
+                gasTankMinutes = longest;
+                gasTankPlayer = displayName;
+            }
+
             var gamePm = identity?.BoxPlusMinus ?? stints.Sum(s => s.PlusMinus);
+            var pts = identity?.BoxPts ?? stints.Sum(s => s.PlayerPts);
+            var pins = foulPinsByPlayer.GetValueOrDefault(pKey) ?? [];
+            var fouls = identity?.BoxPf ?? pins.Count;
+
             rows.Add(new PlayerRotationRowDto(
                 PlayerKey: pKey,
-                DisplayName: identity?.DisplayName ?? pKey,
+                DisplayName: displayName,
                 TeamAbbreviation: teamAbbr,
                 TotalMinutes: totalMin,
                 GamePlusMinus: gamePm,
                 IsCloser: closers.Contains(pKey),
                 IsStarter: q1Starters.Contains(pKey),
-                Stints: stints));
+                Points: pts,
+                Fouls: fouls,
+                LongestStintMinutes: longest,
+                Stints: stints,
+                FoulPins: pins));
         }
 
-        return rows
+        var orderedRows = rows
             .OrderByDescending(r => r.TotalMinutes)
             .ThenByDescending(r => r.IsStarter)
             .Take(11)
             .ToList();
+
+        var starterRows = orderedRows.Where(r => r.IsStarter).ToList();
+        var benchRows = orderedRows.Where(r => !r.IsStarter).ToList();
+        var startersPts = starterRows.Sum(r => r.Points);
+        var benchPts = benchRows.Sum(r => r.Points);
+        var startersPm = starterRows.Count > 0 ? (int)Math.Round(starterRows.Average(r => r.GamePlusMinus)) : 0;
+        var benchPm = benchRows.Count > 0 ? (int)Math.Round(benchRows.Average(r => r.GamePlusMinus)) : 0;
+
+        var keyUnits = BuildKeyLineupUnits(lineupMap, registry, closingLineupSig);
+        var summary = new TeamRotationSummaryDto(
+            StartersPts: startersPts,
+            BenchPts: benchPts,
+            StartersPlusMinus: startersPm,
+            BenchPlusMinus: benchPm,
+            GasTankPlayer: gasTankPlayer,
+            GasTankMinutes: gasTankMinutes,
+            KeyUnits: keyUnits);
+
+        return (orderedRows, summary);
+    }
+
+    private static double ComputeLongestContinuousMinutes(List<PlayerStintDto> stints)
+    {
+        if (stints.Count == 0) return 0.0;
+        var best = 0.0;
+        var curStart = stints[0].StartElapsedSec;
+        var curEnd = stints[0].EndElapsedSec;
+
+        for (var i = 1; i < stints.Count; i++)
+        {
+            if (stints[i].StartElapsedSec - curEnd <= 2.0)
+            {
+                curEnd = Math.Max(curEnd, stints[i].EndElapsedSec);
+            }
+            else
+            {
+                best = Math.Max(best, curEnd - curStart);
+                curStart = stints[i].StartElapsedSec;
+                curEnd = stints[i].EndElapsedSec;
+            }
+        }
+
+        best = Math.Max(best, curEnd - curStart);
+        return Math.Round(best / 60.0, 1);
+    }
+
+    private static IReadOnlyList<LineupUnitDto> BuildKeyLineupUnits(
+        Dictionary<string, LineupAccum> lineupMap,
+        Dictionary<string, PlayerIdentity> registry,
+        string? closingSig)
+    {
+        if (lineupMap.Count == 0) return [];
+
+        LineupUnitDto ToUnit(string label, LineupAccum acc) => new(
+            Label: label,
+            PlayerKeys: acc.Keys,
+            PlayerNames: acc.Keys.Select(k => ExtractLastNameDisplay(registry.GetValueOrDefault(k)?.DisplayName ?? k)).ToList(),
+            TotalMinutes: Math.Round(acc.TotalSec / 60.0, 1),
+            PlusMinus: acc.TeamPts - acc.OppPts,
+            TeamPts: acc.TeamPts,
+            OppPts: acc.OppPts,
+            Windows: acc.Windows);
+
+        var units = new List<LineupUnitDto>();
+        var usedSigs = new HashSet<string>(StringComparer.Ordinal);
+
+        var qualified = lineupMap
+            .Where(kvp => kvp.Value.TotalSec >= 90.0)
+            .ToList();
+
+        var best = (qualified.Count > 0 ? qualified : [.. lineupMap])
+            .OrderByDescending(kvp => kvp.Value.TeamPts - kvp.Value.OppPts)
+            .ThenByDescending(kvp => kvp.Value.TotalSec)
+            .FirstOrDefault();
+        if (best.Key is not null)
+        {
+            units.Add(ToUnit("Best Unit", best.Value));
+            usedSigs.Add(best.Key);
+        }
+
+        var worst = (qualified.Count > 0 ? qualified : [.. lineupMap])
+            .OrderBy(kvp => kvp.Value.TeamPts - kvp.Value.OppPts)
+            .ThenByDescending(kvp => kvp.Value.TotalSec)
+            .FirstOrDefault();
+        if (worst.Key is not null && usedSigs.Add(worst.Key))
+        {
+            units.Add(ToUnit("Worst Unit", worst.Value));
+        }
+
+        var mostUsed = lineupMap
+            .OrderByDescending(kvp => kvp.Value.TotalSec)
+            .FirstOrDefault(kvp => !usedSigs.Contains(kvp.Key));
+        if (mostUsed.Key is not null && usedSigs.Add(mostUsed.Key))
+        {
+            units.Add(ToUnit("Most Used", mostUsed.Value));
+        }
+
+        if (!string.IsNullOrWhiteSpace(closingSig)
+            && lineupMap.TryGetValue(closingSig, out var closingAcc)
+            && usedSigs.Add(closingSig))
+        {
+            units.Add(ToUnit("Closing 5", closingAcc));
+        }
+
+        return units;
+    }
+
+    private static string ExtractLastNameDisplay(string fullName)
+    {
+        var parts = fullName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return fullName;
+        if (parts.Length >= 2 && parts[^1] is "Jr." or "Sr." or "II" or "III" or "IV")
+        {
+            return $"{parts[^2]} {parts[^1]}";
+        }
+        return parts[^1];
     }
 
     private static void AddStint(
@@ -877,6 +1164,7 @@ public static partial class GameDnaEngine
         var shots = new List<AssistedShotPointDto>();
         var duos = new Dictionary<(string Team, string Passer, string Scorer), (int Count, int Threes, int Rims, int MidPaint, int Pts, double SumX, double SumY)>();
         var passers = new Dictionary<(string Team, string Passer), (int Count, int Pts, int Threes, int Rims)>();
+        var receivers = new Dictionary<(string Team, string Scorer), (int Count, int Pts, int Threes, int Rims)>();
 
         foreach (var ev in ordered)
         {
@@ -921,8 +1209,10 @@ public static partial class GameDnaEngine
             var zoneId = PbpSpatialEngine.ClassifyZone(x, y, ev.Description);
             var zoneLabel = CourtZoneId.All.FirstOrDefault(z => z.Id == zoneId).Label ?? zoneId;
             var clockDisp = PlayByPlayPlayMatcher.FormatClock(ev.Clock);
+            var creationType = ClassifyAssistCreation(ev.Description, ev.SubType, isThree);
 
-            shots.Add(new AssistedShotPointDto(team, passer, scorer, x, y, isThree, ev.Period, clockDisp, zoneLabel, pts));
+            shots.Add(new AssistedShotPointDto(
+                team, passer, scorer, x, y, isThree, ev.Period, clockDisp, zoneLabel, pts, creationType, ev.IsClutch));
 
             var key = (team.ToUpperInvariant(), passer, scorer);
             var cur = duos.GetValueOrDefault(key);
@@ -942,6 +1232,14 @@ public static partial class GameDnaEngine
                 pCur.Pts + pts,
                 pCur.Threes + (isThree ? 1 : 0),
                 pCur.Rims + (isRim ? 1 : 0));
+
+            var rKey = (team.ToUpperInvariant(), scorer);
+            var rCur = receivers.GetValueOrDefault(rKey);
+            receivers[rKey] = (
+                rCur.Count + 1,
+                rCur.Pts + pts,
+                rCur.Threes + (isThree ? 1 : 0),
+                rCur.Rims + (isRim ? 1 : 0));
         }
 
         IReadOnlyList<AssistDuoDto> TopDuosFor(string abbr) =>
@@ -950,17 +1248,29 @@ public static partial class GameDnaEngine
                 .OrderByDescending(kvp => kvp.Value.Count)
                 .ThenByDescending(kvp => kvp.Value.Pts)
                 .Take(5)
-                .Select(kvp => new AssistDuoDto(
-                    TeamAbbreviation: abbr,
-                    PasserName: kvp.Key.Passer,
-                    ScorerName: kvp.Key.Scorer,
-                    Count: kvp.Value.Count,
-                    ThreePtCount: kvp.Value.Threes,
-                    RimCount: kvp.Value.Rims,
-                    MidPaintCount: kvp.Value.MidPaint,
-                    PointsCreated: kvp.Value.Pts,
-                    AvgX: Math.Round(kvp.Value.SumX / kvp.Value.Count, 1),
-                    AvgY: Math.Round(kvp.Value.SumY / kvp.Value.Count, 1)))
+                .Select(kvp =>
+                {
+                    var pLast = ExtractLastName(kvp.Key.Passer);
+                    var sLast = ExtractLastName(kvp.Key.Scorer);
+                    var recip = duos
+                        .Where(other =>
+                            string.Equals(other.Key.Team, abbr, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(ExtractLastName(other.Key.Passer), sLast, StringComparison.Ordinal)
+                            && string.Equals(ExtractLastName(other.Key.Scorer), pLast, StringComparison.Ordinal))
+                        .Sum(other => other.Value.Count);
+                    return new AssistDuoDto(
+                        TeamAbbreviation: abbr,
+                        PasserName: kvp.Key.Passer,
+                        ScorerName: kvp.Key.Scorer,
+                        Count: kvp.Value.Count,
+                        ThreePtCount: kvp.Value.Threes,
+                        RimCount: kvp.Value.Rims,
+                        MidPaintCount: kvp.Value.MidPaint,
+                        PointsCreated: kvp.Value.Pts,
+                        AvgX: Math.Round(kvp.Value.SumX / kvp.Value.Count, 1),
+                        AvgY: Math.Round(kvp.Value.SumY / kvp.Value.Count, 1),
+                        ReciprocalCount: recip);
+                })
                 .ToList();
 
         IReadOnlyList<PasserSummaryDto> TopPassersFor(string abbr) =>
@@ -968,14 +1278,51 @@ public static partial class GameDnaEngine
                 .Where(kvp => string.Equals(kvp.Key.Team, abbr, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(kvp => kvp.Value.Count)
                 .ThenByDescending(kvp => kvp.Value.Pts)
-                .Take(4)
-                .Select(kvp => new PasserSummaryDto(
-                    TeamAbbreviation: abbr,
-                    PasserName: kvp.Key.Passer,
-                    TotalAssists: kvp.Value.Count,
-                    PointsCreated: kvp.Value.Pts,
-                    ThreePtAssists: kvp.Value.Threes,
-                    RimAssists: kvp.Value.Rims))
+                .Take(5)
+                .Select(kvp =>
+                {
+                    var targets = duos
+                        .Where(d => string.Equals(d.Key.Team, abbr, StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(d.Key.Passer, kvp.Key.Passer, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(d => d.Value.Count)
+                        .Take(2)
+                        .Select(d => $"{ExtractLastNameDisplay(d.Key.Scorer)} ({d.Value.Count})");
+                    var summary = string.Join(", ", targets);
+                    return new PasserSummaryDto(
+                        TeamAbbreviation: abbr,
+                        PasserName: kvp.Key.Passer,
+                        TotalAssists: kvp.Value.Count,
+                        PointsCreated: kvp.Value.Pts,
+                        ThreePtAssists: kvp.Value.Threes,
+                        RimAssists: kvp.Value.Rims,
+                        TopTargetsSummary: string.IsNullOrEmpty(summary) ? null : $"→ {summary}");
+                })
+                .ToList();
+
+        IReadOnlyList<ReceiverSummaryDto> TopReceiversFor(string abbr) =>
+            receivers
+                .Where(kvp => string.Equals(kvp.Key.Team, abbr, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(kvp => kvp.Value.Count)
+                .ThenByDescending(kvp => kvp.Value.Pts)
+                .Take(5)
+                .Select(kvp =>
+                {
+                    var feeders = duos
+                        .Where(d => string.Equals(d.Key.Team, abbr, StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(d.Key.Scorer, kvp.Key.Scorer, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(d => d.Value.Count)
+                        .Take(2)
+                        .Select(d => $"{ExtractLastNameDisplay(d.Key.Passer)} ({d.Value.Count})");
+                    var summary = string.Join(", ", feeders);
+                    return new ReceiverSummaryDto(
+                        TeamAbbreviation: abbr,
+                        ScorerName: kvp.Key.Scorer,
+                        AssistedMakes: kvp.Value.Count,
+                        AssistedPoints: kvp.Value.Pts,
+                        ThreePtMakes: kvp.Value.Threes,
+                        RimMakes: kvp.Value.Rims,
+                        TopFeedersSummary: string.IsNullOrEmpty(summary) ? null : $"← {summary}");
+                })
                 .ToList();
 
         return new AssistWebDto(
@@ -989,6 +1336,205 @@ public static partial class GameDnaEngine
             HomeDuos: TopDuosFor(homeAbbr),
             AwayPassers: TopPassersFor(awayAbbr),
             HomePassers: TopPassersFor(homeAbbr),
+            AwayReceivers: TopReceiversFor(awayAbbr),
+            HomeReceivers: TopReceiversFor(homeAbbr),
             Shots: shots);
+    }
+
+    public static string ClassifyAssistCreation(string description, string? subType, bool isThree)
+    {
+        var text = $"{subType} {description}";
+        if (text.Contains("Alley Oop", StringComparison.OrdinalIgnoreCase)) return "Lob";
+        if (text.Contains("Cutting", StringComparison.OrdinalIgnoreCase)) return "Cut";
+        if (text.Contains("Fast Break", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Running", StringComparison.OrdinalIgnoreCase)) return "Transition";
+        if (isThree) return "3PT";
+        return "Other";
+    }
+
+    // =========================================================================
+    // 5. Four Factors & Possession Levers
+    // =========================================================================
+
+    private static FourFactorsSummaryDto BuildFourFactors(
+        List<GameDnaPbpInput> ordered,
+        string awayAbbr,
+        string homeAbbr,
+        IReadOnlyList<PlayerGameLogDto> gameLogs)
+    {
+        var awayLogs = gameLogs.Where(l => string.Equals(l.TeamAbbreviation, awayAbbr, StringComparison.OrdinalIgnoreCase)).ToList();
+        var homeLogs = gameLogs.Where(l => string.Equals(l.TeamAbbreviation, homeAbbr, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var (awayPaint, away2nd, awayFb, awayPot) = ComputePossessionLevers(ordered, awayAbbr);
+        var (homePaint, home2nd, homeFb, homePot) = ComputePossessionLevers(ordered, homeAbbr);
+
+        var away = BuildTeamFourFactors(awayAbbr, awayLogs, homeLogs, ordered, awayPaint, away2nd, awayFb, awayPot);
+        var home = BuildTeamFourFactors(homeAbbr, homeLogs, awayLogs, ordered, homePaint, home2nd, homeFb, homePot);
+
+        var edges = new List<(double Score, string Text)>
+        {
+            (Math.Abs(away.EfgPct - home.EfgPct) * 1.2, $"{(away.EfgPct >= home.EfgPct ? awayAbbr : homeAbbr)} eFG% ({Math.Max(away.EfgPct, home.EfgPct):0.0}% vs {Math.Min(away.EfgPct, home.EfgPct):0.0}%)"),
+            (Math.Abs(away.TovPct - home.TovPct) * 1.1, $"{(away.TovPct <= home.TovPct ? awayAbbr : homeAbbr)} ball security ({Math.Min(away.TovPct, home.TovPct):0.0}% TOV%)"),
+            (Math.Abs(away.OrebPct - home.OrebPct) * 0.5, $"{(away.OrebPct >= home.OrebPct ? awayAbbr : homeAbbr)} glass ({Math.Max(away.OrebPct, home.OrebPct):0.0}% OREB%)"),
+            (Math.Abs(away.Ftr - home.Ftr) * 0.4, $"{(away.Ftr >= home.Ftr ? awayAbbr : homeAbbr)} foul line ({Math.Max(away.Ftr, home.Ftr):0.0} FTr)")
+        };
+
+        var topEdge = edges.OrderByDescending(e => e.Score).First().Text;
+        return new FourFactorsSummaryDto(away, home, $"Key Lever: {topEdge}");
+    }
+
+    private static TeamFourFactorsDto BuildTeamFourFactors(
+        string teamAbbr,
+        List<PlayerGameLogDto> teamLogs,
+        List<PlayerGameLogDto> oppLogs,
+        List<GameDnaPbpInput> ordered,
+        int paintPts,
+        int secondChancePts,
+        int fastBreakPts,
+        int potPts)
+    {
+        int fgm, fga, fg3m, fta, tov, oreb, oppDreb;
+        if (teamLogs.Count > 0)
+        {
+            fgm = teamLogs.Sum(l => l.Fgm);
+            fga = teamLogs.Sum(l => l.Fga);
+            fg3m = teamLogs.Sum(l => l.Fg3m);
+            fta = teamLogs.Sum(l => l.Fta);
+            tov = teamLogs.Sum(l => l.Tov);
+            oreb = teamLogs.Sum(l => l.Oreb);
+            oppDreb = oppLogs.Sum(l => l.Dreb);
+        }
+        else
+        {
+            fgm = ordered.Count(e => e.IsFieldGoal && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase) && string.Equals(e.ShotResult, "Made", StringComparison.OrdinalIgnoreCase));
+            fga = ordered.Count(e => e.IsFieldGoal && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase));
+            fg3m = ordered.Count(e => e.IsFieldGoal && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase) && string.Equals(e.ShotResult, "Made", StringComparison.OrdinalIgnoreCase) && e.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase));
+            fta = ordered.Count(e => string.Equals(e.ActionType, "Free Throw", StringComparison.OrdinalIgnoreCase) && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase));
+            tov = ordered.Count(e => string.Equals(e.ActionType, "Turnover", StringComparison.OrdinalIgnoreCase) && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase));
+            oreb = 0;
+            oppDreb = 0;
+        }
+
+        var efg = fga > 0 ? Math.Round((fgm + 0.5 * fg3m) * 100.0 / fga, 1) : 0.0;
+        var possDenom = fga + 0.44 * fta + tov;
+        var tovPct = possDenom > 0 ? Math.Round(tov * 100.0 / possDenom, 1) : 0.0;
+        var orebDenom = oreb + oppDreb;
+        var orebPct = orebDenom > 0 ? Math.Round(oreb * 100.0 / orebDenom, 1) : 0.0;
+        var ftr = fga > 0 ? Math.Round(fta * 100.0 / fga, 1) : 0.0;
+
+        return new TeamFourFactorsDto(teamAbbr, efg, tovPct, orebPct, ftr, paintPts, secondChancePts, fastBreakPts, potPts);
+    }
+
+    private static (int PaintPts, int SecondChancePts, int FastBreakPts, int PotPts) ComputePossessionLevers(
+        List<GameDnaPbpInput> ordered,
+        string teamAbbr)
+    {
+        var paint = 0;
+        var secondChance = 0;
+        var fastBreak = 0;
+        var pot = 0;
+
+        double? orebExpiry = null;
+        double? oppTovExpiry = null;
+        var orebPeriod = 0;
+        var oppTovPeriod = 0;
+        string? lastMissedTeam = null;
+
+        foreach (var ev in ordered)
+        {
+            var elapsed = ComputeElapsedSeconds(ev.Period, ev.SecondsRemaining, ev.Clock);
+            var isTeam = string.Equals(ev.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase);
+
+            if (string.Equals(ev.ActionType, "Missed Shot", StringComparison.OrdinalIgnoreCase))
+            {
+                lastMissedTeam = ev.TeamAbbreviation;
+                continue;
+            }
+
+            if (string.Equals(ev.ActionType, "Rebound", StringComparison.OrdinalIgnoreCase))
+            {
+                if (isTeam && string.Equals(lastMissedTeam, teamAbbr, StringComparison.OrdinalIgnoreCase))
+                {
+                    orebExpiry = elapsed + 18.0;
+                    orebPeriod = ev.Period;
+                }
+                else if (!isTeam && !string.IsNullOrWhiteSpace(ev.TeamAbbreviation))
+                {
+                    orebExpiry = null;
+                    oppTovExpiry = null;
+                }
+                lastMissedTeam = null;
+                continue;
+            }
+
+            if (string.Equals(ev.ActionType, "Turnover", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!isTeam && !string.IsNullOrWhiteSpace(ev.TeamAbbreviation))
+                {
+                    oppTovExpiry = elapsed + 22.0;
+                    oppTovPeriod = ev.Period;
+                    orebExpiry = null;
+                }
+                else if (isTeam)
+                {
+                    orebExpiry = null;
+                    oppTovExpiry = null;
+                }
+                lastMissedTeam = null;
+                continue;
+            }
+
+            if (ev.IsFieldGoal && isTeam && string.Equals(ev.ShotResult, "Made", StringComparison.OrdinalIgnoreCase))
+            {
+                var isThree = ev.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+                var pts = isThree ? 3 : 2;
+
+                if (!isThree && ev.XLegacy.HasValue && ev.YLegacy.HasValue)
+                {
+                    var zone = PbpSpatialEngine.ClassifyZone(ev.XLegacy.Value, ev.YLegacy.Value, ev.Description);
+                    if (zone is CourtZoneId.Rim or CourtZoneId.Paint)
+                    {
+                        paint += 2;
+                    }
+                }
+
+                if (ev.Description.Contains("Fast Break", StringComparison.OrdinalIgnoreCase)
+                    || ev.Description.Contains("Running", StringComparison.OrdinalIgnoreCase))
+                {
+                    fastBreak += pts;
+                }
+
+                if (orebExpiry.HasValue && ev.Period == orebPeriod && elapsed <= orebExpiry.Value)
+                {
+                    secondChance += pts;
+                    orebExpiry = null;
+                }
+
+                if (oppTovExpiry.HasValue && ev.Period == oppTovPeriod && elapsed <= oppTovExpiry.Value)
+                {
+                    pot += pts;
+                    oppTovExpiry = null;
+                }
+
+                lastMissedTeam = null;
+                continue;
+            }
+
+            if (string.Equals(ev.ActionType, "Free Throw", StringComparison.OrdinalIgnoreCase)
+                && isTeam
+                && !ev.Description.StartsWith("MISS", StringComparison.OrdinalIgnoreCase))
+            {
+                if (orebExpiry.HasValue && ev.Period == orebPeriod && elapsed <= orebExpiry.Value)
+                {
+                    secondChance += 1;
+                }
+                if (oppTovExpiry.HasValue && ev.Period == oppTovPeriod && elapsed <= oppTovExpiry.Value)
+                {
+                    pot += 1;
+                }
+            }
+        }
+
+        return (paint, secondChance, fastBreak, pot);
     }
 }
