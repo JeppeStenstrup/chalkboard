@@ -1,5 +1,6 @@
 @page "/settings"
 @using Chalkboard.Core.Common
+@using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data
@@ -63,9 +64,25 @@ else if (_statusMessage is not null)
                 </div>
             </div>
 
+            <div class="cb-settings-field">
+                <span>Tonight's Slate Layout</span>
+                <div class="cb-settings-actions">
+                    <CbButton Variant="@(_tonightSlateLayout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@(() => _tonightSlateLayout = TonightSlateLayout.FavoriteSpotlight)">
+                        ★ Favorite Spotlight + Slate
+                    </CbButton>
+                    <CbButton Variant="@(_tonightSlateLayout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@(() => _tonightSlateLayout = TonightSlateLayout.ChronologicalList)">
+                        🕒 Chronological List (Favorite Marked)
+                    </CbButton>
+                </div>
+            </div>
+
             <div class="cb-settings-actions">
                 <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
-                    @(_isSaving ? "Saving..." : "Save Favorite Sport")
+                    @(_isSaving ? "Saving..." : "Save Preferences")
                 </CbButton>
             </div>
         </CbCardBody>
@@ -389,6 +406,7 @@ else if (_statusMessage is not null)
 
     private bool _use24HourClock;
     private string _selectedTimeZoneId = GameTimeFormatter.DefaultTimeZoneId;
+    private TonightSlateLayout _tonightSlateLayout = TonightSlateLayout.FavoriteSpotlight;
     private string _playerSearch = string.Empty;
     private string _nhlPlayerSearch = string.Empty;
     private bool _isSaving;
@@ -454,6 +472,7 @@ else if (_statusMessage is not null)
             _selectedNhlTeam = settings.FavoriteNhlTeamAbbreviation;
             _use24HourClock = settings.Use24HourClock;
             _selectedTimeZoneId = settings.TimeZoneId;
+            _tonightSlateLayout = settings.TonightSlateLayout;
 
             _selectedPlayerIds.Clear();
             foreach (var id in settings.FavoritePlayerIds) _selectedPlayerIds.Add(id);
@@ -497,7 +516,8 @@ else if (_statusMessage is not null)
                 timeZoneId: _selectedTimeZoneId,
                 favoriteSport: _favoriteSport,
                 favoriteNhlTeamAbbreviation: _selectedNhlTeam,
-                favoriteNhlPlayerIds: _selectedNhlPlayerIds);
+                favoriteNhlPlayerIds: _selectedNhlPlayerIds,
+                tonightSlateLayout: _tonightSlateLayout);
 
             if (!res.TryGetValue(out var saved))
             {

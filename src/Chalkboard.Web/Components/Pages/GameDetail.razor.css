@@ -1,0 +1,140 @@
+.gdetail-back-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.gdetail-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #38bdf8;
+    text-decoration: none;
+    padding: 0.35rem 0.65rem;
+    border-radius: 7px;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: rgba(56, 189, 248, 0.08);
+}
+
+.gdetail-back-link:hover {
+    background: rgba(56, 189, 248, 0.16);
+}
+
+.gdetail-mode-badges {
+    display: flex;
+    gap: 0.45rem;
+}
+
+.gdetail-hero {
+    display: grid;
+    grid-template-columns: 1fr 220px 1fr;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.2rem 1.3rem;
+    border-radius: 12px;
+    border: 1px solid var(--cb-border, rgba(148, 163, 184, 0.25));
+    background: rgba(15, 23, 42, 0.35);
+    margin-bottom: 1.25rem;
+}
+
+.gdetail-hero-team {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.gdetail-hero-team.right {
+    text-align: right;
+}
+
+.gdetail-abbr-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.gdetail-abbr-row.right {
+    justify-content: flex-end;
+}
+
+.gdetail-abbr {
+    font-size: 1.7rem;
+    font-weight: 900;
+}
+
+.gdetail-rec {
+    font-size: 0.9rem;
+    color: var(--cb-text-muted, #94a3b8);
+}
+
+.gdetail-fullname {
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+.gdetail-tagline {
+    font-size: 0.8rem;
+    color: var(--cb-text-muted, #94a3b8);
+}
+
+.gdetail-score {
+    font-size: 2.1rem;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: #38bdf8;
+    margin-top: 0.2rem;
+}
+
+.gdetail-hero-mid {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.gdetail-date {
+    font-size: 0.82rem;
+    color: var(--cb-text-muted, #94a3b8);
+}
+
+.gdetail-time {
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.gdetail-meta {
+    font-size: 0.76rem;
+    color: var(--cb-text-muted, #94a3b8);
+}
+
+.gdetail-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+}
+
+.gdetail-toggle-row {
+    display: flex;
+    justify-content: center;
+}
+
+.gdetail-muted {
+    color: var(--cb-text-muted, #94a3b8);
+    margin: 0;
+}
+
+@media (max-width: 820px) {
+    .gdetail-hero {
+        grid-template-columns: 1fr;
+    }
+    .gdetail-hero-team.right,
+    .gdetail-abbr-row.right {
+        text-align: left;
+        justify-content: flex-start;
+    }
+}

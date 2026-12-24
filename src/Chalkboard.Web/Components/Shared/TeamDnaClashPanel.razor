@@ -1,0 +1,246 @@
+@using Chalkboard.Core.Dna
+
+@if (Clash is not null)
+{
+    var pred = Clash.Prediction;
+    var away = Clash.AwayDna;
+    var home = Clash.HomeDna;
+
+    <div class="dna-clash-shell">
+        <!-- 1. DNA-Adjusted Prediction + Volatility Hero -->
+        <CbCard>
+            <CbCardHeader Title="DNA-Adjusted Prediction &amp; Volatility">
+                <Actions>
+                    <CbBadge Variant="@GetVolatilityVariant(pred.VolatilityScore)">
+                        @pred.VolatilityLabel (@($"{pred.VolatilityScore:0}")/100)
+                    </CbBadge>
+                    <CbBadge Variant="CbVariant.Primary">@pred.ConfidenceLabel</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="dna-prob-row">
+                    <div class="dna-prob-side">
+                        <span class="dna-prob-team">@away.TeamAbbreviation</span>
+                        <span class="dna-prob-pct @(pred.AwayWinProbabilityPct >= 50 ? "is-fav" : "")">@($"{pred.AwayWinProbabilityPct:0.1}%")</span>
+                    </div>
+                    <div class="dna-prob-bar-wrap">
+                        <div class="dna-prob-bar">
+                            <div class="dna-prob-fill away" style="width:@($"{pred.AwayWinProbabilityPct:0.0}%")"></div>
+                            <div class="dna-prob-fill home" style="width:@($"{pred.HomeWinProbabilityPct:0.0}%")"></div>
+                        </div>
+                        <div class="dna-prob-meta">
+                            <span>Projected: <strong>@pred.FavoredTeamAbbreviation by @($"{Math.Abs(pred.ProjectedHomeMargin):0.1}") @pred.MarginUnit</strong></span>
+                            <span class="dna-sep">•</span>
+                            <span>Macro: @FormatSigned(pred.MacroHomeMargin) @pred.MarginUnit</span>
+                            <span class="dna-sep">•</span>
+                            <span class="dna-clash-shift">DNA Clash: <strong>@FormatSigned(pred.DnaClashHomeDelta) @pred.MarginUnit</strong></span>
+                        </div>
+                    </div>
+                    <div class="dna-prob-side right">
+                        <span class="dna-prob-team">@home.TeamAbbreviation</span>
+                        <span class="dna-prob-pct @(pred.HomeWinProbabilityPct >= 50 ? "is-fav" : "")">@($"{pred.HomeWinProbabilityPct:0.1}%")</span>
+                    </div>
+                </div>
+
+                <p class="dna-vol-reason">@pred.VolatilityReason</p>
+
+                <div class="dna-factors-grid">
+                    @foreach (var f in pred.Factors)
+                    {
+                        var favoredAbbr = f.HomeDelta >= 0 ? home.TeamAbbreviation : away.TeamAbbreviation;
+                        <div class="dna-factor-chip">
+                            <div class="dna-factor-top">
+                                <span class="dna-factor-name">@f.Name</span>
+                                <span class="dna-factor-delta @(Math.Abs(f.HomeDelta) < 0.05 ? "is-even" : f.HomeDelta > 0 ? "is-home" : "is-away")">
+                                    @(Math.Abs(f.HomeDelta) < 0.05 ? "Even" : $"{favoredAbbr} +{Math.Abs(f.HomeDelta):0.1}")
+                                </span>
+                            </div>
+                            <div class="dna-factor-desc">@f.Summary</div>
+                        </div>
+                    }
+                </div>
+            </CbCardBody>
+        </CbCard>
+
+        <!-- 2. Look Out For — Style Clash Alerts -->
+        @if (Clash.LookOutForAlerts.Count > 0)
+        {
+            <CbCard>
+                <CbCardHeader Title="Look Out For — Style Clashes" />
+                <CbCardBody>
+                    <div class="dna-alerts-grid">
+                        @foreach (var alert in Clash.LookOutForAlerts)
+                        {
+                            <div class="dna-alert-card severity-@alert.Severity.ToLowerInvariant()">
+                                <div class="dna-alert-head">
+                                    <span class="dna-alert-title">@alert.Title</span>
+                                    <CbBadge Variant="@(alert.Severity == "High" ? CbVariant.Warning : CbVariant.Info)">
+                                        Edge: @alert.AdvantageTeam
+                                    </CbBadge>
+                                </div>
+                                <p class="dna-alert-detail">@alert.Detail</p>
+                                <div class="dna-alert-backing">
+                                    <span>@alert.AwayStatBacking</span>
+                                    <span>@alert.HomeStatBacking</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </CbCardBody>
+            </CbCard>
+        }
+
+        <!-- 3. Team DNA Profiles (Baseline vs Active Tonight) -->
+        <CbCard>
+            <CbCardHeader Title="Team DNA Comparison (Baseline vs. Tonight's Active DNA)">
+                <Actions>
+                    @if (away.HasActiveAdjustments || home.HasActiveAdjustments)
+                    {
+                        <CbBadge Variant="CbVariant.Warning">Injury / B2B Adjusted</CbBadge>
+                    }
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="dna-archetype-header">
+                    <div class="dna-team-arch">
+                        <div class="dna-team-label">@away.TeamAbbreviation — @away.TeamFullName</div>
+                        <div class="dna-badge-row">
+                            @foreach (var arch in away.Archetypes)
+                            {
+                                <span class="dna-arch-pill tone-@arch.Tone" title="@arch.BackingStatSummary">
+                                    <strong>@arch.Label</strong>
+                                    <small>@arch.BackingStatSummary</small>
+                                </span>
+                            }
+                        </div>
+                        @if (away.ActiveAdjustmentNotes.Count > 0)
+                        {
+                            <div class="dna-adj-notes">
+                                @foreach (var note in away.ActiveAdjustmentNotes)
+                                {
+                                    <span class="dna-adj-note">⚡ @note</span>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="dna-team-arch">
+                        <div class="dna-team-label">@home.TeamAbbreviation — @home.TeamFullName</div>
+                        <div class="dna-badge-row">
+                            @foreach (var arch in home.Archetypes)
+                            {
+                                <span class="dna-arch-pill tone-@arch.Tone" title="@arch.BackingStatSummary">
+                                    <strong>@arch.Label</strong>
+                                    <small>@arch.BackingStatSummary</small>
+                                </span>
+                            }
+                        </div>
+                        @if (home.ActiveAdjustmentNotes.Count > 0)
+                        {
+                            <div class="dna-adj-notes">
+                                @foreach (var note in home.ActiveAdjustmentNotes)
+                                {
+                                    <span class="dna-adj-note">⚡ @note</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="dna-axis-table">
+                    <div class="dna-axis-head">
+                        <span>@away.TeamAbbreviation</span>
+                        <span>DNA Axis</span>
+                        <span>@home.TeamAbbreviation</span>
+                    </div>
+                    @for (int i = 0; i < away.Axes.Count && i < home.Axes.Count; i++)
+                    {
+                        var aAx = away.Axes[i];
+                        var hAx = home.Axes[i];
+                        <div class="dna-axis-row">
+                            <div class="dna-axis-side away">
+                                <div class="dna-axis-val-line">
+                                    <span class="dna-rank">#@aAx.LeagueRank</span>
+                                    <span class="dna-val">@aAx.FormattedActive</span>
+                                    @if (aAx.IsAdjusted)
+                                    {
+                                        <span class="dna-base-note" title="@aAx.AdjustmentNote">(base @aAx.FormattedBaseline)</span>
+                                    }
+                                </div>
+                                <div class="dna-pct-track">
+                                    <div class="dna-pct-bar @GetPctClass(aAx.Percentile)" style="width:@($"{aAx.Percentile:0}%")"></div>
+                                </div>
+                            </div>
+
+                            <div class="dna-axis-center">
+                                <span class="dna-axis-cat">@aAx.Category</span>
+                                <span class="dna-axis-name">@aAx.Label</span>
+                            </div>
+
+                            <div class="dna-axis-side home">
+                                <div class="dna-axis-val-line">
+                                    @if (hAx.IsAdjusted)
+                                    {
+                                        <span class="dna-base-note" title="@hAx.AdjustmentNote">(base @hAx.FormattedBaseline)</span>
+                                    }
+                                    <span class="dna-val">@hAx.FormattedActive</span>
+                                    <span class="dna-rank">#@hAx.LeagueRank</span>
+                                </div>
+                                <div class="dna-pct-track">
+                                    <div class="dna-pct-bar @GetPctClass(hAx.Percentile)" style="width:@($"{hAx.Percentile:0}%")"></div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </CbCardBody>
+        </CbCard>
+
+        <!-- 4. Measurable Keys to the Game -->
+        <CbCard>
+            <CbCardHeader Title="Measurable Keys to Tonight's Game" />
+            <CbCardBody>
+                <div class="dna-keys-grid">
+                    <div class="dna-keys-col">
+                        <h4 class="dna-keys-title">@away.TeamAbbreviation Win Conditions</h4>
+                        @foreach (var k in Clash.AwayKeys)
+                        {
+                            <div class="dna-key-item">
+                                <div class="dna-key-top">
+                                    <strong>@k.Title</strong>
+                                    <span class="dna-key-target">@k.TargetDescription</span>
+                                </div>
+                                <p class="dna-key-ctx">@k.BackingContext</p>
+                            </div>
+                        }
+                    </div>
+                    <div class="dna-keys-col">
+                        <h4 class="dna-keys-title">@home.TeamAbbreviation Win Conditions</h4>
+                        @foreach (var k in Clash.HomeKeys)
+                        {
+                            <div class="dna-key-item">
+                                <div class="dna-key-top">
+                                    <strong>@k.Title</strong>
+                                    <span class="dna-key-target">@k.TargetDescription</span>
+                                </div>
+                                <p class="dna-key-ctx">@k.BackingContext</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </CbCardBody>
+        </CbCard>
+    </div>
+}
+
+@code {
+    [Parameter] public MatchupDnaClashDto? Clash { get; set; }
+
+    private static CbVariant GetVolatilityVariant(double score) =>
+        score >= 65 ? CbVariant.Warning : score >= 45 ? CbVariant.Info : CbVariant.Success;
+
+    private static string GetPctClass(double pct) =>
+        pct >= 72 ? "is-elite" : pct <= 28 ? "is-weak" : "is-mid";
+
+    private static string FormatSigned(double val) => val >= 0 ? $"+{val:0.1}" : $"{val:0.1}";
+}

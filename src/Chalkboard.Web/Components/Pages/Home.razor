@@ -1,347 +1,313 @@
 ﻿@page "/"
+@page "/today"
+@using Chalkboard.Core.Common
+@using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
-@using Chalkboard.Data.Ingestion
-@using Chalkboard.Data.Nba
-@inject DailyHubService DailyHubService
-@inject TeamStatsService TeamStatsService
-@inject NbaDataIngestionService IngestionService
+@using Chalkboard.Data.Dna
+@using Chalkboard.Web.State
+@inject TeamDnaService DnaService
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
+@inject NavigationManager Navigation
 
-@if (SportState.IsNhl)
+<PageTitle>Tonight's Slate — Chalkboard (@SportState.ActiveSport.DisplayName())</PageTitle>
+
+<CbPageHeader Title="@($"{SportState.ActiveSport.DisplayName()} — Tonight's Slate")"
+              Subtitle="Data-backed Team DNA, injury & B2B-adjusted predictions, style-clash alerts, and next-day autopsies.">
+    <Badges>
+        @if (_slate is not null)
+        {
+            <CbBadge Variant="CbVariant.Primary">@_slate.SelectedDate</CbBadge>
+            <CbBadge Variant="CbVariant.Neutral">@_slate.Games.Count games</CbBadge>
+            <CbBadge Variant="CbVariant.Warning">★ @_slate.FavoriteTeamAbbreviation</CbBadge>
+        }
+    </Badges>
+</CbPageHeader>
+
+<div class="tonight-toolbar">
+    <div class="tonight-date-controls">
+        @if (_slate is not null && _slate.AvailableDates.Count > 0)
+        {
+            <label class="tonight-date-label">
+                <span>Slate Date</span>
+                <select class="cb-native-select" value="@_slate.SelectedDate" @onchange="OnDateChanged">
+                    @foreach (var d in _slate.AvailableDates)
+                    {
+                        <option value="@d">@d</option>
+                    }
+                </select>
+            </label>
+        }
+    </div>
+
+    <div class="tonight-layout-toggle" role="group" aria-label="Slate layout mode">
+        <CbButton Variant="@(_layout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
+                  Size="CbSize.Sm"
+                  OnClick="@(() => _layout = TonightSlateLayout.FavoriteSpotlight)">
+            ★ Favorite Spotlight + Slate
+        </CbButton>
+        <CbButton Variant="@(_layout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
+                  Size="CbSize.Sm"
+                  OnClick="@(() => _layout = TonightSlateLayout.ChronologicalList)">
+            🕒 Chronological List
+        </CbButton>
+    </div>
+</div>
+
+@if (_loading)
 {
-    <NhlHomeView />
+    <CbCard><CbCardBody><p class="tonight-muted">Computing Team DNA &amp; matchup clashes for tonight's slate...</p></CbCardBody></CbCard>
+}
+else if (_error is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Unable to load Tonight's Slate">@_error</CbCallout>
+}
+else if (_slate is null || _slate.Games.Count == 0)
+{
+    <CbCallout Variant="CbVariant.Info" Title="No games found for this date">
+        Run the @(SportState.IsNhl ? "NHL" : "NBA") scraper from <a href="/settings">Settings</a> or choose another date from the dropdown above.
+    </CbCallout>
 }
 else
 {
-<PageTitle>Today on Chalkboard — NBA Visual Intelligence</PageTitle>
+    var favGame = _layout == TonightSlateLayout.FavoriteSpotlight
+        ? _slate.Games.FirstOrDefault(g => g.InvolvesFavoriteTeam)
+        : null;
 
-<CbPageHeader Title="Today on Chalkboard"
-              Subtitle="Your daily NBA command center: Tonight's Matchup Blueprint, Last Night's Game DNA, and the league slate.">
-    <Badges>
-        @if (_hub is not null)
-        {
-            <CbBadge Variant="CbVariant.Success">@_hub.FocusTeamAbbreviation @_hub.FocusTeamRecord</CbBadge>
-            @if (_hub.FocusConferenceRank > 0)
-            {
-                <CbBadge Variant="CbVariant.Info">#@_hub.FocusConferenceRank @_hub.FocusConference</CbBadge>
-            }
-            @if (!string.IsNullOrWhiteSpace(_hub.FocusStreak) && _hub.FocusStreak != "—")
-            {
-                <CbBadge Variant="CbVariant.Neutral">Streak @_hub.FocusStreak</CbBadge>
-            }
-        }
-    </Badges>
-    <Actions>
-        @if (_teamOptions.Count > 0)
-        {
-            <select class="cb-hub-team-select"
-                    aria-label="Focus team"
-                    value="@_selectedTeamAbbr"
-                    @onchange="OnTeamChangedAsync">
-                @foreach (var t in _teamOptions)
-                {
-                    <option value="@t.Abbreviation">@t.Abbreviation — @t.Nickname (@t.Wins-@t.Losses)</option>
-                }
-            </select>
-        }
-        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
-            @(_isIngesting ? "Ingesting..." : "Refresh Data")
-        </CbButton>
-    </Actions>
-</CbPageHeader>
+    var listGames = favGame is not null
+        ? _slate.Games.Where(g => g.GameId != favGame.GameId).ToList()
+        : _slate.Games.ToList();
 
-@if (_errorMessage is not null)
-{
-    <CbCallout Variant="CbVariant.Danger" Title="Daily Hub unavailable">
-        @_errorMessage
-    </CbCallout>
-}
-else if (_isLoading)
-{
-    <CbCard>
-        <CbCardBody>
-            <p class="cb-hub-muted">Loading daily NBA loop for @_selectedTeamAbbr...</p>
-        </CbCardBody>
-    </CbCard>
-}
-else if (_hub is not null)
-{
-    <div class="cb-daily-hub">
-        <!-- 2-Card Daily Brief Strip (Both halves of the loop visible immediately) -->
-        <div class="cb-brief-strip">
-            <!-- Tonight Brief -->
-            <button type="button"
-                    class="cb-brief-card @(_activeLoopTab == "tonight" ? "is-active" : "")"
-                    @onclick="@(() => _activeLoopTab = "tonight")">
-                <div class="cb-brief-top">
-                    <span class="cb-brief-eyebrow">Tonight • Pre-Game Blueprint</span>
-                    @if (_hub.TonightGame is not null)
-                    {
-                        <span class="cb-brief-pill is-info">
-                            @_hub.TonightGame.Prediction.FavoredTeamAbbreviation @_hub.TonightGame.Prediction.FavoriteWinProbabilityPct.ToString("0")%
-                        </span>
-                    }
-                </div>
-
-                @if (_hub.TonightGame is not null)
-                {
-                    var ng = _hub.TonightGame;
-                    <div class="cb-brief-headline">
-                        @if (ng.FavoriteIsHome)
+    @if (favGame is not null)
+    {
+        var pred = favGame.Clash.Prediction;
+        <section class="tonight-spotlight">
+            <div class="tonight-section-label">★ Favorite Team Spotlight — @_slate.FavoriteTeamAbbreviation</div>
+            <a class="tonight-hero-card" href="@BuildGameUrl(favGame.GameId)">
+                <div class="tonight-hero-top">
+                    <div class="tonight-hero-time">
+                        @if (favGame.IsCompleted)
                         {
-                            <CbAbbr Term="@ng.FavoriteTeam.Abbreviation" /> <text>vs</text> <CbAbbr Term="@ng.OpponentTeam.Abbreviation" />
+                            <CbBadge Variant="CbVariant.Success">Final</CbBadge>
+                        }
+                        else if (favGame.IsLive)
+                        {
+                            <CbBadge Variant="CbVariant.Danger">LIVE</CbBadge>
                         }
                         else
                         {
-                            <CbAbbr Term="@ng.FavoriteTeam.Abbreviation" /> <text>@@</text> <CbAbbr Term="@ng.OpponentTeam.Abbreviation" />
+                            <span class="tonight-clock">@FormatTime(favGame)</span>
                         }
-                        <span class="cb-brief-subdate">
-                            @GameTimeFormatter.FormatGameDate(ng.GameTimeUtc, ng.GameDate, Preferences.TimeZoneId) • @GameTimeFormatter.FormatTipoff(ng.GameTimeUtc, ng.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)
-                        </span>
+                        @if (!string.IsNullOrWhiteSpace(favGame.Broadcaster))
+                        {
+                            <span class="tonight-tv">@favGame.Broadcaster</span>
+                        }
                     </div>
-                    <div class="cb-brief-foot">
-                        @(ng.Blueprint?.SpatialPredictionSummary ?? "Spatial matchup & quarter wave ready")
+                    <div class="tonight-hero-badges">
+                        <CbBadge Variant="@GetVolatilityVariant(pred.VolatilityScore)">@pred.VolatilityLabel</CbBadge>
+                        @if (favGame.Autopsy is not null)
+                        {
+                            <CbBadge Variant="@(favGame.Autopsy.WasUpset ? CbVariant.Warning : favGame.Autopsy.PredictionCorrect ? CbVariant.Success : CbVariant.Info)">
+                                @(favGame.Autopsy.WasUpset ? "Upset ⚡" : favGame.Autopsy.PredictionCorrect ? "Script Held ✅" : "Toss-Up Flip")
+                            </CbBadge>
+                        }
+                        <span class="tonight-open-cta">@(favGame.IsCompleted ? "Open Autopsy →" : "Open War Room →")</span>
                     </div>
-                }
-                else
-                {
-                    <div class="cb-brief-headline">No upcoming game scheduled</div>
-                    <div class="cb-brief-foot">Run schedule scraper or switch focus team above.</div>
-                }
-            </button>
-
-            <!-- Last Night Brief -->
-            <button type="button"
-                    class="cb-brief-card @(_activeLoopTab == "lastnight" ? "is-active" : "")"
-                    @onclick="@(() => _activeLoopTab = "lastnight")">
-                <div class="cb-brief-top">
-                    <span class="cb-brief-eyebrow">Last Night • Post-Game DNA</span>
-                    @if (_hub.LastNightGame?.GameDna is not null)
-                    {
-                        <span class="cb-brief-pill is-verdict">@_hub.LastNightGame.GameDna.ProcessLuck.VerdictBadge</span>
-                    }
                 </div>
 
-                @if (_hub.LastNightGame is not null)
-                {
-                    var lg = _hub.LastNightGame.Game;
-                    <div class="cb-brief-headline">
-                        <CbAbbr Term="@lg.AwayTeamAbbreviation" /> @lg.AwayScore @@ <CbAbbr Term="@lg.HomeTeamAbbreviation" /> @lg.HomeScore
-                        <span class="cb-brief-subdate">@lg.GameDate</span>
-                    </div>
-                    <div class="cb-brief-foot">
-                        @if (_hub.LastNightGame.GameDna is not null)
+                <div class="tonight-hero-matchup">
+                    <div class="tonight-hero-team">
+                        <div class="tonight-team-line">
+                            <span class="tonight-abbr">@favGame.AwayTeam</span>
+                            <span class="tonight-rec">@favGame.AwayRecord</span>
+                            @if (favGame.AwayIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
+                            @if (favGame.AwayInjuryCount > 0) { <span class="tonight-flag inj">@favGame.AwayInjuryCount INJ</span> }
+                        </div>
+                        <div class="tonight-dna-tagline">@favGame.Clash.AwayDna.SummaryTagline</div>
+                        @if (favGame.AwayScore.HasValue)
                         {
-                            <CbRichStatText Text="@_hub.LastNightGame.GameDna.ProcessLuck.VerdictDetail" />
+                            <div class="tonight-hero-score">@favGame.AwayScore</div>
+                        }
+                    </div>
+
+                    <div class="tonight-hero-center">
+                        <div class="tonight-vs">@@</div>
+                        <div class="tonight-prob-pill">
+                            <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.1}%")</strong>
+                            <span>(@($"{Math.Abs(pred.ProjectedHomeMargin):0.1}") @pred.MarginUnit)</span>
+                        </div>
+                        <div class="tonight-mini-bar">
+                            <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>
+                            <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%")"></div>
+                        </div>
+                    </div>
+
+                    <div class="tonight-hero-team right">
+                        <div class="tonight-team-line right">
+                            @if (favGame.HomeInjuryCount > 0) { <span class="tonight-flag inj">@favGame.HomeInjuryCount INJ</span> }
+                            @if (favGame.HomeIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
+                            <span class="tonight-rec">@favGame.HomeRecord</span>
+                            <span class="tonight-abbr">@favGame.HomeTeam</span>
+                        </div>
+                        <div class="tonight-dna-tagline">@favGame.Clash.HomeDna.SummaryTagline</div>
+                        @if (favGame.HomeScore.HasValue)
+                        {
+                            <div class="tonight-hero-score">@favGame.HomeScore</div>
+                        }
+                    </div>
+                </div>
+
+                @if (favGame.Clash.LookOutForAlerts.Count > 0)
+                {
+                    <div class="tonight-hero-alerts">
+                        @foreach (var alert in favGame.Clash.LookOutForAlerts.Take(2))
+                        {
+                            <div class="tonight-alert-chip">
+                                <strong>@alert.Title (@alert.AdvantageTeam):</strong> @alert.Detail
+                            </div>
+                        }
+                    </div>
+                }
+            </a>
+        </section>
+    }
+
+    <section class="tonight-list-section">
+        <div class="tonight-section-label">
+            @(favGame is not null ? "Rest of Tonight's Slate (Ordered by Start Time)" : "All Games (Ordered by Start Time)")
+        </div>
+
+        <div class="tonight-slate-list">
+            @foreach (var g in listGames)
+            {
+                var pred = g.Clash.Prediction;
+                var topAlert = g.Clash.LookOutForAlerts.FirstOrDefault();
+                <a class="tonight-game-row @(g.InvolvesFavoriteTeam ? "is-favorite" : "")" href="@BuildGameUrl(g.GameId)">
+                    <div class="trow-time">
+                        @if (g.IsCompleted)
+                        {
+                            <span class="trow-status final">FINAL</span>
+                        }
+                        else if (g.IsLive)
+                        {
+                            <span class="trow-status live">LIVE</span>
                         }
                         else
                         {
-                            <span>@lg.EventCount <CbAbbr Term="PBP" /> events analyzed</span>
+                            <span class="trow-clock">@FormatTime(g)</span>
+                        }
+                        @if (g.InvolvesFavoriteTeam)
+                        {
+                            <span class="trow-fav-star">★ FAV</span>
                         }
                     </div>
-                }
-                else
-                {
-                    <div class="cb-brief-headline">No concluded game found</div>
-                    <div class="cb-brief-foot">Ingest scraped NBA data to inspect Game DNA.</div>
-                }
-            </button>
-        </div>
 
-        <!-- Active Visual Stage -->
-        @if (_activeLoopTab == "tonight" && _hub.TonightGame?.Blueprint is not null)
-        {
-            <div class="cb-stage-header">
-                <div>
-                    <span class="cb-stage-eyebrow">Matchup Blueprint</span>
-                    <h2 class="cb-stage-title">
-                        @(_hub.TonightGame.FavoriteIsHome
-                            ? $"{_hub.TonightGame.FavoriteTeam.FullName} vs {_hub.TonightGame.OpponentTeam.FullName}"
-                            : $"{_hub.TonightGame.FavoriteTeam.FullName} @ {_hub.TonightGame.OpponentTeam.FullName}")
-                    </h2>
-                </div>
-                <CbButton Href="/game-prep" Variant="CbVariant.Default" Size="CbSize.Sm">
-                    Full Game Prep ↗
-                </CbButton>
-            </div>
-
-            <MatchupBlueprintPanel Blueprint="@_hub.TonightGame.Blueprint" />
-        }
-        else if (_hub.LastNightGame?.GameDna is not null)
-        {
-            var lg = _hub.LastNightGame.Game;
-            <div class="cb-stage-header">
-                <div>
-                    <span class="cb-stage-eyebrow">30-Second Visual Storyboard</span>
-                    <h2 class="cb-stage-title">
-                        @lg.AwayTeamAbbreviation @lg.AwayScore @@ @lg.HomeTeamAbbreviation @lg.HomeScore (@lg.GameDate)
-                    </h2>
-                </div>
-                <div class="cb-stage-actions">
-                    <CbButton Href="@($"/games/{lg.GameId}")" Variant="CbVariant.Default" Size="CbSize.Sm">
-                        Full Game Breakdown ↗
-                    </CbButton>
-                    <CbButton Href="@($"/film-study/{lg.GameId}")" Variant="CbVariant.Primary" Size="CbSize.Sm">
-                        Film Study ↗
-                    </CbButton>
-                </div>
-            </div>
-
-            <GameDnaPanel GameDna="@_hub.LastNightGame.GameDna" />
-        }
-
-        <!-- League Slate Strip -->
-        <div class="cb-slate-grid">
-            <CbCard>
-                <CbCardHeader Title="Recent League Results">
-                    <Actions>
-                        <CbButton Href="/games" Variant="CbVariant.Ghost" Size="CbSize.Sm">All Games ↗</CbButton>
-                    </Actions>
-                </CbCardHeader>
-                <CbCardBody>
-                    @if (_hub.RecentLeagueGames.Count == 0)
-                    {
-                        <p class="cb-hub-muted">No concluded games ingested yet.</p>
-                    }
-                    else
-                    {
-                        <div class="cb-slate-items">
-                            @foreach (var g in _hub.RecentLeagueGames)
-                            {
-                                <a class="cb-slate-pill @(g.InvolvesFocusTeam ? "is-focus" : "")"
-                                   href="@($"/games/{g.GameId}")">
-                                    <span class="cb-slate-match">
-                                        <strong><CbAbbr Term="@g.AwayTeam" /> @g.AwayScore</strong> @@ <strong><CbAbbr Term="@g.HomeTeam" /> @g.HomeScore</strong>
-                                    </span>
-                                    <span class="cb-slate-meta">
-                                        @g.GameDate
-                                        @if (g.ClutchEvents > 0)
-                                        {
-                                            <span class="cb-clutch-chip">Clutch</span>
-                                        }
-                                    </span>
-                                </a>
-                            }
+                    <div class="trow-matchup">
+                        <div class="trow-teams">
+                            <span class="trow-team">
+                                <strong>@g.AwayTeam</strong>
+                                <small>@g.AwayRecord</small>
+                                @if (g.AwayScore.HasValue) { <span class="trow-score">@g.AwayScore</span> }
+                                @if (g.AwayIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
+                                @if (g.AwayInjuryCount > 0) { <span class="tonight-flag inj">@g.AwayInjuryCount INJ</span> }
+                            </span>
+                            <span class="trow-at">@@</span>
+                            <span class="trow-team">
+                                <strong>@g.HomeTeam</strong>
+                                <small>@g.HomeRecord</small>
+                                @if (g.HomeScore.HasValue) { <span class="trow-score">@g.HomeScore</span> }
+                                @if (g.HomeIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
+                                @if (g.HomeInjuryCount > 0) { <span class="tonight-flag inj">@g.HomeInjuryCount INJ</span> }
+                            </span>
                         </div>
-                    }
-                </CbCardBody>
-            </CbCard>
-
-            <CbCard>
-                <CbCardHeader Title="Upcoming League Mismatches">
-                    <Actions>
-                        <CbButton Href="/games" Variant="CbVariant.Ghost" Size="CbSize.Sm">Schedule ↗</CbButton>
-                    </Actions>
-                </CbCardHeader>
-                <CbCardBody>
-                    @if (_hub.UpcomingLeagueGames.Count == 0)
-                    {
-                        <p class="cb-hub-muted">No upcoming games scheduled.</p>
-                    }
-                    else
-                    {
-                        <div class="cb-slate-items">
-                            @foreach (var u in _hub.UpcomingLeagueGames)
-                            {
-                                <a class="cb-slate-pill @(u.InvolvesFocusTeam ? "is-focus" : "")"
-                                   href="@($"/games/{u.GameId}")">
-                                    <span class="cb-slate-match">
-                                        <strong><CbAbbr Term="@u.AwayTeam" /> @@ <CbAbbr Term="@u.HomeTeam" /></strong>
-                                        <span class="cb-slate-time">
-                                            @GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId) • @GameTimeFormatter.FormatTipoff(u.GameTimeUtc, u.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)
-                                        </span>
-                                    </span>
-                                    @if (!string.IsNullOrWhiteSpace(u.TopMismatchBadge))
-                                    {
-                                        <span class="cb-mismatch-chip">@u.TopMismatchBadge</span>
-                                    }
-                                </a>
-                            }
+                        <div class="trow-dna">
+                            <span>@g.AwayTeam: @g.Clash.AwayDna.SummaryTagline</span>
+                            <span class="trow-dot">•</span>
+                            <span>@g.HomeTeam: @g.Clash.HomeDna.SummaryTagline</span>
                         </div>
-                    }
-                </CbCardBody>
-            </CbCard>
+                        @if (topAlert is not null)
+                        {
+                            <div class="trow-alert">
+                                ⚡ <strong>@topAlert.Title</strong> (@topAlert.AdvantageTeam): @topAlert.Detail
+                            </div>
+                        }
+                    </div>
+
+                    <div class="trow-pred">
+                        <div class="trow-prob">
+                            <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.0}%")</strong>
+                            <small>@($"{Math.Abs(pred.ProjectedHomeMargin):0.1}") @pred.MarginUnit</small>
+                        </div>
+                        <div class="trow-mini-bar">
+                            <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>
+                            <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%")"></div>
+                        </div>
+                        <div class="trow-vol">@pred.VolatilityLabel</div>
+                        @if (g.Autopsy is not null)
+                        {
+                            <div class="trow-verdict @(g.Autopsy.WasUpset ? "upset" : g.Autopsy.PredictionCorrect ? "held" : "flip")">
+                                @(g.Autopsy.WasUpset ? "Upset ⚡" : g.Autopsy.PredictionCorrect ? "Held ✅" : "Flip")
+                            </div>
+                        }
+                    </div>
+                </a>
+            }
         </div>
-    </div>
-}
+    </section>
 }
 
 @code {
-    private DailyHubDto? _hub;
-    private IReadOnlyList<TeamSeasonStatDto> _teamOptions = [];
-    private string _selectedTeamAbbr = string.Empty;
-    private string _activeLoopTab = "tonight";
-    private bool _isLoading = true;
-    private bool _isIngesting;
-    private string? _errorMessage;
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateQuery { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    private TonightSlateDto? _slate;
+    private TonightSlateLayout _layout;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
     {
-        if (SportState.IsNhl) return;
-        _selectedTeamAbbr = Preferences.DefaultTeamAbbreviation;
-        var teamsRes = await TeamStatsService.QueryTeamStatsAsync(new TeamStatsQuery());
-        if (teamsRes.TryGetValue(out var ts))
-        {
-            _teamOptions = ts.Teams.OrderBy(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase).ToList();
-        }
-
-        await LoadHubAsync();
+        _layout = Preferences.TonightSlateLayout;
+        await LoadSlateAsync();
     }
 
-    private async Task OnTeamChangedAsync(ChangeEventArgs args)
+    private async Task LoadSlateAsync()
     {
-        var next = args.Value?.ToString()?.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(next) || string.Equals(next, _selectedTeamAbbr, StringComparison.OrdinalIgnoreCase))
+        _loading = true;
+        _error = null;
+        var res = await DnaService.GetTonightSlateAsync(SportState.ActiveSport, DateQuery);
+        if (res.TryGetValue(out var slate))
         {
-            return;
+            _slate = slate;
+            _layout = slate.PreferredLayout;
         }
-
-        _selectedTeamAbbr = next;
-        await LoadHubAsync();
+        else
+        {
+            _error = res.TryGetError(out var err) ? err.Description : "Failed to load Tonight's Slate.";
+        }
+        _loading = false;
     }
 
-    private async Task LoadHubAsync()
+    private void OnDateChanged(ChangeEventArgs e)
     {
-        _isLoading = true;
-        _errorMessage = null;
-
-        var res = await DailyHubService.GetDailyHubAsync(_selectedTeamAbbr);
-        if (res.TryGetValue(out var hub))
+        var next = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(next))
         {
-            _hub = hub;
-            if (_hub.TonightGame?.Blueprint is null && _hub.LastNightGame?.GameDna is not null)
-            {
-                _activeLoopTab = "lastnight";
-            }
-            else if (_hub.TonightGame?.Blueprint is not null)
-            {
-                _activeLoopTab = "tonight";
-            }
+            Navigation.NavigateTo($"/?date={Uri.EscapeDataString(next)}");
         }
-        else if (res.TryGetError(out var err))
-        {
-            _errorMessage = err.Description;
-        }
-
-        _isLoading = false;
     }
 
-    private async Task IngestNowAsync()
+    private string BuildGameUrl(string gameId)
     {
-        _isIngesting = true;
-        _errorMessage = null;
-
-        var res = await IngestionService.IngestAsync();
-        if (res.TryGetError(out var err))
-        {
-            _errorMessage = err.Description;
-            _isIngesting = false;
-            return;
-        }
-
-        _isIngesting = false;
-        await LoadHubAsync();
+        var currentRel = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        var sport = SportState.IsNhl ? "nhl" : "nba";
+        return $"/game/{Uri.EscapeDataString(gameId)}?sport={sport}&from={Uri.EscapeDataString(currentRel)}";
     }
+
+    private string FormatTime(TonightSlateGameItemDto g) =>
+        GameTimeFormatter.FormatTipoff(g.GameTimeUtc, g.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock);
+
+    private static CbVariant GetVolatilityVariant(double score) =>
+        score >= 65 ? CbVariant.Warning : score >= 45 ? CbVariant.Info : CbVariant.Success;
 }
