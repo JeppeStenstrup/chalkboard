@@ -14,6 +14,7 @@ from .fetchers import (
     fetch_playtypes,
     fetch_schedule,
     fetch_shots,
+    fetch_team_dna_stats,
     fetch_teams_and_players,
 )
 from .fetchers.nhl import (
@@ -64,6 +65,8 @@ def run_once(config: ScraperConfig) -> None:
                 fetch_player_stats(config, requester, manifest)
             if "passing" in config.jobs:
                 fetch_passing_stats(config, requester, manifest)
+            if "team_dna" in config.jobs:
+                fetch_team_dna_stats(config, requester, manifest)
             if "schedule" in config.jobs:
                 fetch_schedule(config, requester, manifest)
             if "injuries" in config.jobs:

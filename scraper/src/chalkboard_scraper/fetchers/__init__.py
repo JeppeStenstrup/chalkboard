@@ -7,6 +7,7 @@ from .player_stats import fetch_player_stats
 from .playtypes import fetch_playtypes
 from .schedule import fetch_schedule
 from .shots import fetch_shots
+from .team_dna import fetch_team_dna_stats
 from .teams import fetch_teams_and_players
 
 __all__ = [
@@ -16,6 +17,7 @@ __all__ = [
     "fetch_games_and_pbp",
     "fetch_player_stats",
     "fetch_passing_stats",
+    "fetch_team_dna_stats",
     "fetch_schedule",
     "fetch_injuries",
 ]
