@@ -7,18 +7,21 @@ from pathlib import Path
 import os
 
 ALL_JOBS = ("teams", "shots", "playtypes", "pbp", "player_stats", "passing", "schedule", "injuries")
+NHL_JOBS = ("teams", "schedule", "player_stats", "pbp")
+SUPPORTED_SPORTS = ("nba", "nhl")
 
 
 @dataclass(slots=True)
 class ScraperConfig:
     """Runtime settings for a scraper invocation."""
 
+    sport: str = "nba"
     season: str = "2024-25"
     season_type: str = "Regular Season"
     output_dir: Path = field(default_factory=lambda: Path("data/nba"))
     state_file: Path | None = None
     jobs: tuple[str, ...] = ALL_JOBS
-    teams: tuple[str, ...] = ()  # Empty means all 30 NBA teams
+    teams: tuple[str, ...] = ()  # Empty means all teams
     max_games: int = 20
     request_delay_seconds: float = 0.8
     timeout_seconds: int = 30

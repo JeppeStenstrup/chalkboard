@@ -16,6 +16,12 @@ from .fetchers import (
     fetch_shots,
     fetch_teams_and_players,
 )
+from .fetchers.nhl import (
+    fetch_nhl_pbp_and_replays,
+    fetch_nhl_player_stats,
+    fetch_nhl_schedule_and_games,
+    fetch_nhl_teams_and_players,
+)
 from .http_client import RateLimitedRequester
 from .storage import ExportManifest, SyncState
 
@@ -35,34 +41,60 @@ def run_once(config: ScraperConfig) -> None:
     )
 
     logger.info(
-        "Starting scrape cycle: jobs=%s season=%s output=%s",
+        "Starting %s scrape cycle: jobs=%s season=%s output=%s",
+        config.sport.upper(),
         ",".join(config.jobs),
         config.season,
         config.output_dir,
     )
 
     try:
-        if "teams" in config.jobs:
-            fetch_teams_and_players(config, requester, manifest)
-        if "shots" in config.jobs:
-            fetch_shots(config, requester, manifest)
-        if "playtypes" in config.jobs:
-            fetch_playtypes(config, requester, manifest)
-        if "pbp" in config.jobs:
-            fetch_games_and_pbp(config, requester, manifest, sync_state)
-        if "player_stats" in config.jobs:
-            fetch_player_stats(config, requester, manifest)
-        if "passing" in config.jobs:
-            fetch_passing_stats(config, requester, manifest)
-        if "schedule" in config.jobs:
-            fetch_schedule(config, requester, manifest)
-        if "injuries" in config.jobs:
-            fetch_injuries(config, requester, manifest)
+        if config.sport == "nhl":
+            _run_nhl_jobs(config, requester, manifest, sync_state)
+        else:
+            if "teams" in config.jobs:
+                fetch_teams_and_players(config, requester, manifest)
+            if "shots" in config.jobs:
+                fetch_shots(config, requester, manifest)
+            if "playtypes" in config.jobs:
+                fetch_playtypes(config, requester, manifest)
+            if "pbp" in config.jobs:
+                fetch_games_and_pbp(config, requester, manifest, sync_state)
+            if "player_stats" in config.jobs:
+                fetch_player_stats(config, requester, manifest)
+            if "passing" in config.jobs:
+                fetch_passing_stats(config, requester, manifest)
+            if "schedule" in config.jobs:
+                fetch_schedule(config, requester, manifest)
+            if "injuries" in config.jobs:
+                fetch_injuries(config, requester, manifest)
     finally:
         # Always persist whatever progress completed so partial runs are resumable.
         sync_state.save(state_path)
         manifest_path = manifest.save()
         logger.info("Updated manifest at %s (%d files tracked)", manifest_path, len(manifest.entries))
+
+
+def _run_nhl_jobs(
+    config: ScraperConfig,
+    requester: RateLimitedRequester,
+    manifest: ExportManifest,
+    sync_state: SyncState,
+) -> None:
+    team_abbrs: list[str] = list(config.teams)
+    if "teams" in config.jobs or not team_abbrs:
+        teams, _ = fetch_nhl_teams_and_players(config, requester, manifest)
+        team_abbrs = [t["abbreviation"] for t in teams]
+
+    completed_games: list[dict] = []
+    if "schedule" in config.jobs or "pbp" in config.jobs:
+        _, completed_games = fetch_nhl_schedule_and_games(config, requester, manifest, team_abbrs)
+
+    if "player_stats" in config.jobs:
+        fetch_nhl_player_stats(config, requester, manifest, team_abbrs)
+
+    if "pbp" in config.jobs and completed_games:
+        fetch_nhl_pbp_and_replays(config, requester, manifest, sync_state, completed_games)
 
 
 def run_loop(config: ScraperConfig) -> None:

@@ -7,14 +7,20 @@ import logging
 from pathlib import Path
 import sys
 
-from .config import ALL_JOBS, ScraperConfig
+from .config import ALL_JOBS, NHL_JOBS, SUPPORTED_SPORTS, ScraperConfig
 from .runner import run_loop
 
 
 def build_parser(defaults: ScraperConfig) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="chalkboard-scraper",
-        description="Fetch NBA teams, shot charts, Synergy play-types, and play-by-play logs into JSON.",
+        description="Fetch NBA or NHL teams, schedules, stats, shot charts, and play-by-play logs into JSON.",
+    )
+    parser.add_argument(
+        "--sport",
+        choices=list(SUPPORTED_SPORTS),
+        default=defaults.sport,
+        help="Sport to scrape: nba or nhl (default: nba).",
     )
     parser.add_argument(
         "--jobs",
@@ -92,8 +98,11 @@ def build_parser(defaults: ScraperConfig) -> argparse.ArgumentParser:
 def parse_config(argv: list[str] | None = None) -> ScraperConfig:
     defaults = ScraperConfig.from_env_defaults()
     args = build_parser(defaults).parse_args(argv)
-    jobs = ALL_JOBS if "all" in args.jobs else tuple(dict.fromkeys(args.jobs))
+    sport = args.sport.lower()
+    default_jobs = NHL_JOBS if sport == "nhl" else ALL_JOBS
+    jobs = default_jobs if "all" in args.jobs else tuple(dict.fromkeys(args.jobs))
     return ScraperConfig(
+        sport=sport,
         season=args.season,
         season_type=args.season_type,
         output_dir=args.output_dir,
