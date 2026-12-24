@@ -388,17 +388,17 @@
                                rel="noopener noreferrer">
                                 <strong>@p.PlayerName</strong>
                             </a>
-                            <span>@p.GamesPlayed GP</span>
+                            <span>@p.GamesPlayed <CbAbbr Term="GP" /></span>
                         </div>
                         <div class="cb-hub-mini-mid">
-                            <strong>@p.PtsPerGame.ToString("0.0")</strong> PTS •
-                            <strong>@p.RebPerGame.ToString("0.0")</strong> REB •
-                            <strong>@p.AstPerGame.ToString("0.0")</strong> AST
+                            <strong>@p.PtsPerGame.ToString("0.0")</strong> <CbAbbr Term="PTS" /> •
+                            <strong>@p.RebPerGame.ToString("0.0")</strong> <CbAbbr Term="REB" /> •
+                            <strong>@p.AstPerGame.ToString("0.0")</strong> <CbAbbr Term="AST" />
                         </div>
                         <div class="cb-hub-mini-foot">
-                            <span>TS @p.TsPct.ToString("0.0")%</span>
+                            <span><CbAbbr Term="TS" /> @p.TsPct.ToString("0.0")%</span>
                             <span class="@(p.PlusMinusPerGame >= 0 ? "cb-pos" : "cb-neg")">
-                                @FormatSigned(p.PlusMinusPerGame) +/-
+                                @FormatSigned(p.PlusMinusPerGame) <CbAbbr Term="+/-" />
                             </span>
                         </div>
                     </div>
@@ -410,11 +410,11 @@
     private static RenderFragment RenderStatTile(string label, string value, string sub, string valueCss = "") => __builder =>
     {
         <div class="cb-hub-stat-tile">
-            <span class="cb-hub-stat-label">@label</span>
+            <span class="cb-hub-stat-label"><CbRichStatText Text="@label" /></span>
             <span class="cb-hub-stat-val @valueCss">@value</span>
             @if (!string.IsNullOrWhiteSpace(sub))
             {
-                <span class="cb-hub-stat-sub">@sub</span>
+                <span class="cb-hub-stat-sub"><CbRichStatText Text="@sub" /></span>
             }
         </div>
     };
@@ -434,7 +434,7 @@
         var diffText = Math.Abs(diff) < 0.05 ? "Even vs season" : $"{(diff > 0 ? $"+{diff:0.0}" : $"{diff:0.0}")}{suffix} vs season";
 
         <div class="cb-hub-stat-tile">
-            <span class="cb-hub-stat-label">@label</span>
+            <span class="cb-hub-stat-label"><CbRichStatText Text="@label" /></span>
             <span class="cb-hub-stat-val">@valText</span>
             <span class="cb-hub-stat-sub @diffCss">@diffText</span>
         </div>

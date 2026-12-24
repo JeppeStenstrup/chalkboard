@@ -1,0 +1,206 @@
+@using Chalkboard.Core.Court
+@using Chalkboard.Core.Nba
+@using Chalkboard.Components
+
+<div class="cb-cc-card">
+    <div class="cb-cc-head">
+        <div>
+            <span class="cb-cc-eyebrow">Spatial Mismatch Court</span>
+            <h4 class="cb-cc-title">
+                @if (ActiveClash is not null)
+                {
+                    <span><CbAbbr Term="@ActiveClash.AttackingTeam" /> <CbAbbr Term="Off" /> vs <CbAbbr Term="@ActiveClash.DefendingTeam" /> <CbAbbr Term="Def" /></span>
+                }
+                else
+                {
+                    <span>Clash Court</span>
+                }
+            </h4>
+        </div>
+
+        <div class="cb-cc-controls">
+            <div class="cb-cc-flip" role="tablist" aria-label="Court matchup direction">
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(!_flipped)"
+                        class="cb-cc-flip-btn @(!_flipped ? "active" : "")"
+                        @onclick="@(() => SetFlipped(false))">
+                    <CbAbbr Term="@FavoriteTeam" /> <CbAbbr Term="Off" />
+                </button>
+                <button type="button"
+                        role="tab"
+                        aria-selected="@_flipped"
+                        class="cb-cc-flip-btn @(_flipped ? "active" : "")"
+                        @onclick="@(() => SetFlipped(true))">
+                    <CbAbbr Term="@OpponentTeam" /> <CbAbbr Term="Off" />
+                </button>
+            </div>
+            <button type="button"
+                    class="cb-cc-theme-btn"
+                    title="Toggle Chalkboard / Hardwood"
+                    @onclick="ToggleTheme">
+                @(_theme == CourtTheme.Chalkboard ? "Hardwood" : "Chalk")
+            </button>
+        </div>
+    </div>
+
+    @if (ActiveClash is null)
+    {
+        <p class="cb-cc-empty">Insufficient PBP shot coordinates for this matchup.</p>
+    }
+    else
+    {
+        <div class="cb-cc-court-wrap">
+            <HalfCourt Theme="@_theme" MarkerPrefix="clash" AriaLabel="@($"{ActiveClash.AttackingTeam} offense vs {ActiveClash.DefendingTeam} defense clash court")">
+                @foreach (var zone in ActiveClash.Zones)
+                {
+                    var geom = GetZoneGeometry(zone.ZoneId);
+                    var isSelected = string.Equals(SelectedZone?.ZoneId, zone.ZoneId, StringComparison.OrdinalIgnoreCase);
+                    var tierCss = GetTierClass(zone.Tier);
+                    var edgeStr = zone.EdgeVsLeaguePct >= 0
+                        ? $"+{zone.EdgeVsLeaguePct:0.0}%"
+                        : $"{zone.EdgeVsLeaguePct:0.0}%";
+                    <g class="cb-clash-zone @tierCss @(isSelected ? "is-selected" : "")"
+                       @onclick="@(() => _selectedZoneId = zone.ZoneId)">
+                        <title>@zone.Label — @zone.Summary</title>
+                        <path d="@geom.Path" class="cb-clash-path" />
+                        <g transform="translate(@geom.BadgeX, @geom.BadgeY)" class="cb-clash-badge">
+                            <rect x="-27" y="-14" width="54" height="28" rx="6" class="cb-clash-pill" />
+                            <text x="0" y="-2" text-anchor="middle" class="cb-clash-edge">@edgeStr</text>
+                            <text x="0" y="10" text-anchor="middle" class="cb-clash-freq">@zone.AttackFreqPct.ToString("0")% fga</text>
+                        </g>
+                    </g>
+                }
+            </HalfCourt>
+        </div>
+
+        <div class="cb-cc-legend">
+            <span class="cb-cc-leg"><i class="is-edge"></i> Exploitable Edge</span>
+            <span class="cb-cc-leg"><i class="is-neutral"></i> Even</span>
+            <span class="cb-cc-leg"><i class="is-wall"></i> Defensive Wall</span>
+            <span class="cb-cc-net @(ActiveClash.NetEdgePtsPer100 >= 0 ? "is-pos" : "is-neg")">
+                <CbAbbr Term="NET" Label="Net" />: @(ActiveClash.NetEdgePtsPer100 >= 0 ? $"+{ActiveClash.NetEdgePtsPer100:0.0}" : $"{ActiveClash.NetEdgePtsPer100:0.0}") <CbAbbr Term="pts/100" />
+            </span>
+        </div>
+
+        @if (SelectedZone is not null)
+        {
+            <div class="cb-cc-inspector">
+                <div class="cb-cc-insp-top">
+                    <strong>@SelectedZone.Label</strong>
+                    <span class="cb-cc-insp-proj">
+                        <CbAbbr Term="Proj" /> <strong>@SelectedZone.ProjectedFgPct.ToString("0.0")%</strong>
+                        <span class="@(SelectedZone.EdgeVsLeaguePct >= 0 ? "is-pos" : "is-neg")">
+                            (@(SelectedZone.EdgeVsLeaguePct >= 0 ? $"+{SelectedZone.EdgeVsLeaguePct:0.0}" : $"{SelectedZone.EdgeVsLeaguePct:0.0}")% <CbAbbr Term="vs lg" />)
+                        </span>
+                    </span>
+                </div>
+                <div class="cb-cc-insp-sub">
+                    <span><CbAbbr Term="@ActiveClash.AttackingTeam" /> <CbAbbr Term="Off" />: <strong>@SelectedZone.AttackFgPct.ToString("0.0")%</strong> (#@SelectedZone.AttackRank • @SelectedZone.AttackFreqPct.ToString("0.0")% <CbAbbr Term="Freq" Label="freq" />)</span>
+                    <span>•</span>
+                    <span><CbAbbr Term="@ActiveClash.DefendingTeam" /> <CbAbbr Term="Def" />: <strong>@SelectedZone.DefenseFgPctAllowed.ToString("0.0")%</strong> allowed (#@SelectedZone.DefenseRank)</span>
+                </div>
+            </div>
+        }
+
+        @if (FavoriteSpatial is not null && OpponentSpatial is not null)
+        {
+            <div class="cb-cc-luck-table" aria-label="Process vs Luck shooting efficiency">
+                <div class="cb-cc-luck-head">
+                    <span>Process vs. Luck (Shot Quality)</span>
+                    <span><CbAbbr Term="eFG%" /></span>
+                    <span><CbAbbr Term="xEFG%" /></span>
+                    <span>Delta</span>
+                </div>
+                @RenderLuckRow(FavoriteSpatial)
+                @RenderLuckRow(OpponentSpatial)
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public CourtClashDto? FavoriteAttack { get; set; }
+    [Parameter] public CourtClashDto? OpponentAttack { get; set; }
+    [Parameter] public TeamSpatialProfileDto? FavoriteSpatial { get; set; }
+    [Parameter] public TeamSpatialProfileDto? OpponentSpatial { get; set; }
+    [Parameter] public string FavoriteTeam { get; set; } = string.Empty;
+    [Parameter] public string OpponentTeam { get; set; } = string.Empty;
+
+    private bool _flipped;
+    private string? _selectedZoneId;
+    private CourtTheme _theme = CourtTheme.Chalkboard;
+
+    private CourtClashDto? ActiveClash => _flipped ? OpponentAttack : FavoriteAttack;
+
+    private ZoneClashDto? SelectedZone
+    {
+        get
+        {
+            if (ActiveClash is null || ActiveClash.Zones.Count == 0)
+            {
+                return null;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_selectedZoneId))
+            {
+                var found = ActiveClash.Zones.FirstOrDefault(z =>
+                    string.Equals(z.ZoneId, _selectedZoneId, StringComparison.OrdinalIgnoreCase));
+                if (found is not null)
+                {
+                    return found;
+                }
+            }
+
+            return ActiveClash.BiggestEdge ?? ActiveClash.Zones[0];
+        }
+    }
+
+    private void SetFlipped(bool flipped)
+    {
+        _flipped = flipped;
+        _selectedZoneId = null;
+    }
+
+    private void ToggleTheme() =>
+        _theme = _theme == CourtTheme.Chalkboard ? CourtTheme.Hardwood : CourtTheme.Chalkboard;
+
+    private static string GetTierClass(string tier) => tier switch
+    {
+        "StrongEdge" => "is-strong-edge",
+        "SlightEdge" => "is-slight-edge",
+        "StrongWall" => "is-strong-wall",
+        "SlightWall" => "is-slight-wall",
+        _ => "is-neutral"
+    };
+
+    private static (string Path, int BadgeX, int BadgeY) GetZoneGeometry(string zoneId) => zoneId switch
+    {
+        CourtZoneId.LeftCorner3 => ("M 20 20 L 50 20 L 50 160 L 20 160 Z", 48, 92),
+        CourtZoneId.RightCorner3 => ("M 490 20 L 520 20 L 520 160 L 490 160 Z", 492, 92),
+        CourtZoneId.AboveBreak3 => ("M 20 160 L 50 160 A 237.5 237.5 0 0 0 490 160 L 520 160 L 520 490 L 20 490 Z", 270, 368),
+        CourtZoneId.Rim => ("M 220 20 L 220 68 A 50 50 0 0 0 320 68 L 320 20 Z", 270, 72),
+        CourtZoneId.Paint => ("M 190 20 L 220 20 L 220 68 A 50 50 0 0 0 320 68 L 320 20 L 350 20 L 350 210 L 190 210 Z", 270, 165),
+        CourtZoneId.LeftMid => ("M 50 20 L 190 20 L 190 210 L 270 210 L 270 305.5 A 237.5 237.5 0 0 1 50 160 Z", 126, 200),
+        CourtZoneId.RightMid => ("M 350 20 L 490 20 L 490 160 A 237.5 237.5 0 0 1 270 305.5 L 270 210 L 350 210 Z", 414, 200),
+        _ => ("M 220 20 L 320 20 L 320 100 L 220 100 Z", 270, 60)
+    };
+
+    private RenderFragment RenderLuckRow(TeamSpatialProfileDto profile) => __builder =>
+    {
+        var delta = profile.OffShotMakingDelta;
+        var tag = delta >= 1.5 ? "Hot" : delta <= -1.5 ? "Cold" : "Even";
+        var tagCss = delta >= 1.5 ? "is-hot" : delta <= -1.5 ? "is-cold" : "is-even";
+        <div class="cb-cc-luck-row">
+            <span class="cb-cc-luck-team">
+                <strong><CbAbbr Term="@profile.TeamAbbreviation" /></strong>
+                <span class="cb-cc-luck-tag @tagCss">@tag</span>
+            </span>
+            <span class="ec-mono">@profile.OffActualEfgPct.ToString("0.0")%</span>
+            <span class="ec-mono">@profile.OffExpectedEfgPct.ToString("0.0")%</span>
+            <span class="ec-mono @(delta >= 0 ? "is-pos" : "is-neg")">
+                @(delta >= 0 ? $"+{delta:0.0}" : $"{delta:0.0}")%
+            </span>
+        </div>
+    };
+}

@@ -53,6 +53,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PlayerStatsService>();
         services.AddScoped<TeamStatsService>();
         services.AddScoped<TeamHubService>();
+        services.AddSingleton<PbpAnalyticsCache>();
+        services.AddScoped<PbpAnalyticsService>();
+        services.AddScoped<MatchupBlueprintService>();
         services.AddScoped<GameOverviewService>();
         services.AddScoped<GamePrepService>();
         services.AddScoped<UserSettingsService>();

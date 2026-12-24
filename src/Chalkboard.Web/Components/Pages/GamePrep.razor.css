@@ -5,6 +5,18 @@
     margin-top: 1.15rem;
 }
 
+.cb-prep-team-select {
+    height: 32px;
+    padding: 0 0.6rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ec-text-primary, #0f172a);
+    background: var(--ec-bg-surface, #ffffff);
+    border: 1px solid var(--ec-border, #cbd5e1);
+    border-radius: 8px;
+    cursor: pointer;
+}
+
 .cb-prep-muted {
     color: var(--ec-text-muted, #64748b);
     margin: 0;

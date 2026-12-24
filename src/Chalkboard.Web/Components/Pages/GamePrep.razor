@@ -4,6 +4,7 @@
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
 @inject GamePrepService GamePrepService
+@inject TeamStatsService TeamStatsService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
 
@@ -24,8 +25,20 @@
         }
     </Badges>
     <Actions>
+        @if (_teamOptions.Count > 0)
+        {
+            <select class="cb-prep-team-select"
+                    aria-label="Scout team"
+                    value="@_selectedTeamAbbr"
+                    @onchange="OnTeamChangedAsync">
+                @foreach (var t in _teamOptions)
+                {
+                    <option value="@t.Abbreviation">@t.Abbreviation — @t.Nickname (@t.Wins-@t.Losses)</option>
+                }
+            </select>
+        }
         <CbButton Href="/settings" Variant="CbVariant.Neutral" Size="CbSize.Sm">
-            Change Team
+            Settings
         </CbButton>
         <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
             @(_isIngesting ? "Ingesting..." : "Refresh Data")
@@ -358,6 +371,8 @@ else
     }
 
     private GamePrepOverviewDto? _overview;
+    private IReadOnlyList<TeamSeasonStatDto> _teamOptions = [];
+    private string _selectedTeamAbbr = string.Empty;
     private PulseWindow _pulseWindow = PulseWindow.Season;
     private bool _isLoading = true;
     private bool _isIngesting;
@@ -374,6 +389,26 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        _selectedTeamAbbr = Preferences.DefaultTeamAbbreviation;
+        var teamsRes = await TeamStatsService.QueryTeamStatsAsync(new TeamStatsQuery());
+        if (teamsRes.TryGetValue(out var ts))
+        {
+            _teamOptions = ts.Teams.OrderBy(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        await LoadOverviewAsync();
+    }
+
+    private async Task OnTeamChangedAsync(ChangeEventArgs args)
+    {
+        var next = args.Value?.ToString()?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(next) || string.Equals(next, _selectedTeamAbbr, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _selectedTeamAbbr = next;
+        _expandedGameIds.Clear();
         await LoadOverviewAsync();
     }
 
@@ -382,7 +417,7 @@ else
         _isLoading = true;
         _errorMessage = null;
 
-        var result = await GamePrepService.GetOverviewAsync();
+        var result = await GamePrepService.GetOverviewAsync(_selectedTeamAbbr);
         if (result.TryGetValue(out var overview))
         {
             _overview = overview;
@@ -464,17 +499,17 @@ else
                                rel="noopener noreferrer">
                                 @p.PlayerName
                             </a>
-                            <span class="cb-hot-hand-gp">@p.GamesPlayed GP</span>
+                            <span class="cb-hot-hand-gp">@p.GamesPlayed <CbAbbr Term="GP" /></span>
                         </div>
                         <div class="cb-hot-hand-line">
-                            <strong>@p.PtsPerGame.ToString("0.0")</strong> PTS •
-                            <strong>@p.RebPerGame.ToString("0.0")</strong> REB •
-                            <strong>@p.AstPerGame.ToString("0.0")</strong> AST
+                            <strong>@p.PtsPerGame.ToString("0.0")</strong> <CbAbbr Term="PTS" /> •
+                            <strong>@p.RebPerGame.ToString("0.0")</strong> <CbAbbr Term="REB" /> •
+                            <strong>@p.AstPerGame.ToString("0.0")</strong> <CbAbbr Term="AST" />
                         </div>
                         <div class="cb-hot-hand-meta">
-                            <span>TS @p.TsPct.ToString("0.0")%</span>
+                            <span><CbAbbr Term="TS" /> @p.TsPct.ToString("0.0")%</span>
                             <span class="@(p.PlusMinusPerGame >= 0 ? "cb-pos" : "cb-neg")">
-                                @(p.PlusMinusPerGame >= 0 ? $"+{p.PlusMinusPerGame:0.0}" : $"{p.PlusMinusPerGame:0.0}") +/-
+                                @(p.PlusMinusPerGame >= 0 ? $"+{p.PlusMinusPerGame:0.0}" : $"{p.PlusMinusPerGame:0.0}") <CbAbbr Term="+/-" />
                             </span>
                         </div>
                     </div>
@@ -492,34 +527,34 @@ else
                 <span class="cb-stat-sub">@window.WinPct.ToString("0.0")% Win</span>
             </div>
             <div class="cb-stat-tile">
-                <span class="cb-stat-label">PPG</span>
+                <span class="cb-stat-label"><CbAbbr Term="PPG" /></span>
                 <span class="cb-stat-value">@window.PtsPerGame.ToString("0.0")</span>
                 @RenderDelta(window.PtsPerGame, baseline?.PtsPerGame, lowerIsBetter: false)
             </div>
             <div class="cb-stat-tile">
-                <span class="cb-stat-label">Opp PPG</span>
+                <span class="cb-stat-label"><CbAbbr Term="OPP PTS" Label="Opp PPG" /></span>
                 <span class="cb-stat-value">@(window.OppPtsPerGame.HasValue ? window.OppPtsPerGame.Value.ToString("0.0") : "—")</span>
                 @RenderDelta(window.OppPtsPerGame, baseline?.OppPtsPerGame, lowerIsBetter: true)
             </div>
             <div class="cb-stat-tile">
-                <span class="cb-stat-label">Point Diff</span>
+                <span class="cb-stat-label"><CbAbbr Term="DIFF" Label="Point Diff" /></span>
                 <span class="cb-stat-value @(window.PointDiff >= 0 ? "cb-pos" : "cb-neg")">
                     @(window.PointDiff >= 0 ? $"+{window.PointDiff:0.0}" : $"{window.PointDiff:0.0}")
                 </span>
                 @RenderDelta(window.PointDiff, baseline?.PointDiff, lowerIsBetter: false)
             </div>
             <div class="cb-stat-tile">
-                <span class="cb-stat-label">FG%</span>
+                <span class="cb-stat-label"><CbAbbr Term="FG%" /></span>
                 <span class="cb-stat-value">@window.FgPct.ToString("0.0")%</span>
                 @RenderDelta(window.FgPct, baseline?.FgPct, lowerIsBetter: false)
             </div>
             <div class="cb-stat-tile">
-                <span class="cb-stat-label">3P%</span>
+                <span class="cb-stat-label"><CbAbbr Term="3P%" /></span>
                 <span class="cb-stat-value">@window.Fg3Pct.ToString("0.0")%</span>
                 @RenderDelta(window.Fg3Pct, baseline?.Fg3Pct, lowerIsBetter: false)
             </div>
             <div class="cb-stat-tile">
-                <span class="cb-stat-label">TS%</span>
+                <span class="cb-stat-label"><CbAbbr Term="TS%" /></span>
                 <span class="cb-stat-value">@window.TsPct.ToString("0.0")%</span>
                 @RenderDelta(window.TsPct, baseline?.TsPct, lowerIsBetter: false)
             </div>
@@ -606,6 +641,12 @@ else
                 @RenderTeamSnapshotBox(game.GameId, fav, isFavorite: true, favInjExpanded)
                 @RenderTeamSnapshotBox(game.GameId, opp, isFavorite: false, oppInjExpanded)
             </div>
+
+            <!-- Matchup Blueprint (Clash Court + Quarter-Wave + Injury Ripple) -->
+            @if (game.Blueprint is not null)
+            {
+                <MatchupBlueprintPanel Blueprint="@game.Blueprint" />
+            }
 
             <!-- Prediction Panel -->
             <div class="cb-prediction-panel">

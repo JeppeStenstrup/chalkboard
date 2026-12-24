@@ -1,0 +1,95 @@
+@using Chalkboard.Core.Nba
+
+<div class="cb-ir-card">
+    <div class="cb-ir-head">
+        <div>
+            <span class="cb-ir-eyebrow">With vs. Without Split</span>
+            <h4 class="cb-ir-title">Next Man Up — Injury Ripple</h4>
+        </div>
+    </div>
+
+    @if (FavoriteRipples.Count == 0 && OpponentRipples.Count == 0)
+    {
+        <p class="cb-ir-empty">No key Out or Doubtful rotation absences flagged for either team.</p>
+    }
+    else
+    {
+        <div class="cb-ir-cols">
+            @RenderTeamRipples(FavoriteTeam, FavoriteRipples)
+            @RenderTeamRipples(OpponentTeam, OpponentRipples)
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string FavoriteTeam { get; set; } = string.Empty;
+    [Parameter] public string OpponentTeam { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<PlayerInjuryRippleDto> FavoriteRipples { get; set; } = [];
+    [Parameter] public IReadOnlyList<PlayerInjuryRippleDto> OpponentRipples { get; set; } = [];
+
+    private RenderFragment RenderTeamRipples(string teamAbbr, IReadOnlyList<PlayerInjuryRippleDto> ripples) => __builder =>
+    {
+        <div class="cb-ir-team-col">
+            <div class="cb-ir-team-hdr"><CbAbbr Term="@teamAbbr" /> Absences</div>
+            @if (ripples.Count == 0)
+            {
+                <div class="cb-ir-clean">No Out / Doubtful rotation players</div>
+            }
+            else
+            {
+                @foreach (var r in ripples)
+                {
+                    <div class="cb-ir-item">
+                        <div class="cb-ir-player-row">
+                            <span class="cb-ir-player-name">@r.PlayerName</span>
+                            <span class="cb-ir-status">@r.Status</span>
+                        </div>
+                        <div class="cb-ir-meta">
+                            @if (r.SeasonPtsPerGame.HasValue && r.SeasonMinutesPerGame.HasValue)
+                            {
+                                <span>@r.SeasonPtsPerGame.Value.ToString("0.0") <CbAbbr Term="PPG" /> / @r.SeasonMinutesPerGame.Value.ToString("0.0")<CbAbbr Term="MPG" Label="m" /></span>
+                            }
+                            @if (r.HasSplitSample)
+                            {
+                                <span>•</span>
+                                <span>
+                                    Team <CbAbbr Term="w/o" />: <strong>@r.WinsWithout-@r.LossesWithout</strong>
+                                    @if (r.TeamPpgDelta.HasValue)
+                                    {
+                                        var d = r.TeamPpgDelta.Value;
+                                        <span class="@(d >= 0 ? "is-pos" : "is-neg")">(@(d >= 0 ? $"+{d:0.0}" : $"{d:0.0}") <CbAbbr Term="PPG" />)</span>
+                                    }
+                                </span>
+                            }
+                            else
+                            {
+                                <span>•</span>
+                                <span>@(r.TeamGamesWith == 0 ? "Missed whole season" : $"Only {r.TeamGamesWithout}g ")@if (r.TeamGamesWith > 0){<CbAbbr Term="w/o" />}</span>
+                            }
+                        </div>
+
+                        @if (r.Beneficiaries.Count > 0)
+                        {
+                            <div class="cb-ir-bens">
+                                @foreach (var b in r.Beneficiaries)
+                                {
+                                    <div class="cb-ir-ben-row">
+                                        <span class="cb-ir-ben-name">@b.PlayerName</span>
+                                        <span class="cb-ir-ben-deltas ec-mono">
+                                            <span class="@(b.DeltaMinutes >= 0 ? "is-pos" : "is-neg")">@FormatDelta(b.DeltaMinutes, "")<CbAbbr Term="MIN" Label="m" /></span>
+                                            <span class="@(b.DeltaFga >= 0 ? "is-pos" : "is-neg")">@FormatDelta(b.DeltaFga, " ")<CbAbbr Term="FGA" /></span>
+                                            <span class="@(b.DeltaPts >= 0 ? "is-pos" : "is-neg")">@FormatDelta(b.DeltaPts, " ")<CbAbbr Term="PTS" /></span>
+                                        </span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    };
+
+    private static string FormatDelta(double val, string suffix) =>
+        val >= 0 ? $"+{val:0.0}{suffix}" : $"{val:0.0}{suffix}";
+}

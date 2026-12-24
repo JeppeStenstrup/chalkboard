@@ -87,12 +87,72 @@ public static partial class BasketballGlossary
         ["PnR"] = "Pick-and-Roll: an on-ball screen set for the ball handler, with the screener rolling to the rim or popping.",
         ["DHO"] = "Dribble Hand-Off: ball handler dribbles toward a teammate and hands the ball off while acting as a screen.",
         ["ICE"] = "Side pick-and-roll defensive coverage that forces the ball handler toward the sideline and away from the screen.",
-        ["NYK"] = "New York Knicks (Chalkboard default focus team).",
-        ["SM-2"] = "SuperMemo-2 Spaced Repetition algorithm: schedules play-recognition reviews right before you're likely to forget them."
+        ["NYK"] = "New York Knicks",
+        ["SM-2"] = "SuperMemo-2 Spaced Repetition algorithm: schedules play-recognition reviews right before you're likely to forget them.",
+
+        // Spatial / Process vs. Luck / Daily Loop
+        ["xEFG%"] = "Expected Effective Field Goal %: shot quality baseline computed from league-average FG% in each court zone.",
+        ["xEFG"] = "Expected Effective Field Goal %: shot quality baseline computed from league-average FG% in each court zone.",
+        ["xFG"] = "Expected Field Goal Points: points expected from shot locations using league-average zone FG% (Process).",
+        ["xFG PTS"] = "Expected Field Goal Points: points expected from shot locations using league-average zone FG% (Process).",
+        ["ATO"] = "After-Timeout: the first offensive possession immediately following a called timeout.",
+        ["B2B"] = "Back-to-Back: second game played on consecutive calendar days.",
+        ["H2H"] = "Head-to-Head: direct season matchup record between these two teams.",
+        ["L10"] = "Last 10 Games: team or player performance over the 10 most recent games.",
+        ["Off"] = "Offense: offensive efficiency and shot profile.",
+        ["Def"] = "Defense: defensive efficiency and shooting percentages allowed.",
+        ["Proj"] = "Projected FG%: expected shooting percentage combining offense skill vs. opponent defense.",
+        ["pts/100"] = "Points per 100 Field Goal Attempts: volume-weighted spatial matchup edge.",
+        ["vs lg"] = "Versus League Average: percentage-point difference compared to the NBA baseline.",
+        ["lg"] = "League Average: NBA-wide baseline across all 30 teams.",
+        ["w/o"] = "Without: team or player stats in games this injured player missed.",
+        ["Q1"] = "1st Quarter (12 minutes).",
+        ["Q2"] = "2nd Quarter (12 minutes).",
+        ["Q3"] = "3rd Quarter (12 minutes).",
+        ["Q4"] = "4th Quarter (12 minutes).",
+        ["OT"] = "Overtime (5-minute extra period).",
+        ["Opp"] = "Opponent.",
+        ["OPP"] = "Opponent.",
+        ["Inj"] = "Injuries listed on the official NBA injury report.",
+        ["S"] = "Starter: on the court at the start of the 1st quarter.",
+        ["C"] = "Closer: on the court at the final buzzer.",
+        ["NBA"] = "National Basketball Association.",
+        ["NET"] = "Net margin or difference between the two teams.",
+
+        // All 30 NBA Team Abbreviations
+        ["ATL"] = "Atlanta Hawks",
+        ["BKN"] = "Brooklyn Nets",
+        ["BOS"] = "Boston Celtics",
+        ["CHA"] = "Charlotte Hornets",
+        ["CHI"] = "Chicago Bulls",
+        ["CLE"] = "Cleveland Cavaliers",
+        ["DAL"] = "Dallas Mavericks",
+        ["DEN"] = "Denver Nuggets",
+        ["DET"] = "Detroit Pistons",
+        ["GSW"] = "Golden State Warriors",
+        ["HOU"] = "Houston Rockets",
+        ["IND"] = "Indiana Pacers",
+        ["LAC"] = "LA Clippers",
+        ["LAL"] = "Los Angeles Lakers",
+        ["MEM"] = "Memphis Grizzlies",
+        ["MIA"] = "Miami Heat",
+        ["MIL"] = "Milwaukee Bucks",
+        ["MIN"] = "Minnesota Timberwolves",
+        ["NOP"] = "New Orleans Pelicans",
+        ["OKC"] = "Oklahoma City Thunder",
+        ["ORL"] = "Orlando Magic",
+        ["PHI"] = "Philadelphia 76ers",
+        ["PHX"] = "Phoenix Suns",
+        ["POR"] = "Portland Trail Blazers",
+        ["SAC"] = "Sacramento Kings",
+        ["SAS"] = "San Antonio Spurs",
+        ["TOR"] = "Toronto Raptors",
+        ["UTA"] = "Utah Jazz",
+        ["WAS"] = "Washington Wizards"
     };
 
     [GeneratedRegex(
-        @"(?<![A-Za-z0-9%+/])(FTA/FGA|AST/TO|OffRtg|DefRtg|NetRtg|STOCKS|Clutch|poss/g|pts/g|eFG%|TS%|USG%|AST%|REB%|PIE%|FG%|3P%|FT%|GmSc|OREB|DREB|PPG|RPG|APG|MPG|PTS|REB|AST|STL|BLK|TOV|FGM|FGA|3PM|3PA|3PT|FTM|FTA|DD2|TD3|PPP|Freq|%ile|MIN|eFG|USG|PIE|FG|GP|TS|PF|DD|3P|\+/-)(?![A-Za-z0-9%])")]
+        @"(?<![A-Za-z0-9%+/])(FTA/FGA|AST/TO|OffRtg|DefRtg|NetRtg|STOCKS|Clutch|poss/g|pts/g|pts/100|xEFG%|eFG%|TS%|USG%|AST%|REB%|PIE%|FG%|3P%|FT%|GmSc|OREB|DREB|PPG|RPG|APG|MPG|PTS|REB|AST|STL|BLK|TOV|FGM|FGA|3PM|3PA|3PT|FTM|FTA|DD2|TD3|PPP|Freq|%ile|xEFG|xFG|ATO|B2B|H2H|L10|MIN|eFG|USG|PIE|FG|GP|TS|PF|DD|3P|\+/-)(?![A-Za-z0-9%])")]
     private static partial Regex AbbreviationRegex();
 
     public static string? Describe(string? term)
