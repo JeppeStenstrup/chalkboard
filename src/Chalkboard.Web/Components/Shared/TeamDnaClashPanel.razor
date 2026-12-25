@@ -165,10 +165,16 @@
                                         <span class="dna-base-note" title="@aAx.AdjustmentNote">(base @aAx.FormattedBaseline)</span>
                                     }
                                     <span class="dna-val">@aAx.FormattedActive</span>
-                                    <span class="dna-rank">#@aAx.LeagueRank</span>
+                                    @if (aAx.LeagueRank.HasValue)
+                                    {
+                                        <span class="dna-rank">#@aAx.LeagueRank</span>
+                                    }
                                 </div>
                                 <div class="dna-pct-track">
-                                    <div class="dna-pct-bar @GetPctClass(aAx.Percentile)" style="width:@($"{aAx.Percentile:0}%")"></div>
+                                    @if (aAx.HasData)
+                                    {
+                                        <div class="dna-pct-bar @GetPctClass(aAx.Percentile)" style="width:@($"{aAx.Percentile:0}%")"></div>
+                                    }
                                 </div>
                             </div>
 
@@ -179,7 +185,10 @@
 
                             <div class="dna-axis-side home">
                                 <div class="dna-axis-val-line">
-                                    <span class="dna-rank">#@hAx.LeagueRank</span>
+                                    @if (hAx.LeagueRank.HasValue)
+                                    {
+                                        <span class="dna-rank">#@hAx.LeagueRank</span>
+                                    }
                                     <span class="dna-val">@hAx.FormattedActive</span>
                                     @if (hAx.IsAdjusted)
                                     {
@@ -187,7 +196,10 @@
                                     }
                                 </div>
                                 <div class="dna-pct-track">
-                                    <div class="dna-pct-bar @GetPctClass(hAx.Percentile)" style="width:@($"{hAx.Percentile:0}%")"></div>
+                                    @if (hAx.HasData)
+                                    {
+                                        <div class="dna-pct-bar @GetPctClass(hAx.Percentile)" style="width:@($"{hAx.Percentile:0}%")"></div>
+                                    }
                                 </div>
                             </div>
                         </div>

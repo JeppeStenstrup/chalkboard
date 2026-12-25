@@ -61,7 +61,9 @@ public static class TeamDnaEngine
             if (playmakerLoss >= 2.0)
                 notes.Add($"Creator injury impact: AST% −{Math.Min(5.0, playmakerLoss * 0.7):0.0}%");
 
-            var activeRimDeter = team.OppRimFgPct + Math.Min(4.5, rimProtectorLoss * 1.8);
+            double? activeRimDeter = team.OppRimFgPct.HasValue
+                ? team.OppRimFgPct.Value + Math.Min(4.5, rimProtectorLoss * 1.8)
+                : null;
             var activeFg3aRate = Math.Max(20.0, team.Fg3aRatePct - Math.Min(4.0, threePtShooterLoss * 0.45));
             var activeFg3Pct = Math.Max(25.0, team.Fg3Pct + b2bShootingDelta - Math.Min(1.5, threePtShooterLoss * 0.15));
             var activeAstPct = Math.Max(40.0, team.AstPct - Math.Min(5.0, playmakerLoss * 0.7));
@@ -238,6 +240,9 @@ public static class TeamDnaEngine
         var homeWall = Axis(homeDna, "paint_wall");
         var homeDeter = Axis(homeDna, "rim_deter");
         if (awayWall is not null && awayDeter is not null && homeWall is not null && homeDeter is not null
+            && awayWall.HasData && awayDeter.HasData && homeWall.HasData && homeDeter.HasData
+            && awayWall.LeagueRank.HasValue && awayDeter.LeagueRank.HasValue
+            && homeWall.LeagueRank.HasValue && homeDeter.LeagueRank.HasValue
             && (awayWall.Percentile >= 65 || awayDeter.Percentile >= 65)
             && (homeWall.Percentile >= 65 || homeDeter.Percentile >= 65))
         {
@@ -360,11 +365,13 @@ public static class TeamDnaEngine
 
         var homeSv = Axis(homeDna, "goaltending");
         var awaySv = Axis(awayDna, "goaltending");
-        if (homeSv is not null && awaySv is not null)
+        if (homeSv is not null && awaySv is not null && homeSv.ActiveValue.HasValue && awaySv.ActiveValue.HasValue)
         {
-            var svDiff = (homeSv.ActiveValue - awaySv.ActiveValue) * 28.0;
+            var svDiff = (homeSv.ActiveValue.Value - awaySv.ActiveValue.Value) * 28.0;
             dnaHomeDelta += Math.Clamp(svDiff, -0.35, 0.35);
             var advTeam = svDiff >= 0 ? homeRaw.TeamAbbreviation : awayRaw.TeamAbbreviation;
+            var homeSvRank = homeSv.LeagueRank.HasValue ? $" (#{homeSv.LeagueRank.Value})" : "";
+            var awaySvRank = awaySv.LeagueRank.HasValue ? $" (#{awaySv.LeagueRank.Value})" : "";
             clashes.Add(new StyleClashItemDto(
                 Key: "nhl_goalie",
                 Title: "Goaltending Edge",
@@ -372,7 +379,7 @@ public static class TeamDnaEngine
                 AdvantageTeam: advTeam,
                 ImpactScore: Math.Round(Math.Abs(svDiff), 2),
                 Severity: Math.Abs(svDiff) >= 0.20 ? "High" : "Watch",
-                Detail: $"{homeRaw.TeamAbbreviation} active SV% {homeSv.FormattedActive} (#{homeSv.LeagueRank}) vs {awayRaw.TeamAbbreviation} {awaySv.FormattedActive} (#{awaySv.LeagueRank}).",
+                Detail: $"{homeRaw.TeamAbbreviation} active SV% {homeSv.FormattedActive}{homeSvRank} vs {awayRaw.TeamAbbreviation} {awaySv.FormattedActive}{awaySvRank}.",
                 AwayStatBacking: $"{awayRaw.TeamAbbreviation}: {awaySv.FormattedActive} SV%{(awayRaw.IsBackToBack ? " (B2B backup risk)" : "")}",
                 HomeStatBacking: $"{homeRaw.TeamAbbreviation}: {homeSv.FormattedActive} SV%{(homeRaw.IsBackToBack ? " (B2B backup risk)" : "")}"));
         }
@@ -620,7 +627,7 @@ public static class TeamDnaEngine
     {
         var atk = Axis(attackDna, attackAxisKey);
         var def = Axis(defenseDna, defenseAxisKey);
-        if (atk is null || def is null)
+        if (atk is null || def is null || !atk.HasData || !def.HasData || !atk.LeagueRank.HasValue || !def.LeagueRank.HasValue)
             return;
 
         // Positive clashScore = attack dominates defense weakness (e.g., 85th pct offense vs 20th pct defense)
@@ -726,25 +733,47 @@ public static class TeamDnaEngine
         dna.Axes.FirstOrDefault(a => a.Key == key);
 
     private static TeamDnaAxisDto MakeAxis(
-        string key, string label, string category, double baseline, double active,
-        string unit, (int Rank, double Percentile) ranking, int leagueSize, bool higherIsBetter, string? adjustmentNote = null) =>
-        new(key, label, category, Math.Round(baseline, 3), Math.Round(active, 3), unit,
+        string key, string label, string category, double? baseline, double? active,
+        string unit, (int? Rank, double Percentile) ranking, int leagueSize, bool higherIsBetter, string? adjustmentNote = null) =>
+        new(key, label, category,
+            baseline.HasValue ? Math.Round(baseline.Value, 3) : null,
+            active.HasValue ? Math.Round(active.Value, 3) : null,
+            unit,
             ranking.Rank, leagueSize, ranking.Percentile, higherIsBetter, adjustmentNote);
 
-    private static Dictionary<string, (int Rank, double Percentile)> Rank<T>(
+    private static Dictionary<string, (int? Rank, double Percentile)> Rank<T>(
         IReadOnlyList<T> items,
-        Func<T, double> selector,
+        Func<T, double?> selector,
         bool higherIsBetter) where T : class
     {
-        var ordered = (higherIsBetter
-                ? items.OrderByDescending(selector)
-                : items.OrderBy(selector))
-            .Select(item => (Item: item, Value: selector(item)))
-            .ToList();
-
-        var map = new Dictionary<string, (int Rank, double Percentile)>(StringComparer.OrdinalIgnoreCase);
-        if (ordered.Count == 0)
+        var map = new Dictionary<string, (int? Rank, double Percentile)>(StringComparer.OrdinalIgnoreCase);
+        if (items.Count == 0)
             return map;
+
+        static string GetAbbr(T item, int fallbackIdx) => item switch
+        {
+            NbaTeamDnaRawInput nba => nba.TeamAbbreviation.ToUpperInvariant(),
+            NhlTeamDnaRawInput nhl => nhl.TeamAbbreviation.ToUpperInvariant(),
+            _ => fallbackIdx.ToString()
+        };
+
+        var valid = new List<(T Item, double Value)>(items.Count);
+        for (int idx = 0; idx < items.Count; idx++)
+        {
+            var val = selector(items[idx]);
+            if (val.HasValue)
+                valid.Add((items[idx], val.Value));
+            else
+                map[GetAbbr(items[idx], idx)] = (null, 0.0);
+        }
+
+        if (valid.Count == 0)
+            return map;
+
+        var ordered = (higherIsBetter
+                ? valid.OrderByDescending(x => x.Value)
+                : valid.OrderBy(x => x.Value))
+            .ToList();
 
         var minVal = ordered.Min(x => x.Value);
         var maxVal = ordered.Max(x => x.Value);
@@ -757,7 +786,7 @@ public static class TeamDnaEngine
             while (j + 1 < ordered.Count && Math.Abs(ordered[j + 1].Value - ordered[i].Value) < 0.001)
                 j++;
 
-            var rank = i + 1;
+            int? rank = allTied || ordered.Count <= 1 ? null : i + 1;
             double pct;
             if (allTied || ordered.Count <= 1)
             {
@@ -771,13 +800,7 @@ public static class TeamDnaEngine
 
             for (int k = i; k <= j; k++)
             {
-                var abbr = ordered[k].Item switch
-                {
-                    NbaTeamDnaRawInput nba => nba.TeamAbbreviation.ToUpperInvariant(),
-                    NhlTeamDnaRawInput nhl => nhl.TeamAbbreviation.ToUpperInvariant(),
-                    _ => k.ToString()
-                };
-                map[abbr] = (rank, pct);
+                map[GetAbbr(ordered[k].Item, k)] = (rank, pct);
             }
 
             i = j + 1;

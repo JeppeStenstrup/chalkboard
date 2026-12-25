@@ -104,7 +104,7 @@ else
                                     @foreach (var ax in pt.Axes.Take(6))
                                     {
                                         <span class="evo-axis-chip">
-                                            @ax.Label: <strong>@ax.FormattedBaseline</strong> <small>#@ax.LeagueRank</small>
+                                            @ax.Label: <strong>@ax.FormattedBaseline</strong>@if (ax.LeagueRank.HasValue){ <small> #@ax.LeagueRank</small> }
                                         </span>
                                     }
                                 </div>
