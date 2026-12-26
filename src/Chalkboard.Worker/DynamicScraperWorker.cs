@@ -147,7 +147,7 @@ public sealed class DynamicScraperWorker(
             var runner = scope.ServiceProvider.GetRequiredService<NhlScraperRunnerService>();
             var res = await runner.RunScraperAndIngestAsync(
                 forceIngest: false,
-                maxGames: dueWave.TriggerType == "NightlyFull" ? 15 : 10,
+                maxGames: dueWave.TriggerType == "NightlyFull" ? 40 : 15,
                 jobs: jobs,
                 delaySeconds: 0.6,
                 triggerType: dueWave.TriggerType,

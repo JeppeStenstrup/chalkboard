@@ -286,7 +286,7 @@ def fetch_nhl_highlights(
     season_id = nhl_season_id(config.season)
 
     team_abbrs = _resolve_team_abbreviations(config)
-    if config.max_games is not None and not config.teams:
+    if config.max_games is not None and 0 < config.max_games < 10 and not config.teams:
         team_abbrs = team_abbrs[: min(len(team_abbrs), max(4, config.max_games))]
 
     for abbr in team_abbrs:
