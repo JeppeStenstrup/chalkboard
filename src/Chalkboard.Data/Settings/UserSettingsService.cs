@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Chalkboard.Core.Common;
+using Chalkboard.Core.Dna;
 using Chalkboard.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,7 +29,8 @@ public sealed record UserSettingsDto(
     IReadOnlyList<int> FavoriteNhlPlayerIds,
     bool Use24HourClock,
     string TimeZoneId,
-    DateTime UpdatedUtc);
+    DateTime UpdatedUtc,
+    TonightSlateLayout TonightSlateLayout = TonightSlateLayout.FavoriteSpotlight);
 
 public sealed class UserSettingsService(
     ChalkboardDbContext dbContext,
@@ -69,11 +71,13 @@ public sealed class UserSettingsService(
         var timeZoneId = !string.IsNullOrWhiteSpace(entity?.TimeZoneId)
             ? entity.TimeZoneId.Trim()
             : preferences.TimeZoneId;
+        var slateLayout = TonightSlateLayoutExtensions.ParseOrDefault(
+            entity?.TonightSlateLayout, preferences.TonightSlateLayout);
 
         ApplyToPreferences(
             favSport, abbr, nickname, fullName, playerIds,
             nhlAbbr, nhlNickname, nhlFullName, nhlPlayerIds,
-            use24Hour, timeZoneId);
+            use24Hour, timeZoneId, slateLayout);
 
         return Result.Success(new UserSettingsDto(
             FavoriteSport: favSport,
@@ -87,7 +91,8 @@ public sealed class UserSettingsService(
             FavoriteNhlPlayerIds: nhlPlayerIds,
             Use24HourClock: use24Hour,
             TimeZoneId: timeZoneId,
-            UpdatedUtc: entity?.UpdatedUtc ?? DateTime.UtcNow));
+            UpdatedUtc: entity?.UpdatedUtc ?? DateTime.UtcNow,
+            TonightSlateLayout: slateLayout));
     }
 
     public async Task<Result<UserSettingsDto>> SaveSettingsAsync(
@@ -98,6 +103,7 @@ public sealed class UserSettingsService(
         SportKind? favoriteSport = null,
         string? favoriteNhlTeamAbbreviation = null,
         IReadOnlyCollection<int>? favoriteNhlPlayerIds = null,
+        TonightSlateLayout? tonightSlateLayout = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(favoriteTeamAbbreviation))
@@ -145,6 +151,8 @@ public sealed class UserSettingsService(
         var resolvedTz = !string.IsNullOrWhiteSpace(timeZoneId)
             ? timeZoneId.Trim()
             : (!string.IsNullOrWhiteSpace(entity?.TimeZoneId) ? entity.TimeZoneId : preferences.TimeZoneId);
+        var resolvedLayout = tonightSlateLayout
+            ?? TonightSlateLayoutExtensions.ParseOrDefault(entity?.TonightSlateLayout, preferences.TonightSlateLayout);
 
         if (entity is null)
         {
@@ -158,6 +166,7 @@ public sealed class UserSettingsService(
                 FavoriteNhlPlayerIdsJson = nhlIdsJson,
                 Use24HourClock = resolved24Hour,
                 TimeZoneId = resolvedTz,
+                TonightSlateLayout = resolvedLayout.ToStorageString(),
                 UpdatedUtc = now
             };
             dbContext.UserSettings.Add(entity);
@@ -171,6 +180,7 @@ public sealed class UserSettingsService(
             entity.FavoriteNhlPlayerIdsJson = nhlIdsJson;
             entity.Use24HourClock = resolved24Hour;
             entity.TimeZoneId = resolvedTz;
+            entity.TonightSlateLayout = resolvedLayout.ToStorageString();
             entity.UpdatedUtc = now;
         }
 
@@ -184,7 +194,7 @@ public sealed class UserSettingsService(
         ApplyToPreferences(
             resolvedSport, abbr, nickname, fullName, normalizedIds,
             nhlAbbr, nhlNickname, nhlFullName, normalizedNhlIds,
-            resolved24Hour, resolvedTz);
+            resolved24Hour, resolvedTz, resolvedLayout);
 
         return Result.Success(new UserSettingsDto(
             FavoriteSport: resolvedSport,
@@ -198,7 +208,8 @@ public sealed class UserSettingsService(
             FavoriteNhlPlayerIds: normalizedNhlIds,
             Use24HourClock: resolved24Hour,
             TimeZoneId: resolvedTz,
-            UpdatedUtc: now));
+            UpdatedUtc: now,
+            TonightSlateLayout: resolvedLayout));
     }
 
     public async Task<Result<IReadOnlyList<SettingsTeamOption>>> GetTeamOptionsAsync(
@@ -311,7 +322,8 @@ public sealed class UserSettingsService(
         string nhlFullName,
         IReadOnlyList<int> nhlPlayerIds,
         bool use24HourClock,
-        string timeZoneId)
+        string timeZoneId,
+        TonightSlateLayout slateLayout)
     {
         preferences.FavoriteSport = favoriteSport;
         preferences.DefaultTeamAbbreviation = abbr;
@@ -324,6 +336,7 @@ public sealed class UserSettingsService(
         preferences.FavoriteNhlPlayerIds = new HashSet<int>(nhlPlayerIds);
         preferences.Use24HourClock = use24HourClock;
         preferences.TimeZoneId = timeZoneId;
+        preferences.TonightSlateLayout = slateLayout;
     }
 
     private static List<int> ParsePlayerIds(string? json)
