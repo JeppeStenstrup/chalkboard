@@ -73,7 +73,7 @@ else if (_statusMessage is not null)
             class="cb-settings-tab @(_activeTab == SettingsTab.Nba ? "active" : "")"
             @onclick="@(() => _activeTab = SettingsTab.Nba)">
         NBA
-        <span class="cb-settings-tab-meta">@_selectedTeam</span>
+        <span class="cb-settings-tab-meta">@(string.IsNullOrWhiteSpace(_selectedTeam) ? "None" : _selectedTeam)</span>
     </button>
     @if (SportState.CanAccessNhl)
     {
@@ -83,7 +83,7 @@ else if (_statusMessage is not null)
                 class="cb-settings-tab @(_activeTab == SettingsTab.Nhl ? "active" : "")"
                 @onclick="@(() => _activeTab = SettingsTab.Nhl)">
             NHL
-            <span class="cb-settings-tab-meta">@_selectedNhlTeam</span>
+            <span class="cb-settings-tab-meta">@(string.IsNullOrWhiteSpace(_selectedNhlTeam) ? "None" : _selectedNhlTeam)</span>
         </button>
     }
 </div>
@@ -209,6 +209,7 @@ else if (_statusMessage is not null)
             <label class="cb-settings-field">
                 <span>Favorite NBA Team</span>
                 <select class="cb-native-select" @bind="_selectedTeam">
+                    <option value="">None</option>
                     @foreach (var team in _teams)
                     {
                         <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
@@ -338,7 +339,8 @@ else if (_statusMessage is not null)
             <label class="cb-settings-field">
                 <span>Favorite NHL Team</span>
                 <select class="cb-native-select" @bind="_selectedNhlTeam">
-                    @if (_nhlTeams.Count == 0)
+                    <option value="">None</option>
+                    @if (_nhlTeams.Count == 0 && !string.IsNullOrWhiteSpace(_selectedNhlTeam))
                     {
                         <option value="@_selectedNhlTeam">@_selectedNhlTeam (ingest NHL data to load all 32 teams)</option>
                     }
@@ -479,9 +481,9 @@ else if (_statusMessage is not null)
     private IReadOnlyList<SettingsTeamOption> _nhlTeams = [];
     private IReadOnlyList<SettingsPlayerOption> _nhlPlayers = [];
 
-    private string _selectedTeam = ChalkboardPreferences.InitialDefaultTeamAbbreviation;
+    private string _selectedTeam = string.Empty;
     private readonly HashSet<int> _selectedPlayerIds = [];
-    private string _selectedNhlTeam = ChalkboardPreferences.InitialDefaultNhlTeamAbbreviation;
+    private string _selectedNhlTeam = string.Empty;
     private readonly HashSet<int> _selectedNhlPlayerIds = [];
 
     private bool _use24HourClock;
@@ -569,8 +571,8 @@ else if (_statusMessage is not null)
         if (settingsRes.TryGetValue(out var settings))
         {
             _favoriteSport = settings.FavoriteSport;
-            _selectedTeam = settings.FavoriteTeamAbbreviation;
-            _selectedNhlTeam = settings.FavoriteNhlTeamAbbreviation;
+            _selectedTeam = settings.FavoriteTeamAbbreviation ?? string.Empty;
+            _selectedNhlTeam = settings.FavoriteNhlTeamAbbreviation ?? string.Empty;
             _use24HourClock = settings.Use24HourClock;
             _selectedTimeZoneId = settings.TimeZoneId;
             _tonightSlateLayout = settings.TonightSlateLayout;
@@ -631,9 +633,11 @@ else if (_statusMessage is not null)
             }
 
             SportState.SetSport(saved.FavoriteSport);
+            var nbaLabel = saved.FavoriteTeamAbbreviation ?? "None";
+            var nhlLabel = saved.FavoriteNhlTeamAbbreviation ?? "None";
             _statusMessage = SportState.CanAccessNhl
-                ? $"Saved! Default sport: {saved.FavoriteSport.DisplayName()} • NBA: {saved.FavoriteTeamAbbreviation} • NHL: {saved.FavoriteNhlTeamAbbreviation}."
-                : $"Saved! Favorite NBA team: {saved.FavoriteTeamAbbreviation}.";
+                ? $"Saved! Default sport: {saved.FavoriteSport.DisplayName()} • NBA: {nbaLabel} • NHL: {nhlLabel}."
+                : $"Saved! Favorite NBA team: {nbaLabel}.";
         }
         finally
         {

@@ -43,7 +43,7 @@ public sealed record TonightSlateDto(
     SportKind Sport,
     string Season,
     string SelectedDate,
-    string FavoriteTeamAbbreviation,
+    string? FavoriteTeamAbbreviation,
     TonightSlateLayout PreferredLayout,
     IReadOnlyList<string> AvailableDates,
     IReadOnlyList<TonightSlateGameItemDto> Games);
@@ -345,7 +345,7 @@ public sealed class TeamDnaService(
         CancellationToken cancellationToken)
     {
         var season = await ResolveLatestNbaSeasonAsync(cancellationToken);
-        var favAbbr = preferences.DefaultTeamAbbreviation.ToUpperInvariant();
+        var favAbbr = preferences.DefaultTeamAbbreviation?.ToUpperInvariant();
 
         var scheduledDates = await dbContext.ScheduledGames
             .AsNoTracking()
@@ -505,7 +505,7 @@ public sealed class TeamDnaService(
     private async Task<TonightSlateGameItemDto?> BuildNbaSlateItemAsync(
         string gameId, string season, string gameDate, string? gameTimeUtc, string statusText,
         bool isCompleted, bool isLive, string awayAbbr, string homeAbbr,
-        int? awayScore, int? homeScore, string? arenaName, string? broadcaster, string favAbbr,
+        int? awayScore, int? homeScore, string? arenaName, string? broadcaster, string? favAbbr,
         Dictionary<string, NbaTeamDnaRawInput> rawInputs,
         Dictionary<string, TeamDnaProfileDto> dnaByTeam,
         CancellationToken cancellationToken)
@@ -552,8 +552,9 @@ public sealed class TeamDnaService(
             HomeInjuryCount: homeRaw.Injuries.Count,
             ArenaName: arenaName,
             Broadcaster: broadcaster,
-            InvolvesFavoriteTeam: string.Equals(awayAbbr, favAbbr, StringComparison.OrdinalIgnoreCase)
-                                  || string.Equals(homeAbbr, favAbbr, StringComparison.OrdinalIgnoreCase),
+            InvolvesFavoriteTeam: !string.IsNullOrWhiteSpace(favAbbr)
+                                  && (string.Equals(awayAbbr, favAbbr, StringComparison.OrdinalIgnoreCase)
+                                      || string.Equals(homeAbbr, favAbbr, StringComparison.OrdinalIgnoreCase)),
             Clash: clash,
             Autopsy: autopsy,
             AwayConferenceRank: awayRank,
@@ -848,7 +849,7 @@ public sealed class TeamDnaService(
         CancellationToken cancellationToken)
     {
         var season = await ResolveLatestNhlSeasonAsync(cancellationToken);
-        var favAbbr = preferences.DefaultNhlTeamAbbreviation.ToUpperInvariant();
+        var favAbbr = preferences.DefaultNhlTeamAbbreviation?.ToUpperInvariant();
 
         var availableDates = await dbContext.NhlGames
             .AsNoTracking()

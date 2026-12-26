@@ -50,7 +50,8 @@
                 {
                     var cx = MapX(t.OffExpectedShPct);
                     var cy = MapY(t.OffActualShPct);
-                    var isFocus = string.Equals(t.TeamAbbreviation, FocusTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+                    var isFocus = !string.IsNullOrWhiteSpace(FocusTeamAbbreviation)
+                        && string.Equals(t.TeamAbbreviation, FocusTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
                     var isSel = string.Equals(t.TeamAbbreviation, selected.TeamAbbreviation, StringComparison.OrdinalIgnoreCase);
                     var dotColor = t.OffExpectedShPct >= avgX
                         ? (t.OffActualShPct >= avgY ? "#16a34a" : "#2563eb")
@@ -87,7 +88,7 @@
 
 @code {
     [Parameter] public NhlLeagueSpatialSummaryDto? Spatial { get; set; }
-    [Parameter] public string FocusTeamAbbreviation { get; set; } = "NYR";
+    [Parameter] public string? FocusTeamAbbreviation { get; set; }
     [Parameter] public EventCallback<string> OnSelectTeam { get; set; }
 
     private string? _selectedAbbr;

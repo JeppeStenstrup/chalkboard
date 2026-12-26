@@ -52,7 +52,7 @@
         {
             <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupDaily, "Daily")">
                 @RenderFeatureNavItem(FeatureKeys.DailyGames, "/", "Games", NavLinkMatch.All)
-                @RenderFeatureNavItem(FeatureKeys.DailyGamePrep, "/game-prep", "Game Prep", requiresAuth: true)
+                @RenderFeatureNavItem(FeatureKeys.DailyGamePrep, "/game-prep", "Game Prep")
             </CbNavSection>
         }
 
@@ -60,12 +60,12 @@
         {
             <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupAnalytics, "Analytics")">
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsTeams, "/teams", "Teams", NavLinkMatch.All)
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA Evolution & Ledger", requiresAuth: true)
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA Evolution & Ledger")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayers, "/teams/all", SportState.IsNhl ? "Skaters & Goalies" : "Players")
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts", requiresAuth: true)
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab", requiresAuth: true)
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", SportState.IsNhl ? "Strength & Shot Profile" : "Play-Type Pairing", requiresAuth: true)
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsFilmStudy, "/film-study", SportState.IsNhl ? "Film & Goal Replays" : "Film Study", requiresAuth: true)
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", SportState.IsNhl ? "Strength & Shot Profile" : "Play-Type Pairing")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsFilmStudy, "/film-study", SportState.IsNhl ? "Film & Goal Replays" : "Film Study")
             </CbNavSection>
         }
 
@@ -85,13 +85,6 @@
                     <CbNavItem Href="/admin">Admin &amp; Sync</CbNavItem>
                 </AuthorizeView>
             </CbNavSection>
-        }
-        else
-        {
-            <div class="cb-sidebar-signin-cta hide-on-collapse">
-                <p>Sign in to unlock Game Prep, Film Study, Shot Charts, Fun Stats, Quizzes &amp; Favorites.</p>
-                <CbButton Href="/login" Variant="CbVariant.Primary" Size="CbSize.Sm">Sign In</CbButton>
-            </div>
         }
     </Sidebar>
 

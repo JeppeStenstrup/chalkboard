@@ -201,7 +201,7 @@ else
 @code {
     private IReadOnlyList<NhlTeamEntity> _teams = [];
     private NhlGamePrepOverviewDto? _overview;
-    private string _focusTeam = ChalkboardPreferences.InitialDefaultNhlTeamAbbreviation;
+    private string _focusTeam = string.Empty;
     private int _window;
     private bool _isLoading = true;
     private bool _isIngesting;
@@ -210,7 +210,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _focusTeam = Preferences.DefaultNhlTeamAbbreviation;
+        _focusTeam = Preferences.DefaultNhlTeamAbbreviation ?? string.Empty;
         await LoadAsync();
     }
 

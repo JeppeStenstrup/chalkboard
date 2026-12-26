@@ -138,8 +138,10 @@ else
         _entities = entities;
         if (entities.Count > 0)
         {
-            var initial = entities.FirstOrDefault(e => e.EntityType == "Team" && string.Equals(e.TeamAbbreviation, Preferences.DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
-                ?? entities[0];
+            var initial = Preferences.HasFavoriteNhlTeam
+                ? (entities.FirstOrDefault(e => e.EntityType == "Team" && string.Equals(e.TeamAbbreviation, Preferences.DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+                    ?? entities[0])
+                : entities[0];
             _selectedKey = initial.Key;
             await LoadBreakdownAsync(initial);
         }

@@ -1,7 +1,6 @@
 @page "/film-study"
 @page "/film-study/{GameIdSlug}"
 @page "/film-study/{GameIdSlug}/{ActionSlug:int}"
-@attribute [Authorize]
 @using Chalkboard.Core.Court
 @using Chalkboard.Core.Nba
 @using Chalkboard.Core.Playbook
@@ -37,6 +36,8 @@ else
     </Badges>
 </CbPageHeader>
 
+@if (_currentUserId is not null)
+{
 <div class="cb-film-tabs" role="tablist">
     <button type="button"
             class="cb-film-tab @(_activeTab == "pbp" ? "active" : "")"
@@ -49,6 +50,7 @@ else
         Tagged Possessions (@_allTaggedLog.Count)
     </button>
 </div>
+}
 
 @if (_errorMessage is not null)
 {
@@ -390,15 +392,8 @@ else if (_activeTab == "pbp")
                                     </CbCallout>
                                 }
 
-                                @if (_currentUserId is null)
+                                @if (_currentUserId is not null)
                                 {
-                                    <CbCallout Variant="CbVariant.Info" Title="Sign in to save personal film tags">
-                                        Possession tags and study notes are personal to your account.
-                                        <a href="/login?returnUrl=%2Ffilm-study">Sign in</a> or
-                                        <a href="/register?returnUrl=%2Ffilm-study">create an account</a> to save tags.
-                                    </CbCallout>
-                                }
-
                                 <div class="cb-tag-form">
                                     <label class="cb-film-field">
                                         <span>Playbook Action</span>
@@ -431,6 +426,7 @@ else if (_activeTab == "pbp")
                                         @(_isSavingTag ? "Saving..." : "Save Possession Tag")
                                     </CbButton>
                                 </div>
+                                }
 
                                 @if (_selectedEvent.Tags.Count > 0)
                                 {
