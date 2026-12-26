@@ -46,7 +46,7 @@
                         @foreach (var g in p.RecentPoints)
                         {
                             var gLeft = Math.Clamp(g.Pts / globalMax * 100.0, 1.0, 99.0);
-                            <a href="@($"/games/{g.GameId}")"
+                            <a href="@($"/game/{g.GameId}?sport=nba")"
                                class="cb-pc-dot @(g.Won ? "is-win" : "is-loss")"
                                style="left: @($"{Fmt(gLeft)}%");"
                                title="@($"{g.GameDate} vs {g.OpponentAbbreviation} • {g.Pts} PTS ({(g.Won ? "W" : "L")}) • {g.Minutes:0}m")"></a>

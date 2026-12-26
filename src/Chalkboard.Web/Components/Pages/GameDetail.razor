@@ -1,7 +1,11 @@
 @page "/game/{GameId}"
+@page "/games/{GameId}"
+@using System.Globalization
 @using Chalkboard.Core.Common
+@using Chalkboard.Core.Court
 @using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
+@using Chalkboard.Core.Nhl
 @using Chalkboard.Data
 @using Chalkboard.Data.Dna
 @using Chalkboard.Data.Ingestion
@@ -16,19 +20,25 @@
 @inject SportState SportState
 @inject IngestionOptions IngestionOptions
 
-<PageTitle>@(_detail is not null ? $"{_detail.AwayTeam} @ {_detail.HomeTeam} — Chalkboard" : "Matchup — Chalkboard")</PageTitle>
+<PageTitle>@(HasHeroData ? $"{HeroAwayTeam} @ {HeroHomeTeam} — Chalkboard" : "Matchup — Chalkboard")</PageTitle>
 
 <div class="gdetail-back-bar">
     <a class="gdetail-back-link" href="@ResolveBackUrl()">
         ← @ResolveBackLabel()
     </a>
-    @if (_detail is not null)
+    @if (HasHeroData)
     {
         <div class="gdetail-mode-badges">
-            <CbBadge Variant="CbVariant.Primary">@_detail.Sport.DisplayName()</CbBadge>
-            <CbBadge Variant="@(_detail.IsCompleted ? CbVariant.Success : _detail.IsLive ? CbVariant.Danger : CbVariant.Info)">
-                @(_detail.IsCompleted ? "Game Recap" : _detail.IsLive ? "Live Game" : "Game Preview")
+            <CbBadge Variant="CbVariant.Primary">@_activeSport.DisplayName()</CbBadge>
+            <CbBadge Variant="@(HeroIsCompleted ? CbVariant.Success : HeroIsLive ? CbVariant.Danger : CbVariant.Info)">
+                @(HeroIsCompleted ? "Game Recap" : HeroIsLive ? "Live Game" : "Game Preview")
             </CbBadge>
+            @if (HasFilmStudy)
+            {
+                <CbButton Href="@($"/film-study/{Uri.EscapeDataString(GameId)}")" Variant="CbVariant.Primary" Size="CbSize.Sm">
+                    @(_activeSport == SportKind.Nhl ? "Open Film & Replays ↗" : "Open in Film Study ↗")
+                </CbButton>
+            }
         </div>
     }
 </div>
@@ -37,111 +47,720 @@
 {
     <CbCard><CbCardBody><p class="gdetail-muted">Loading Team DNA, style clashes, and game analytics...</p></CbCardBody></CbCard>
 }
-else if (_error is not null)
+else if (_error is not null && !HasHeroData)
 {
     <CbCallout Variant="CbVariant.Danger" Title="Game not available">@_error</CbCallout>
 }
-else if (_detail is not null)
+else if (HasHeroData)
 {
     <section class="gdetail-hero">
         <div class="gdetail-hero-team">
             <div class="gdetail-abbr-row">
-                @if (_detail.AwayConferenceRank > 0) { <span class="gdetail-seed">#@_detail.AwayConferenceRank</span> }
-                <span class="gdetail-abbr">@_detail.AwayTeam</span>
-                <span class="gdetail-rec">@_detail.AwayRecord</span>
-                @if (_detail.AwayIsBackToBack) { <CbBadge Variant="CbVariant.Warning">B2B</CbBadge> }
-                @if (_detail.AwayInjuries.Count > 0) { <CbBadge Variant="CbVariant.Danger">@_detail.AwayInjuries.Count Injured</CbBadge> }
+                @if (HeroAwayRank > 0) { <span class="gdetail-seed">#@HeroAwayRank</span> }
+                <a class="gdetail-abbr gdetail-team-link" href="@($"/teams/{HeroAwayTeam.ToLowerInvariant()}")" title="View @HeroAwayTeam roster">@HeroAwayTeam</a>
+                @if (!string.IsNullOrWhiteSpace(HeroAwayRecord)) { <span class="gdetail-rec">@HeroAwayRecord</span> }
+                @if (_detail?.AwayIsBackToBack == true) { <CbBadge Variant="CbVariant.Warning">B2B</CbBadge> }
+                @if (_detail is not null && _detail.AwayInjuries.Count > 0) { <CbBadge Variant="CbVariant.Danger">@_detail.AwayInjuries.Count Injured</CbBadge> }
             </div>
-            <div class="gdetail-fullname">@_detail.AwayFullName</div>
-            <div class="gdetail-tagline">@_detail.Clash.AwayDna.SummaryTagline</div>
-            @if (_detail.AwayScore.HasValue)
+            @if (!string.IsNullOrWhiteSpace(HeroAwayFullName))
             {
-                <div class="gdetail-score">@_detail.AwayScore</div>
+                <div class="gdetail-fullname">@HeroAwayFullName</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(_detail?.Clash.AwayDna.SummaryTagline))
+            {
+                <div class="gdetail-tagline">@_detail.Clash.AwayDna.SummaryTagline</div>
+            }
+            @if (HeroAwayScore.HasValue)
+            {
+                <div class="gdetail-score @(HeroAwayScore > HeroHomeScore ? "is-winner" : "")">@HeroAwayScore</div>
             }
         </div>
 
         <div class="gdetail-hero-mid">
-            <div class="gdetail-date">@_detail.GameDate</div>
-            <div class="gdetail-time">
-                @(_detail.IsCompleted ? "FINAL" : GameTimeFormatter.FormatTipoff(_detail.GameTimeUtc, _detail.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock))
-            </div>
-            @if (!string.IsNullOrWhiteSpace(_detail.ArenaName))
+            <div class="gdetail-date">@HeroDate@(!string.IsNullOrWhiteSpace(HeroSeason) ? $" • {HeroSeason}" : "")</div>
+            <div class="gdetail-time">@HeroTimeText</div>
+            @if (_nbaOverview is not null && _nbaOverview.Game.EventCount > 0)
             {
-                <div class="gdetail-meta">@_detail.ArenaName</div>
+                <div class="gdetail-meta">@_nbaOverview.Breakdown.LeadChanges lead changes • Max lead @HeroAwayTeam +@_nbaOverview.Breakdown.LargestAwayLead / @HeroHomeTeam +@_nbaOverview.Breakdown.LargestHomeLead</div>
             }
-            @if (!string.IsNullOrWhiteSpace(_detail.Broadcaster))
+            @if (!string.IsNullOrWhiteSpace(HeroArena))
             {
-                <div class="gdetail-meta">@_detail.Broadcaster</div>
+                <div class="gdetail-meta">@HeroArena</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(HeroBroadcaster))
+            {
+                <div class="gdetail-meta">TV: @HeroBroadcaster</div>
             }
         </div>
 
         <div class="gdetail-hero-team right">
             <div class="gdetail-abbr-row right">
-                @if (_detail.HomeInjuries.Count > 0) { <CbBadge Variant="CbVariant.Danger">@_detail.HomeInjuries.Count Injured</CbBadge> }
-                @if (_detail.HomeIsBackToBack) { <CbBadge Variant="CbVariant.Warning">B2B</CbBadge> }
-                <span class="gdetail-rec">@_detail.HomeRecord</span>
-                <span class="gdetail-abbr">@_detail.HomeTeam</span>
-                @if (_detail.HomeConferenceRank > 0) { <span class="gdetail-seed">#@_detail.HomeConferenceRank</span> }
+                @if (_detail is not null && _detail.HomeInjuries.Count > 0) { <CbBadge Variant="CbVariant.Danger">@_detail.HomeInjuries.Count Injured</CbBadge> }
+                @if (_detail?.HomeIsBackToBack == true) { <CbBadge Variant="CbVariant.Warning">B2B</CbBadge> }
+                @if (!string.IsNullOrWhiteSpace(HeroHomeRecord)) { <span class="gdetail-rec">@HeroHomeRecord</span> }
+                <a class="gdetail-abbr gdetail-team-link" href="@($"/teams/{HeroHomeTeam.ToLowerInvariant()}")" title="View @HeroHomeTeam roster">@HeroHomeTeam</a>
+                @if (HeroHomeRank > 0) { <span class="gdetail-seed">#@HeroHomeRank</span> }
             </div>
-            <div class="gdetail-fullname">@_detail.HomeFullName</div>
-            <div class="gdetail-tagline">@_detail.Clash.HomeDna.SummaryTagline</div>
-            @if (_detail.HomeScore.HasValue)
+            @if (!string.IsNullOrWhiteSpace(HeroHomeFullName))
             {
-                <div class="gdetail-score">@_detail.HomeScore</div>
+                <div class="gdetail-fullname">@HeroHomeFullName</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(_detail?.Clash.HomeDna.SummaryTagline))
+            {
+                <div class="gdetail-tagline">@_detail.Clash.HomeDna.SummaryTagline</div>
+            }
+            @if (HeroHomeScore.HasValue)
+            {
+                <div class="gdetail-score @(HeroHomeScore > HeroAwayScore ? "is-winner" : "")">@HeroHomeScore</div>
             }
         </div>
     </section>
 
-    @if (_detail.IsCompleted && _detail.Autopsy is not null)
+    @if (_activeSport == SportKind.Nba && HeroIsCompleted)
     {
-        <!-- Post-Game Mode: Autopsy first, then deep visuals, then Pre-Game DNA reference -->
-        <div class="gdetail-stack">
-            <PostGameAutopsyPanel Autopsy="_detail.Autopsy" />
-
-            @if (_detail.Sport == SportKind.Nba && _nbaOverview?.GameDna is not null)
+        <!-- NBA Completed Game Tabs -->
+        <div class="gdetail-tabs" role="tablist" aria-label="Game breakdown sections">
+            <button type="button" role="tab" aria-selected="@(_activeTab == "recap")"
+                    class="gdetail-tab @(_activeTab == "recap" ? "is-active" : "")"
+                    @onclick="@(() => _activeTab = "recap")">
+                Recap &amp; DNA
+            </button>
+            @if (HasNbaBoxScoreOrPerformers)
             {
-                <GameDnaPanel GameDna="_nbaOverview.GameDna" />
+                <button type="button" role="tab" aria-selected="@(_activeTab == "boxscore")"
+                        class="gdetail-tab @(_activeTab == "boxscore" ? "is-active" : "")"
+                        @onclick="@(() => _activeTab = "boxscore")">
+                    Box Score
+                </button>
             }
-
-            @if (_detail.Sport == SportKind.Nhl && _nhlDetail is not null)
+            @if (HasNbaPlays)
             {
+                <button type="button" role="tab" aria-selected="@(_activeTab == "plays")"
+                        class="gdetail-tab @(_activeTab == "plays" ? "is-active" : "")"
+                        @onclick="@(() => _activeTab = "plays")">
+                    Plays / Total
+                </button>
+            }
+            @if (_detail?.Clash is not null)
+            {
+                <button type="button" role="tab" aria-selected="@(_activeTab == "predna")"
+                        class="gdetail-tab @(_activeTab == "predna" ? "is-active" : "")"
+                        @onclick="@(() => _activeTab = "predna")">
+                    Pre-Game DNA
+                </button>
+            }
+        </div>
+
+        <div class="gdetail-stack">
+            @if (_activeTab == "recap")
+            {
+                @if (_detail?.Autopsy is not null)
+                {
+                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" />
+                }
+
+                @if (_nbaOverview?.GameDna is not null)
+                {
+                    <GameDnaPanel GameDna="_nbaOverview.GameDna" />
+                }
+
+                @if (_nbaOverview is not null && _nbaOverview.Breakdown.MiddleOutStats.Count > 0)
+                {
+                    var game = _nbaOverview.Game;
+                    <CbCard>
+                        <CbCardHeader Title="Team-vs-Team Comparison">
+                            <Actions>
+                                <CbBadge Variant="CbVariant.Info">@game.AwayTeamAbbreviation vs @game.HomeTeamAbbreviation</CbBadge>
+                            </Actions>
+                        </CbCardHeader>
+                        <CbCardBody>
+                            <div class="cb-mo-header">
+                                <a class="cb-mo-team-left cb-bref-link @(IsFocusNbaTeam(game.AwayTeamAbbreviation) ? "is-nyk" : "")" href="@($"/teams/{game.AwayTeamAbbreviation.ToLowerInvariant()}")">@game.AwayTeamAbbreviation (Away)</a>
+                                <span class="cb-mo-center-label">Stat</span>
+                                <a class="cb-mo-team-right cb-bref-link @(IsFocusNbaTeam(game.HomeTeamAbbreviation) ? "is-nyk" : "")" href="@($"/teams/{game.HomeTeamAbbreviation.ToLowerInvariant()}")">@game.HomeTeamAbbreviation (Home)</a>
+                            </div>
+
+                            <div class="cb-mo-rows">
+                                @foreach (var row in _nbaOverview.Breakdown.MiddleOutStats)
+                                {
+                                    var awayClass = row.AwayLeads
+                                        ? (IsFocusNbaTeam(game.AwayTeamAbbreviation) ? "is-nyk-lead" : "is-lead")
+                                        : "is-trail";
+                                    var homeClass = row.HomeLeads
+                                        ? (IsFocusNbaTeam(game.HomeTeamAbbreviation) ? "is-nyk-lead" : "is-lead")
+                                        : "is-trail";
+                                    <div class="cb-mo-row">
+                                        <div class="cb-mo-side cb-mo-left">
+                                            <div class="cb-mo-track cb-mo-track-left">
+                                                <div class="cb-mo-bar @awayClass" style="width: @($"{row.AwayBarPct:0.#}%")"></div>
+                                            </div>
+                                            <span class="cb-mo-val cb-mo-val-left @(row.AwayLeads ? "is-strong" : "")">@row.AwayDisplay</span>
+                                        </div>
+
+                                        <div class="cb-mo-stat-label">
+                                            <CbAbbr Term="@row.Label" />
+                                        </div>
+
+                                        <div class="cb-mo-side cb-mo-right">
+                                            <span class="cb-mo-val cb-mo-val-right @(row.HomeLeads ? "is-strong" : "")">@row.HomeDisplay</span>
+                                            <div class="cb-mo-track cb-mo-track-right">
+                                                <div class="cb-mo-bar @homeClass" style="width: @($"{row.HomeBarPct:0.#}%")"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </CbCardBody>
+                    </CbCard>
+                }
+
+                @if (_nbaOverview is not null && _nbaOverview.Breakdown.Highlights.Count > 0)
+                {
+                    var game = _nbaOverview.Game;
+                    <CbCard>
+                        <CbCardHeader Title="Game Highlights &amp; Deductions" />
+                        <CbCardBody>
+                            <div class="cb-highlights-grid">
+                                @foreach (var hl in _nbaOverview.Breakdown.Highlights)
+                                {
+                                    <div class="cb-hl-item">
+                                        <div class="cb-hl-top">
+                                            <CbBadge Variant="CbVariant.Info">@hl.Badge</CbBadge>
+                                            @if (hl.ActionNumber.HasValue)
+                                            {
+                                                <a class="cb-inline-link"
+                                                   href="@($"/film-study/{game.GameId}/{hl.ActionNumber.Value}")">
+                                                    View in Film Study ↗
+                                                </a>
+                                            }
+                                        </div>
+                                        <div class="cb-hl-title"><CbRichStatText Text="@hl.Title" /></div>
+                                        <div class="cb-hl-detail"><CbRichStatText Text="@hl.Detail" /></div>
+                                    </div>
+                                }
+                            </div>
+                        </CbCardBody>
+                    </CbCard>
+                }
+            }
+            else if (_activeTab == "boxscore" && _nbaOverview is not null)
+            {
+                var game = _nbaOverview.Game;
+                @if ((_nbaOverview.AwayBoxScore is not null && _nbaOverview.AwayBoxScore.Count > 0)
+                     || (_nbaOverview.HomeBoxScore is not null && _nbaOverview.HomeBoxScore.Count > 0))
+                {
+                    <GameBoxScoreCard AwayTeam="@game.AwayTeamAbbreviation"
+                                      HomeTeam="@game.HomeTeamAbbreviation"
+                                      AwayPlayers="@(_nbaOverview.AwayBoxScore ?? [])"
+                                      HomePlayers="@(_nbaOverview.HomeBoxScore ?? [])" />
+                }
+
+                @if (_nbaOverview.Breakdown.TopPerformers.Count > 0)
+                {
+                    <CbCard>
+                        <CbCardHeader Title="Top Performers (Game Score)" />
+                        <CbCardBody>
+                            <div class="cb-perf-grid">
+                                @foreach (var p in _nbaOverview.Breakdown.TopPerformers)
+                                {
+                                    <div class="cb-perf-row @(IsFocusNbaTeam(p.TeamAbbreviation) ? "is-nyk" : "")">
+                                        <div class="cb-perf-top">
+                                            <a class="cb-bref-link"
+                                               href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
+                                               target="_blank"
+                                               rel="noopener noreferrer"
+                                               title="Open @p.PlayerName on Basketball-Reference">
+                                                <strong>@p.PlayerName</strong>
+                                            </a>
+                                            <a class="cb-team-chip @(IsFocusNbaTeam(p.TeamAbbreviation) ? "is-nyk" : "")"
+                                               href="@($"/teams/{p.TeamAbbreviation.ToLowerInvariant()}")"
+                                               style="text-decoration:none"
+                                               title="View @p.TeamAbbreviation roster">@p.TeamAbbreviation</a>
+                                            <span class="cb-perf-gmsc">@p.GameScore.ToString("0.0") <CbAbbr Term="GmSc" /></span>
+                                        </div>
+                                        <div class="cb-perf-line">
+                                            <CbRichStatText Text="@($"{p.Pts} PTS • {p.Reb} REB • {p.Ast} AST • {p.Stl} STL • {p.Blk} BLK • {(p.PlusMinus >= 0 ? "+" : "")}{p.PlusMinus} +/-")" />
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </CbCardBody>
+                    </CbCard>
+                }
+            }
+            else if (_activeTab == "plays" && _nbaOverview is not null)
+            {
+                var game = _nbaOverview.Game;
+                var bd = _nbaOverview.Breakdown;
                 <CbCard>
-                    <CbCardHeader Title="NHL Shot Map &amp; Goal Replays" />
+                    <CbCardHeader Title="@PlaysCardTitle">
+                        <Actions>
+                            <div class="cb-play-scope-pills">
+                                <button type="button" class="cb-scope-pill @(_playTeamScope == "h2h" ? "active" : "")" @onclick="@(() => _playTeamScope = "h2h")">Head-to-Head</button>
+                                <button type="button" class="cb-scope-pill @(_playTeamScope == "away" ? "active" : "")" @onclick="@(() => _playTeamScope = "away")">@game.AwayTeamAbbreviation</button>
+                                <button type="button" class="cb-scope-pill @(_playTeamScope == "home" ? "active" : "")" @onclick="@(() => _playTeamScope = "home")">@game.HomeTeamAbbreviation</button>
+                            </div>
+                        </Actions>
+                    </CbCardHeader>
                     <CbCardBody>
-                        @if (_nhlDetail.Replays.Count > 0)
+                        @if (_playTeamScope == "h2h")
                         {
-                            <NhlGoalReplayAnimator Replay="_nhlDetail.Replays[0]" />
+                            @if (HeadToHeadPlays.Count == 0)
+                            {
+                                <p class="gdetail-muted">No matched field-goal plays for this game yet.</p>
+                            }
+                            else
+                            {
+                                <div class="cb-h2h-header">
+                                    <span class="cb-h2h-col-left @(IsFocusNbaTeam(game.AwayTeamAbbreviation) ? "is-nyk" : "")">
+                                        @game.AwayTeamAbbreviation (@bd.AwayPlays.TotalMade/@bd.AwayPlays.TotalAttempts)
+                                    </span>
+                                    <span class="cb-h2h-col-mid">Play</span>
+                                    <span class="cb-h2h-col-right @(IsFocusNbaTeam(game.HomeTeamAbbreviation) ? "is-nyk" : "")">
+                                        @game.HomeTeamAbbreviation (@bd.HomePlays.TotalMade/@bd.HomePlays.TotalAttempts)
+                                    </span>
+                                </div>
+                                <div class="cb-h2h-list">
+                                    @foreach (var item in HeadToHeadPlays)
+                                    {
+                                        var awayPctClass = item.Away is null ? "" : item.Away.FgPct >= 55 ? "is-hot" : item.Away.FgPct >= 42 ? "is-mid" : "is-cold";
+                                        var homePctClass = item.Home is null ? "" : item.Home.FgPct >= 55 ? "is-hot" : item.Home.FgPct >= 42 ? "is-mid" : "is-cold";
+                                        <div class="cb-h2h-row">
+                                            <div class="cb-h2h-cell cb-h2h-left">
+                                                @if (item.Away is not null)
+                                                {
+                                                    <div class="cb-h2h-stat">
+                                                        <span class="cb-exec-ratio @awayPctClass">@item.Away.Made/@item.Away.Attempts</span>
+                                                        <span class="cb-exec-pct">(@item.Away.FgPct.ToString("0.0")%)</span>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <span class="gdetail-muted">—</span>
+                                                }
+                                            </div>
+
+                                            <div class="cb-h2h-play-mid">
+                                                <a class="cb-bref-link" href="@($"/playbook/{item.PlaySlug}")" title="Open @item.PlayName in Playbook Sandbox">
+                                                    <strong>@item.PlayName</strong>
+                                                </a>
+                                            </div>
+
+                                            <div class="cb-h2h-cell cb-h2h-right">
+                                                @if (item.Home is not null)
+                                                {
+                                                    <div class="cb-h2h-stat">
+                                                        <span class="cb-exec-ratio @homePctClass">@item.Home.Made/@item.Home.Attempts</span>
+                                                        <span class="cb-exec-pct">(@item.Home.FgPct.ToString("0.0")%)</span>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <span class="gdetail-muted">—</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
                         }
-                        else if (_nhlDetail.Shots.Count > 0)
+                        else if (ActivePlays.Plays.Count == 0)
                         {
-                            <p class="gdetail-muted">@_nhlDetail.Shots.Count shots recorded in this game. Open <a href="/film-study">Film &amp; Goal Replays</a> for full rink breakdown.</p>
+                            <p class="gdetail-muted">No matched field-goal plays for this selection.</p>
+                        }
+                        else
+                        {
+                            <div class="cb-exec-list">
+                                @foreach (var play in ActivePlays.Plays)
+                                {
+                                    var pctClass = play.FgPct >= 55 ? "is-hot" : play.FgPct >= 42 ? "is-mid" : "is-cold";
+                                    <div class="cb-exec-row">
+                                        <div class="cb-exec-top">
+                                            <div class="cb-exec-title">
+                                                <a class="cb-bref-link" href="@($"/playbook/{play.PlaySlug}")" title="Open @play.PlayName in Playbook Sandbox">
+                                                    <strong>@play.PlayName</strong>
+                                                </a>
+                                                <span class="cb-exec-ratio @pctClass">@play.Made/@play.Attempts</span>
+                                                <span class="cb-exec-pct">(@play.FgPct.ToString("0.0")% • @play.Points PTS)</span>
+                                            </div>
+                                            <div class="cb-exec-links">
+                                                <a class="cb-inline-link is-muted" href="@($"/playbook/{play.PlaySlug}")">Diagram ↗</a>
+                                            </div>
+                                        </div>
+                                        <div class="cb-exec-bar-track">
+                                            <div class="cb-exec-bar-fill @pctClass" style="width: @($"{Math.Clamp(play.FgPct, 4, 100):0.#}%")"></div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
                         }
                     </CbCardBody>
                 </CbCard>
             }
-
-            <div class="gdetail-toggle-row">
-                <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => _showPreGameRef = !_showPreGameRef)">
-                    @(_showPreGameRef ? "Hide Pre-Game DNA & Clash Reference" : "Show Pre-Game DNA & Clash Reference")
-                </CbButton>
-            </div>
-
-            @if (_showPreGameRef)
+            else if (_activeTab == "predna" && _detail?.Clash is not null)
             {
                 <TeamDnaClashPanel Clash="_detail.Clash" />
             }
         </div>
     }
-    else
+    else if (_activeSport == SportKind.Nba)
     {
-        <!-- Pre-Game Mode: Full DNA Clash War Room + Matchup Blueprint -->
+        <!-- NBA Upcoming / Live Game Tabs -->
+        @if (_nbaUpcomingPreview is not null)
+        {
+            <div class="gdetail-tabs" role="tablist" aria-label="Preview sections">
+                <button type="button" role="tab" aria-selected="@(_activeTab == "matchup")"
+                        class="gdetail-tab @(_activeTab == "matchup" ? "is-active" : "")"
+                        @onclick="@(() => _activeTab = "matchup")">
+                    Matchup &amp; DNA
+                </button>
+                <button type="button" role="tab" aria-selected="@(_activeTab == "comparison")"
+                        class="gdetail-tab @(_activeTab == "comparison" ? "is-active" : "")"
+                        @onclick="@(() => _activeTab = "comparison")">
+                    Team Comparison &amp; Leaders
+                </button>
+            </div>
+        }
+
+        <div class="gdetail-stack">
+            @if (_activeTab == "comparison" && _nbaUpcomingPreview is not null)
+            {
+                var ug = _nbaUpcomingPreview.Game;
+
+                @if (_nbaUpcomingPreview.SeasonMiddleOutStats.Count > 0)
+                {
+                    <CbCard>
+                        <CbCardHeader Title="Season-to-Date Team Comparison">
+                            <Actions>
+                                <CbBadge Variant="CbVariant.Info">@ug.AwayTeamAbbreviation vs @ug.HomeTeamAbbreviation</CbBadge>
+                            </Actions>
+                        </CbCardHeader>
+                        <CbCardBody>
+                            <div class="cb-mo-header">
+                                <a class="cb-mo-team-left cb-bref-link @(IsFocusNbaTeam(ug.AwayTeamAbbreviation) ? "is-nyk" : "")" href="@($"/teams/{ug.AwayTeamAbbreviation.ToLowerInvariant()}")">@ug.AwayTeamAbbreviation (Away)</a>
+                                <span class="cb-mo-center-label">Stat</span>
+                                <a class="cb-mo-team-right cb-bref-link @(IsFocusNbaTeam(ug.HomeTeamAbbreviation) ? "is-nyk" : "")" href="@($"/teams/{ug.HomeTeamAbbreviation.ToLowerInvariant()}")">@ug.HomeTeamAbbreviation (Home)</a>
+                            </div>
+
+                            <div class="cb-mo-rows">
+                                @foreach (var row in _nbaUpcomingPreview.SeasonMiddleOutStats)
+                                {
+                                    var awayClass = row.AwayLeads
+                                        ? (IsFocusNbaTeam(ug.AwayTeamAbbreviation) ? "is-nyk-lead" : "is-lead")
+                                        : "is-trail";
+                                    var homeClass = row.HomeLeads
+                                        ? (IsFocusNbaTeam(ug.HomeTeamAbbreviation) ? "is-nyk-lead" : "is-lead")
+                                        : "is-trail";
+                                    <div class="cb-mo-row">
+                                        <div class="cb-mo-side cb-mo-left">
+                                            <div class="cb-mo-track cb-mo-track-left">
+                                                <div class="cb-mo-bar @awayClass" style="width: @($"{row.AwayBarPct:0.#}%")"></div>
+                                            </div>
+                                            <span class="cb-mo-val cb-mo-val-left @(row.AwayLeads ? "is-strong" : "")">@row.AwayDisplay</span>
+                                        </div>
+
+                                        <div class="cb-mo-stat-label">
+                                            <CbAbbr Term="@row.Label" />
+                                        </div>
+
+                                        <div class="cb-mo-side cb-mo-right">
+                                            <span class="cb-mo-val cb-mo-val-right @(row.HomeLeads ? "is-strong" : "")">@row.HomeDisplay</span>
+                                            <div class="cb-mo-track cb-mo-track-right">
+                                                <div class="cb-mo-bar @homeClass" style="width: @($"{row.HomeBarPct:0.#}%")"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </CbCardBody>
+                    </CbCard>
+                }
+
+                <div class="gdetail-lower-grid">
+                    <CbCard>
+                        <CbCardHeader Title="Key Players to Watch" />
+                        <CbCardBody>
+                            <div class="cb-key-players-grid">
+                                <div class="cb-key-col">
+                                    <div class="cb-key-col-hdr @(IsFocusNbaTeam(ug.AwayTeamAbbreviation) ? "is-nyk" : "")">
+                                        <a class="cb-bref-link" href="@($"/teams/{ug.AwayTeamAbbreviation.ToLowerInvariant()}")">@ug.AwayTeamAbbreviation Leaders</a>
+                                    </div>
+                                    @if (_nbaUpcomingPreview.AwayKeyPlayers.Count == 0)
+                                    {
+                                        <p class="gdetail-muted">No player stats available.</p>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var p in _nbaUpcomingPreview.AwayKeyPlayers)
+                                        {
+                                            var isStar = Preferences.FavoritePlayerIds.Contains(p.PlayerId);
+                                            <div class="cb-perf-row @(IsFocusNbaTeam(ug.AwayTeamAbbreviation) || isStar ? "is-nyk" : "")">
+                                                <div class="cb-perf-top">
+                                                    <a class="cb-bref-link"
+                                                       href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
+                                                       target="_blank"
+                                                       rel="noopener noreferrer">
+                                                        <strong>@(isStar ? "★ " : "")@p.PlayerName</strong>
+                                                    </a>
+                                                    <span class="cb-perf-gmsc">@p.Pts.ToString("0.0") <CbAbbr Term="PPG" /></span>
+                                                </div>
+                                                <div class="cb-perf-line">
+                                                    <CbRichStatText Text="@($"{p.Reb:0.0} REB • {p.Ast:0.0} AST • TS {(p.TsPct.HasValue ? $"{p.TsPct.Value * 100.0:0.0}%" : "—")}")" />
+                                                </div>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+
+                                <div class="cb-key-col">
+                                    <div class="cb-key-col-hdr @(IsFocusNbaTeam(ug.HomeTeamAbbreviation) ? "is-nyk" : "")">
+                                        <a class="cb-bref-link" href="@($"/teams/{ug.HomeTeamAbbreviation.ToLowerInvariant()}")">@ug.HomeTeamAbbreviation Leaders</a>
+                                    </div>
+                                    @if (_nbaUpcomingPreview.HomeKeyPlayers.Count == 0)
+                                    {
+                                        <p class="gdetail-muted">No player stats available.</p>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var p in _nbaUpcomingPreview.HomeKeyPlayers)
+                                        {
+                                            var isStar = Preferences.FavoritePlayerIds.Contains(p.PlayerId);
+                                            <div class="cb-perf-row @(IsFocusNbaTeam(ug.HomeTeamAbbreviation) || isStar ? "is-nyk" : "")">
+                                                <div class="cb-perf-top">
+                                                    <a class="cb-bref-link"
+                                                       href="@BasketballReferenceUrl.ForPlayer(p.PlayerName)"
+                                                       target="_blank"
+                                                       rel="noopener noreferrer">
+                                                        <strong>@(isStar ? "★ " : "")@p.PlayerName</strong>
+                                                    </a>
+                                                    <span class="cb-perf-gmsc">@p.Pts.ToString("0.0") <CbAbbr Term="PPG" /></span>
+                                                </div>
+                                                <div class="cb-perf-line">
+                                                    <CbRichStatText Text="@($"{p.Reb:0.0} REB • {p.Ast:0.0} AST • TS {(p.TsPct.HasValue ? $"{p.TsPct.Value * 100.0:0.0}%" : "—")}")" />
+                                                </div>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        </CbCardBody>
+                    </CbCard>
+
+                    <CbCard>
+                        <CbCardHeader Title="Earlier Meetings This Season" />
+                        <CbCardBody>
+                            @if (_nbaUpcomingPreview.PriorMeetings.Count == 0)
+                            {
+                                <p class="gdetail-muted">
+                                    First meeting of the @ug.Season season between @ug.AwayTeamAbbreviation and @ug.HomeTeamAbbreviation.
+                                </p>
+                            }
+                            else
+                            {
+                                <div class="cb-highlights-list">
+                                    @foreach (var m in _nbaUpcomingPreview.PriorMeetings)
+                                    {
+                                        <div class="cb-hl-item">
+                                            <div class="cb-hl-top">
+                                                <span class="cb-hl-title">@m.AwayTeamAbbreviation @m.AwayScore @@ @m.HomeTeamAbbreviation @m.HomeScore</span>
+                                                <span class="gdetail-muted">@m.GameDate</span>
+                                            </div>
+                                            <div class="cb-prior-links">
+                                                <a class="cb-inline-link" href="@($"/game/{m.GameId}?sport=nba")">Game Recap ↗</a>
+                                                @if (m.EventCount > 0)
+                                                {
+                                                    <a class="cb-inline-link" href="@($"/film-study/{m.GameId}")">Film Study (@m.EventCount events) ↗</a>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </CbCardBody>
+                    </CbCard>
+                </div>
+            }
+            else
+            {
+                @if (_detail?.Clash is not null)
+                {
+                    <TeamDnaClashPanel Clash="_detail.Clash" />
+                }
+
+                var activeBlueprint = _nbaUpcomingPreview?.Blueprint ?? _nbaBlueprint;
+                @if (activeBlueprint is not null)
+                {
+                    <MatchupBlueprintPanel Blueprint="activeBlueprint" />
+                }
+            }
+        </div>
+    }
+    else if (HeroIsCompleted)
+    {
+        <!-- NHL Completed Game Tabs -->
+        <div class="gdetail-tabs" role="tablist" aria-label="NHL game breakdown sections">
+            <button type="button" role="tab" aria-selected="@(_activeTab == "recap")"
+                    class="gdetail-tab @(_activeTab == "recap" ? "is-active" : "")"
+                    @onclick="@(() => _activeTab = "recap")">
+                Recap &amp; Shot Map
+            </button>
+            @if (_nhlDetail is not null && _nhlDetail.Replays.Count > 0)
+            {
+                <button type="button" role="tab" aria-selected="@(_activeTab == "replays")"
+                        class="gdetail-tab @(_activeTab == "replays" ? "is-active" : "")"
+                        @onclick="@(() => _activeTab = "replays")">
+                    Goal Replays (@_nhlDetail.Replays.Count)
+                </button>
+            }
+            @if (_nhlDetail is not null && _nhlDetail.Shifts.Count > 0)
+            {
+                <button type="button" role="tab" aria-selected="@(_activeTab == "shifts")"
+                        class="gdetail-tab @(_activeTab == "shifts" ? "is-active" : "")"
+                        @onclick="@(() => _activeTab = "shifts")">
+                    Shift Chart
+                </button>
+            }
+            @if (_detail?.Clash is not null)
+            {
+                <button type="button" role="tab" aria-selected="@(_activeTab == "predna")"
+                        class="gdetail-tab @(_activeTab == "predna" ? "is-active" : "")"
+                        @onclick="@(() => _activeTab = "predna")">
+                    Pre-Game DNA
+                </button>
+            }
+        </div>
+
+        <div class="gdetail-stack">
+            @if (_activeTab == "recap")
+            {
+                @if (_detail?.Autopsy is not null)
+                {
+                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" />
+                }
+
+                @if (_nhlDetail is not null)
+                {
+                    var ng = _nhlDetail.Game;
+                    <CbCard>
+                        <CbCardHeader Title="Full-Rink Shot Map">
+                            <Actions>
+                                <CbBadge Variant="CbVariant.Neutral">@_nhlDetail.Shots.Count Shots</CbBadge>
+                                <CbBadge Variant="CbVariant.Info">@_nhlDetail.Shifts.Count Shifts</CbBadge>
+                                <CbBadge Variant="CbVariant.Success">@_nhlDetail.Replays.Count 10 FPS Replays</CbBadge>
+                            </Actions>
+                        </CbCardHeader>
+                        <CbCardBody>
+                            @if (_nhlDetail.Shots.Count > 0)
+                            {
+                                <HockeyRink DarkMode="true" AriaLabel="Full-rink game shot map">
+                                    @foreach (var s in _nhlDetail.Shots)
+                                    {
+                                        var (sx, sy) = NhlRinkGeometry.ToFullRinkSvg(s.XCoord, s.YCoord);
+                                        var isHome = string.Equals(s.TeamAbbreviation, ng.HomeTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+                                        <circle cx="@NhlRinkGeometry.Fmt(sx)"
+                                                cy="@NhlRinkGeometry.Fmt(sy)"
+                                                r="@(s.IsGoal ? "6.5" : "3.8")"
+                                                fill="@(s.IsGoal ? "#facc15" : (isHome ? "#38bdf8" : "#fb923c"))"
+                                                stroke="#0f172a"
+                                                stroke-width="@(s.IsGoal ? "1.6" : "0.8")"
+                                                opacity="@(s.IsGoal ? "1" : "0.78")">
+                                            <title>@s.PlayerName (@s.TeamAbbreviation) — @s.EventType (@s.ShotType) • P@s.Period @s.TimeInPeriod</title>
+                                        </circle>
+                                    }
+                                </HockeyRink>
+                            }
+                            else
+                            {
+                                <p class="gdetail-muted">
+                                    Full play-by-play &amp; shot coordinates have not been scraped for this game yet.
+                                </p>
+                            }
+                        </CbCardBody>
+                    </CbCard>
+                }
+            }
+            else if (_activeTab == "replays" && _nhlDetail is not null && _nhlDetail.Replays.Count > 0)
+            {
+                <CbCard>
+                    <CbCardHeader Title="10 FPS Goal Replays" />
+                    <CbCardBody>
+                        <div class="nhl-replay-selector">
+                            @for (var i = 0; i < _nhlDetail.Replays.Count; i++)
+                            {
+                                var idx = i;
+                                var r = _nhlDetail.Replays[idx];
+                                <CbButton Variant="@(_selectedReplayIdx == idx ? CbVariant.Primary : CbVariant.Neutral)"
+                                          Size="CbSize.Sm"
+                                          OnClick="@(() => _selectedReplayIdx = idx)">
+                                    @r.TeamAbbreviation • @r.ScorerName (@NhlSituationFormatter.FormatPeriod(r.Period) @r.TimeInPeriod)
+                                </CbButton>
+                            }
+                        </div>
+                        <NhlGoalReplayAnimator Replay="@_nhlDetail.Replays[Math.Clamp(_selectedReplayIdx, 0, _nhlDetail.Replays.Count - 1)]" />
+                    </CbCardBody>
+                </CbCard>
+            }
+            else if (_activeTab == "shifts" && _nhlDetail is not null && _nhlDetail.Shifts.Count > 0)
+            {
+                var ng = _nhlDetail.Game;
+                var topShiftPlayers = _nhlDetail.Shifts
+                    .GroupBy(s => (s.PlayerId, s.TeamAbbreviation, s.PlayerName))
+                    .Select(gr => (
+                        gr.Key.PlayerId,
+                        gr.Key.TeamAbbreviation,
+                        gr.Key.PlayerName,
+                        IsGoalie: _nhlDetail.GoaliePlayerIds.Contains(gr.Key.PlayerId) || gr.Any(x => x.DurationSeconds >= 300),
+                        TotalSec: gr.Sum(x => x.DurationSeconds),
+                        Shifts: gr.ToList()))
+                    .OrderByDescending(x => x.IsGoalie)
+                    .ThenByDescending(x => x.TotalSec)
+                    .Take(16)
+                    .ToList();
+
+                <CbCard>
+                    <CbCardHeader Title="Shift Chart (Goalies &amp; Top Ice-Time Skaters)" />
+                    <CbCardBody>
+                        <div class="nhl-shift-list">
+                            @foreach (var row in topShiftPlayers)
+                            {
+                                var isHome = string.Equals(row.TeamAbbreviation, ng.HomeTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+                                <div class="nhl-shift-row">
+                                    <span class="nhl-shift-name">
+                                        @if (row.IsGoalie)
+                                        {
+                                            <CbBadge Variant="CbVariant.Warning">G</CbBadge>
+                                        }
+                                        <span class="nhl-shift-label">@row.TeamAbbreviation · @row.PlayerName</span>
+                                    </span>
+                                    <span class="nhl-shift-toi">@NhlSituationFormatter.FormatToi(row.TotalSec)</span>
+                                    <div class="nhl-shift-track">
+                                        @foreach (var sh in row.Shifts)
+                                        {
+                                            var gameStartSec = ((sh.Period - 1) * 1200) + sh.StartSeconds;
+                                            var leftPct = Math.Clamp(gameStartSec / 3600.0 * 100.0, 0, 99.5);
+                                            var widthPct = Math.Clamp(sh.DurationSeconds / 3600.0 * 100.0, 0.5, 100 - leftPct);
+                                            <span class="nhl-shift-bar @(isHome ? "is-home" : "is-away")"
+                                                  style="left:@(leftPct.ToString("0.##", CultureInfo.InvariantCulture))%;width:@(widthPct.ToString("0.##", CultureInfo.InvariantCulture))%;"
+                                                  title="P@sh.Period @sh.StartTime–@sh.EndTime (@(sh.DurationSeconds)s)"></span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </CbCardBody>
+                </CbCard>
+            }
+            else if (_activeTab == "predna" && _detail?.Clash is not null)
+            {
+                <TeamDnaClashPanel Clash="_detail.Clash" />
+            }
+        </div>
+    }
+    else if (_detail?.Clash is not null)
+    {
+        <!-- NHL Pre-Game Mode -->
         <div class="gdetail-stack">
             <TeamDnaClashPanel Clash="_detail.Clash" />
-
-            @if (_detail.Sport == SportKind.Nba && _nbaBlueprint is not null)
-            {
-                <MatchupBlueprintPanel Blueprint="_nbaBlueprint" />
-            }
         </div>
     }
 }
@@ -155,21 +774,148 @@ else if (_detail is not null)
     [SupplyParameterFromQuery(Name = "from")]
     public string? FromQuery { get; set; }
 
+    private SportKind _activeSport;
     private UnifiedGameDetailDto? _detail;
     private MatchupBlueprintDto? _nbaBlueprint;
     private GameOverviewResult? _nbaOverview;
+    private UpcomingMatchupPreviewResult? _nbaUpcomingPreview;
     private NhlGameDetailDto? _nhlDetail;
-    private bool _showPreGameRef;
+
+    private string _activeTab = "recap";
+    private string _playTeamScope = "h2h";
+    private int _selectedReplayIdx;
     private bool _loading = true;
     private string? _error;
+
+    private bool HasHeroData => _detail is not null || _nbaOverview is not null || _nbaUpcomingPreview is not null || _nhlDetail is not null;
+
+    private bool HeroIsCompleted =>
+        _detail?.IsCompleted
+        ?? (_nbaOverview is not null || (_nhlDetail is not null && _nhlDetail.Game.HomeScore.HasValue));
+
+    private bool HeroIsLive => _detail?.IsLive ?? false;
+
+    private string HeroAwayTeam =>
+        _detail?.AwayTeam
+        ?? _nbaOverview?.Game.AwayTeamAbbreviation
+        ?? _nbaUpcomingPreview?.Game.AwayTeamAbbreviation
+        ?? _nhlDetail?.Game.AwayTeamAbbreviation
+        ?? string.Empty;
+
+    private string HeroHomeTeam =>
+        _detail?.HomeTeam
+        ?? _nbaOverview?.Game.HomeTeamAbbreviation
+        ?? _nbaUpcomingPreview?.Game.HomeTeamAbbreviation
+        ?? _nhlDetail?.Game.HomeTeamAbbreviation
+        ?? string.Empty;
+
+    private string? HeroAwayFullName => _detail?.AwayFullName;
+    private string? HeroHomeFullName => _detail?.HomeFullName;
+
+    private string? HeroAwayRecord =>
+        _detail?.AwayRecord
+        ?? (_nbaUpcomingPreview?.AwayTeam is not null ? $"{_nbaUpcomingPreview.AwayTeam.Wins}-{_nbaUpcomingPreview.AwayTeam.Losses}" : null);
+
+    private string? HeroHomeRecord =>
+        _detail?.HomeRecord
+        ?? (_nbaUpcomingPreview?.HomeTeam is not null ? $"{_nbaUpcomingPreview.HomeTeam.Wins}-{_nbaUpcomingPreview.HomeTeam.Losses}" : null);
+
+    private int HeroAwayRank => _detail?.AwayConferenceRank ?? 0;
+    private int HeroHomeRank => _detail?.HomeConferenceRank ?? 0;
+
+    private int? HeroAwayScore => _detail?.AwayScore ?? _nbaOverview?.Game.AwayScore ?? _nhlDetail?.Game.AwayScore;
+    private int? HeroHomeScore => _detail?.HomeScore ?? _nbaOverview?.Game.HomeScore ?? _nhlDetail?.Game.HomeScore;
+
+    private string HeroDate =>
+        _detail?.GameDate
+        ?? _nbaOverview?.Game.GameDate
+        ?? _nbaUpcomingPreview?.Game.GameDate
+        ?? _nhlDetail?.Game.GameDate
+        ?? string.Empty;
+
+    private string? HeroSeason =>
+        _detail?.Season
+        ?? _nbaOverview?.Game.Season
+        ?? _nbaUpcomingPreview?.Game.Season;
+
+    private string HeroTimeText => HeroIsCompleted
+        ? "FINAL"
+        : GameTimeFormatter.FormatTipoff(
+            _detail?.GameTimeUtc ?? _nbaUpcomingPreview?.Game.GameTimeUtc,
+            _detail?.StatusText ?? _nbaUpcomingPreview?.Game.StatusText ?? "Scheduled",
+            Preferences.TimeZoneId,
+            Preferences.Use24HourClock);
+
+    private string? HeroArena =>
+        _detail?.ArenaName
+        ?? _nbaUpcomingPreview?.Game.ArenaName
+        ?? _nhlDetail?.Game.ArenaName;
+
+    private string? HeroBroadcaster =>
+        _detail?.Broadcaster
+        ?? _nbaUpcomingPreview?.Game.Broadcaster;
+
+    private bool HasFilmStudy =>
+        (_activeSport == SportKind.Nba && _nbaOverview is not null && _nbaOverview.Game.EventCount > 0)
+        || (_activeSport == SportKind.Nhl && _nhlDetail is not null && _nhlDetail.Events.Count > 0);
+
+    private bool HasNbaBoxScoreOrPerformers =>
+        _nbaOverview is not null
+        && ((_nbaOverview.AwayBoxScore is not null && _nbaOverview.AwayBoxScore.Count > 0)
+            || (_nbaOverview.HomeBoxScore is not null && _nbaOverview.HomeBoxScore.Count > 0)
+            || _nbaOverview.Breakdown.TopPerformers.Count > 0);
+
+    private bool HasNbaPlays =>
+        _nbaOverview is not null && _nbaOverview.Breakdown.AllPlays.Plays.Count > 0;
+
+    private sealed record HeadToHeadPlayRow(string PlaySlug, string PlayName, PlayExecutionRow? Away, PlayExecutionRow? Home);
+
+    private string PlaysCardTitle => _nbaOverview is null
+        ? "Plays / Total"
+        : _playTeamScope switch
+        {
+            "away" => $"{_nbaOverview.Game.AwayTeamAbbreviation} Plays / Total — {_nbaOverview.Breakdown.AwayPlays.TotalMade}/{_nbaOverview.Breakdown.AwayPlays.TotalAttempts} ({_nbaOverview.Breakdown.AwayPlays.TotalFgPct:0.0}% FG)",
+            "home" => $"{_nbaOverview.Game.HomeTeamAbbreviation} Plays / Total — {_nbaOverview.Breakdown.HomePlays.TotalMade}/{_nbaOverview.Breakdown.HomePlays.TotalAttempts} ({_nbaOverview.Breakdown.HomePlays.TotalFgPct:0.0}% FG)",
+            _ => "Plays / Total — Head-to-Head"
+        };
+
+    private IReadOnlyList<HeadToHeadPlayRow> HeadToHeadPlays
+    {
+        get
+        {
+            if (_nbaOverview is null) return [];
+            var awayMap = _nbaOverview.Breakdown.AwayPlays.Plays.ToDictionary(p => p.PlaySlug, StringComparer.OrdinalIgnoreCase);
+            var homeMap = _nbaOverview.Breakdown.HomePlays.Plays.ToDictionary(p => p.PlaySlug, StringComparer.OrdinalIgnoreCase);
+            return _nbaOverview.Breakdown.AllPlays.Plays
+                .Select(s => new HeadToHeadPlayRow(
+                    s.PlaySlug,
+                    s.PlayName,
+                    awayMap.GetValueOrDefault(s.PlaySlug),
+                    homeMap.GetValueOrDefault(s.PlaySlug)))
+                .ToList();
+        }
+    }
+
+    private PlayExecutionSummary ActivePlays => _nbaOverview is null
+        ? new PlayExecutionSummary(0, 0, 0, [])
+        : _playTeamScope switch
+        {
+            "away" => _nbaOverview.Breakdown.AwayPlays,
+            "home" => _nbaOverview.Breakdown.HomePlays,
+            _ => _nbaOverview.Breakdown.AllPlays
+        };
 
     protected override async Task OnParametersSetAsync()
     {
         _loading = true;
         _error = null;
+        _detail = null;
         _nbaBlueprint = null;
         _nbaOverview = null;
+        _nbaUpcomingPreview = null;
         _nhlDetail = null;
+        _playTeamScope = "h2h";
+        _selectedReplayIdx = 0;
 
         var sport = IngestionOptions.EnableNhl
             ? SportKindExtensions.ParseOrDefault(SportQuery, SportState.ActiveSport)
@@ -178,38 +924,52 @@ else if (_detail is not null)
         {
             SportState.SetSport(sport);
         }
+        _activeSport = sport;
 
         var res = await DnaService.GetUnifiedGameAsync(sport, GameId);
-        if (!res.TryGetValue(out var detail))
+        if (res.TryGetValue(out var detail))
         {
-            _error = res.TryGetError(out var err) ? err.Description : "Failed to load game.";
-            _loading = false;
-            return;
+            _detail = detail;
+        }
+        else if (res.TryGetError(out var err))
+        {
+            _error = err.Description;
         }
 
-        _detail = detail;
-
-        if (detail.Sport == SportKind.Nba)
+        if (_activeSport == SportKind.Nba)
         {
-            if (detail.IsCompleted)
+            if (_detail is null || _detail.IsCompleted)
             {
-                var ovRes = await GameOverviewService.GetGameOverviewAsync(detail.GameId);
+                var ovRes = await GameOverviewService.GetGameOverviewAsync(GameId);
                 if (ovRes.TryGetValue(out var ov)) _nbaOverview = ov;
             }
-            else
+
+            if ((_detail is not null && !_detail.IsCompleted) || (_detail is null && _nbaOverview is null))
             {
-                var bpRes = await BlueprintService.GetBlueprintAsync(detail.Season, detail.AwayTeam, detail.HomeTeam, favoriteIsHome: false);
-                if (bpRes.TryGetValue(out var bp)) _nbaBlueprint = bp;
+                var upRes = await GameOverviewService.GetUpcomingMatchupPreviewAsync(GameId);
+                if (upRes.TryGetValue(out var up))
+                {
+                    _nbaUpcomingPreview = up;
+                }
+                else if (_detail is not null)
+                {
+                    var bpRes = await BlueprintService.GetBlueprintAsync(_detail.Season, _detail.AwayTeam, _detail.HomeTeam, favoriteIsHome: false);
+                    if (bpRes.TryGetValue(out var bp)) _nbaBlueprint = bp;
+                }
             }
         }
-        else if (detail.Sport == SportKind.Nhl && detail.IsCompleted)
+        else
         {
-            var nhlRes = await NhlAnalytics.GetGameDetailAsync(detail.GameId);
+            var nhlRes = await NhlAnalytics.GetGameDetailAsync(GameId);
             if (nhlRes.TryGetValue(out var nhl)) _nhlDetail = nhl;
         }
 
+        _activeTab = HeroIsCompleted ? "recap" : "matchup";
         _loading = false;
     }
+
+    private bool IsFocusNbaTeam(string abbr) =>
+        string.Equals(abbr, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
 
     private string ResolveBackUrl()
     {
@@ -228,6 +988,8 @@ else if (_detail is not null)
         if (url.StartsWith("/game-prep")) return "Back to Game Prep";
         if (url.StartsWith("/teams")) return "Back to Teams";
         if (url.StartsWith("/dna-evolution")) return "Back to DNA Evolution";
+        if (url.StartsWith("/film-study")) return "Back to Film Study";
+        if (url.StartsWith("/shots")) return "Back to Shot Charts";
         return "Back to Games";
     }
 }

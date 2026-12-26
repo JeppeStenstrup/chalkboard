@@ -203,7 +203,7 @@ else if (_options is not null && _topMode == "teams")
                         {
                             if (g.HasGameDetail)
                             {
-                                <a href="@($"/games/{g.GameId}")"
+                                <a href="@($"/game/{g.GameId}?sport=nba&from=/teams")"
                                    class="cb-table-wl-dot @(g.Won ? "is-win" : "is-loss") is-link"
                                    title="@g.Tooltip">
                                     @(g.Won ? "W" : "L")

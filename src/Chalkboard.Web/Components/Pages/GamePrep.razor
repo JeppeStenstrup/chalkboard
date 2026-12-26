@@ -217,7 +217,7 @@ else
                         <div class="cb-hot-hand-section">
                             <div class="cb-hot-hand-head">
                                 <span class="cb-section-eyebrow">Top Performers — Last Game</span>
-                                <a class="cb-lg-link" href="@($"/games/{lg.GameId}")">View Game Breakdown ↗</a>
+                                <a class="cb-lg-link" href="@($"/game/{lg.GameId}?sport=nba&from=/game-prep")">View Game Breakdown ↗</a>
                             </div>
                             <div class="cb-hot-hand-grid">
                                 @foreach (var perf in lg.TopPerformers)
@@ -633,7 +633,7 @@ else
                                     ? $"{opp.Abbreviation} @ {fav.Abbreviation}"
                                     : $"{fav.Abbreviation} @ {opp.Abbreviation}";
                                 var tip = $"{matchup} • {(m.FavoriteWon ? "W" : "L")} {m.FavoriteScore}-{m.OpponentScore} • {m.GameDate}";
-                                <a href="@($"/games/{m.GameId}")"
+                                <a href="@($"/game/{m.GameId}?sport=nba&from=/game-prep")"
                                    class="cb-h2h-chip @(m.FavoriteWon ? "is-win" : "is-loss")"
                                    title="@tip">
                                     @(m.FavoriteWon ? "W" : "L") @m.FavoriteScore–@m.OpponentScore
@@ -777,7 +777,7 @@ else
                         {
                             if (g.HasGameDetail)
                             {
-                                <a href="@($"/games/{g.GameId}")"
+                                <a href="@($"/game/{g.GameId}?sport=nba&from=/game-prep")"
                                    class="cb-wl-dot @(g.Won ? "is-win" : "is-loss") is-link"
                                    title="@g.Tooltip">
                                     @(g.Won ? "W" : "L")

@@ -225,9 +225,9 @@ else if (_activeTab == "pbp")
                                             <a class="cb-bref-link" href="@($"/teams/{_timeline.Game.HomeTeamAbbreviation.ToLowerInvariant()}")">@_timeline.Game.HomeTeamAbbreviation</a>
                                         </span>
                                         <a class="cb-nba-video-link"
-                                           href="@($"/games/{_timeline.Game.GameId}")"
-                                           title="Open full game overview">
-                                            Game Overview
+                                           href="@($"/game/{_timeline.Game.GameId}?sport=nba&from=/film-study/{_timeline.Game.GameId}")"
+                                           title="Open full game recap">
+                                            Game Recap
                                         </a>
                                         <a class="cb-nba-video-link"
                                            href="@PlayByPlayPlayMatcher.BuildNbaPlayByPlayUrl(_timeline.Game.GameId, _selectedEvent.Period)"

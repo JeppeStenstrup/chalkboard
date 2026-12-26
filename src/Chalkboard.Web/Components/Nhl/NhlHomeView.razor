@@ -116,7 +116,7 @@ else
                             @lg.GameDate
                         </div>
                         <div style="margin-top:0.75rem;display:flex;gap:0.5rem;">
-                            <CbButton Href="@($"/games/{lg.GameId}")" Variant="CbVariant.Neutral" Size="CbSize.Sm">Game Breakdown</CbButton>
+                            <CbButton Href="@($"/game/{lg.GameId}?sport=nhl")" Variant="CbVariant.Neutral" Size="CbSize.Sm">Game Breakdown</CbButton>
                             <CbButton Href="@($"/film-study/{lg.GameId}")" Variant="CbVariant.Primary" Size="CbSize.Sm">Film &amp; Replays</CbButton>
                         </div>
                     }
@@ -196,7 +196,7 @@ else
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.5rem;">
                         @foreach (var g in _hub.RecentLeagueGames.Take(8))
                         {
-                            <a href="@($"/games/{g.GameId}")"
+                            <a href="@($"/game/{g.GameId}?sport=nhl")"
                                style="display:flex;flex-direction:column;gap:0.15rem;padding:0.5rem 0.65rem;border:1px solid var(--ec-border,#e2e8f0);border-radius:8px;text-decoration:none;color:inherit;font-size:0.84rem;">
                                 <strong>@g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore</strong>
                                 <span style="font-size:0.75rem;color:var(--ec-text-muted,#64748b);">@g.GameDate</span>
