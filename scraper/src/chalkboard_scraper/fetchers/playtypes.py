@@ -95,6 +95,7 @@ def fetch_playtypes(
                     play_type_nullable=pt,
                     type_grouping_nullable="offensive",
                     timeout=config.timeout_seconds,
+                    proxy=config.nba_proxy,
                 ).get_normalized_dict().get("SynergyPlayType", []),
             )
             rows = normalize_playtype_rows(raw_rows, entity_type=entity_type, play_type=play_type)

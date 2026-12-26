@@ -29,6 +29,7 @@ class ScraperConfig:
     backoff_base_seconds: float = 2.0
     interval_minutes: int | None = None
     include_player_playtypes: bool = False
+    nba_proxy: str | None = None
     log_level: str = "INFO"
 
     def resolved_state_file(self) -> Path:
@@ -43,9 +44,11 @@ class ScraperConfig:
         season = os.getenv("CHALKBOARD_SEASON", "2024-25")
         delay = float(os.getenv("CHALKBOARD_REQUEST_DELAY", "0.8"))
         timeout = int(os.getenv("CHALKBOARD_TIMEOUT", "30"))
+        nba_proxy = (os.getenv("CHALKBOARD_NBA_PROXY") or "").strip() or None
         return cls(
             season=season,
             output_dir=output_dir,
             request_delay_seconds=delay,
             timeout_seconds=timeout,
+            nba_proxy=nba_proxy,
         )

@@ -1,0 +1,33 @@
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+
+COPY Directory.Packages.props Chalkboard.slnx ./
+COPY src/Chalkboard.Core/Chalkboard.Core.csproj src/Chalkboard.Core/
+COPY src/Chalkboard.ServiceDefaults/Chalkboard.ServiceDefaults.csproj src/Chalkboard.ServiceDefaults/
+COPY src/Chalkboard.Data/Chalkboard.Data.csproj src/Chalkboard.Data/
+COPY src/Chalkboard.Worker/Chalkboard.Worker.csproj src/Chalkboard.Worker/
+
+RUN dotnet restore src/Chalkboard.Worker/Chalkboard.Worker.csproj
+
+COPY src/ src/
+RUN dotnet publish src/Chalkboard.Worker/Chalkboard.Worker.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/runtime:11.0 AS runtime
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-venv python3-pip bash \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /app/publish .
+COPY scraper/ /app/scraper/
+
+RUN python3 -m venv /app/scraper/.venv \
+    && /app/scraper/.venv/bin/pip install --no-cache-dir -e /app/scraper \
+    && chmod +x /app/scraper/run /app/scraper/run-nhl
+
+ENV Chalkboard__ScraperDir=/app/scraper
+ENV Chalkboard__ScraperDataDir=/data/nba
+ENV Chalkboard__NhlScraperDataDir=/data/nhl
+
+ENTRYPOINT ["dotnet", "Chalkboard.Worker.dll"]

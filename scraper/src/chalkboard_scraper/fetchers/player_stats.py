@@ -203,6 +203,7 @@ def fetch_player_stats(
             per_mode_detailed="PerGame",
             measure_type_detailed_defense="Base",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         )
         .get_normalized_dict()
         .get("LeagueDashPlayerStats", []),
@@ -217,6 +218,7 @@ def fetch_player_stats(
             per_mode_detailed="PerGame",
             measure_type_detailed_defense="Advanced",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         )
         .get_normalized_dict()
         .get("LeagueDashPlayerStats", []),
@@ -232,6 +234,7 @@ def fetch_player_stats(
             clutch_time="Last 5 Minutes",
             point_diff="5",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         )
         .get_normalized_dict()
         .get("LeagueDashPlayerClutch", []),
@@ -246,6 +249,7 @@ def fetch_player_stats(
             per_mode_simple="PerGame",
             league_id="00",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         )
         .get_normalized_dict()
         .get("LeagueDashPlayerBioStats", []),
@@ -271,6 +275,7 @@ def fetch_player_stats(
             season_nullable=config.season,
             season_type_nullable=config.season_type,
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         )
         .get_normalized_dict()
         .get("PlayerGameLogs", []),

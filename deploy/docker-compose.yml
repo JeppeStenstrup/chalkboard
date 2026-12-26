@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chalkboard
+      POSTGRES_USER: chalkboard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      # Bound to localhost only — query safely via SSH tunnel:
+      # ssh -L 5433:127.0.0.1:5432 user@your-vps
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - chalkboard-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chalkboard -d chalkboard"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  chalkboard-web:
+    container_name: chalkboard-web
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Chalkboard: "Host=postgres;Port=5432;Database=chalkboard;Username=chalkboard;Password=${POSTGRES_PASSWORD}"
+      Chalkboard__NbaProxyUrl: "${CHALKBOARD_NBA_PROXY:-}"
+      Chalkboard__IngestApiKey: "${CHALKBOARD_INGEST_API_KEY:-}"
+      Chalkboard__EnableAutoScheduler: "true"
+    networks:
+      - default
+      - web
+    volumes:
+      - chalkboard-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  chalkboard-worker:
+    container_name: chalkboard-worker
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Chalkboard: "Host=postgres;Port=5432;Database=chalkboard;Username=chalkboard;Password=${POSTGRES_PASSWORD}"
+      Chalkboard__NbaProxyUrl: "${CHALKBOARD_NBA_PROXY:-}"
+      Chalkboard__EnableAutoScheduler: "true"
+    volumes:
+      - chalkboard-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+networks:
+  web:
+    external: true
+
+volumes:
+  chalkboard-pgdata:
+  chalkboard-data:

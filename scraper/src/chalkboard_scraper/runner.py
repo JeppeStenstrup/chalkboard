@@ -42,11 +42,12 @@ def run_once(config: ScraperConfig) -> None:
     )
 
     logger.info(
-        "Starting %s scrape cycle: jobs=%s season=%s output=%s",
+        "Starting %s scrape cycle: jobs=%s season=%s output=%s proxy=%s",
         config.sport.upper(),
         ",".join(config.jobs),
         config.season,
         config.output_dir,
+        "configured" if config.nba_proxy else "direct",
     )
 
     try:

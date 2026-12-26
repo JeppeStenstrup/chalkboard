@@ -87,6 +87,11 @@ def build_parser(defaults: ScraperConfig) -> argparse.ArgumentParser:
         help="If set, run periodically every N minutes instead of exiting after one run.",
     )
     parser.add_argument(
+        "--proxy",
+        default=defaults.nba_proxy,
+        help="Optional HTTP/SOCKS5 proxy URL used ONLY for stats.nba.com (e.g. socks5h://pi:1080). Env: CHALKBOARD_NBA_PROXY.",
+    )
+    parser.add_argument(
         "--log-level",
         default=defaults.log_level,
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -114,6 +119,7 @@ def parse_config(argv: list[str] | None = None) -> ScraperConfig:
         max_retries=args.max_retries,
         interval_minutes=args.interval_minutes,
         include_player_playtypes=args.include_player_playtypes,
+        nba_proxy=(args.proxy or "").strip() or None,
         log_level=args.log_level,
     )
 

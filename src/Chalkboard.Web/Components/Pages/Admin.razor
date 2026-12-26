@@ -1,0 +1,342 @@
+@page "/admin"
+@using Chalkboard.Core.Admin
+@using Chalkboard.Core.Common
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@using Chalkboard.Data.Admin
+@using Chalkboard.Data.Ingestion
+@inject ScraperObservabilityService Observability
+@inject NbaScraperRunnerService NbaRunner
+@inject NhlScraperRunnerService NhlRunner
+@inject ChalkboardPreferences Preferences
+
+<PageTitle>Admin &amp; Sync — Chalkboard</PageTitle>
+
+<CbPageHeader Title="Admin &amp; Sync"
+              Subtitle="Monitor PostgreSQL health, dynamic game-day scrape waves, Raspberry Pi proxy routing, and recent runs.">
+    <Badges>
+        <CbBadge Variant="@(_dashboard?.NbaProxyConfigured == true ? CbVariant.Success : CbVariant.Warning)">
+            NBA Proxy: @(_dashboard?.NbaProxyConfigured == true ? "Configured" : "Direct")
+        </CbBadge>
+        <CbBadge Variant="@(_dashboard?.AutoSchedulerEnabled == true ? CbVariant.Info : CbVariant.Neutral)">
+            Worker: @(_dashboard?.AutoSchedulerEnabled == true ? "Enabled" : "Disabled")
+        </CbBadge>
+    </Badges>
+    <Actions>
+        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isLoading" OnClick="@LoadAsync">
+            @(_isLoading ? "Refreshing..." : "Refresh")
+        </CbButton>
+    </Actions>
+</CbPageHeader>
+
+@if (_errorMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Admin error">
+        @_errorMessage
+    </CbCallout>
+}
+else if (_statusMessage is not null)
+{
+    <CbCallout Variant="CbVariant.Success" Title="Action complete">
+        @_statusMessage
+    </CbCallout>
+}
+
+@if (_dashboard is null)
+{
+    <div class="cb-admin-loading">Loading observability status...</div>
+}
+else
+{
+    <div class="cb-admin-grid">
+        @RenderSportCard(_dashboard.NbaStatus, isNba: true)
+        @RenderSportCard(_dashboard.NhlStatus, isNba: false)
+    </div>
+
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="PostgreSQL Data Health">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Neutral">Updated @FormatLocal(_dashboard.GeneratedUtc)</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="cb-admin-counts">
+                    <div class="cb-admin-stat"><span>NBA Teams</span><strong>@_dashboard.DbCounts.NbaTeams</strong></div>
+                    <div class="cb-admin-stat"><span>NBA Games</span><strong>@_dashboard.DbCounts.NbaGames</strong></div>
+                    <div class="cb-admin-stat"><span>NBA Game Logs</span><strong>@_dashboard.DbCounts.NbaPlayerGameLogs.ToString("N0")</strong></div>
+                    <div class="cb-admin-stat"><span>NBA Shots</span><strong>@_dashboard.DbCounts.NbaShots.ToString("N0")</strong></div>
+                    <div class="cb-admin-stat"><span>NBA Team DNA</span><strong>@_dashboard.DbCounts.NbaTeamDnaStats</strong></div>
+                    <div class="cb-admin-stat"><span>NHL Teams</span><strong>@_dashboard.DbCounts.NhlTeams</strong></div>
+                    <div class="cb-admin-stat"><span>NHL Games</span><strong>@_dashboard.DbCounts.NhlGames</strong></div>
+                    <div class="cb-admin-stat"><span>NHL Replays</span><strong>@_dashboard.DbCounts.NhlGoalReplays</strong></div>
+                    <div class="cb-admin-stat"><span>Predictions</span><strong>@_dashboard.DbCounts.PredictionSnapshots</strong></div>
+                </div>
+            </CbCardBody>
+        </CbCard>
+    </div>
+
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="Recent Scraper Runs">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Info">@_dashboard.RecentRuns.Count shown</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                @if (_dashboard.RecentRuns.Count == 0)
+                {
+                    <p class="cb-admin-muted">No scraper runs recorded yet. Trigger a sync above or wait for the next scheduled wave.</p>
+                }
+                else
+                {
+                    <div class="cb-admin-runs">
+                        @foreach (var run in _dashboard.RecentRuns)
+                        {
+                            <details class="cb-admin-run-item">
+                                <summary class="cb-admin-run-summary">
+                                    <span class="cb-admin-run-badges">
+                                        <CbBadge Variant="@GetRunVariant(run.Status)">@run.Status</CbBadge>
+                                        <CbBadge Variant="CbVariant.Neutral">@run.Sport</CbBadge>
+                                        <span class="cb-admin-run-trigger">@run.TriggerType</span>
+                                        @if (run.UsedProxy)
+                                        {
+                                            <span class="cb-admin-pill">Proxy</span>
+                                        }
+                                    </span>
+                                    <span class="cb-admin-run-meta">
+                                        @FormatLocal(run.StartedUtc)
+                                        @if (run.DurationSeconds.HasValue)
+                                        {
+                                            <span>• @($"{run.DurationSeconds.Value:0.0}s")</span>
+                                        }
+                                        @if (run.RecordsUpserted > 0)
+                                        {
+                                            <span>• @run.RecordsUpserted.ToString("N0") rows</span>
+                                        }
+                                    </span>
+                                </summary>
+                                <div class="cb-admin-run-body">
+                                    <div class="cb-admin-run-jobs"><strong>Jobs:</strong> <code>@run.Jobs</code> • <strong>Files:</strong> @run.FilesIngested</div>
+                                    @if (!string.IsNullOrWhiteSpace(run.ErrorMessage))
+                                    {
+                                        <div class="cb-admin-run-error">@run.ErrorMessage</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(run.LogTail))
+                                    {
+                                        <pre class="cb-admin-log">@run.LogTail</pre>
+                                    }
+                                </div>
+                            </details>
+                        }
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+    </div>
+}
+
+@code {
+    private AdminObservabilityDashboardDto? _dashboard;
+    private bool _isLoading;
+    private bool _isBusy;
+    private string? _statusMessage;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            var res = await Observability.GetAdminDashboardAsync();
+            if (res.TryGetValue(out var data))
+                _dashboard = data;
+            else
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to load admin status.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private RenderFragment RenderSportCard(ScraperScheduleStatusDto status, bool isNba) => __builder =>
+    {
+        var badgeVariant = status.IsRunning
+            ? CbVariant.Info
+            : status.IsAutoSchedulePaused
+                ? CbVariant.Warning
+                : !string.IsNullOrWhiteSpace(status.LastErrorMessage)
+                    ? CbVariant.Danger
+                    : CbVariant.Success;
+
+        var badgeText = status.IsRunning
+            ? "Running"
+            : status.IsAutoSchedulePaused
+                ? "Paused"
+                : !string.IsNullOrWhiteSpace(status.LastErrorMessage)
+                    ? "Last Run Failed"
+                    : "Healthy";
+
+        <CbCard>
+            <CbCardHeader Title="@($"{status.Sport} Pipeline")">
+                <Actions>
+                    <CbBadge Variant="@badgeVariant">@badgeText</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="cb-admin-kv">
+                    <div><span>Last Success</span><strong>@FormatLocal(status.LastSuccessUtc)</strong></div>
+                    <div><span>Worker Heartbeat</span><strong>@FormatLocal(status.LastHeartbeatUtc)</strong></div>
+                    <div>
+                        <span>Next Scheduled</span>
+                        <strong>@(status.NextRunUtc.HasValue ? $"{FormatLocal(status.NextRunUtc)} — {status.NextRunLabel}" : "None pending")</strong>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(status.LastErrorMessage))
+                {
+                    <div class="cb-admin-run-error">@status.LastErrorMessage</div>
+                }
+
+                <div class="cb-admin-actions">
+                    @if (isNba)
+                    {
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy"
+                                  OnClick="@(() => TriggerNbaAsync("PreGameInjuries", DynamicSchedulePlanner.NbaInjuryJobs, force: false))">
+                            Injuries Now
+                        </CbButton>
+                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isBusy"
+                                  OnClick="@(() => TriggerNbaAsync("PostGameWave", DynamicSchedulePlanner.NbaPartialJobs, force: false))">
+                            Partial Wave
+                        </CbButton>
+                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@_isBusy"
+                                  OnClick="@(() => TriggerNbaAsync("Manual", null, force: true))">
+                            Full Sync
+                        </CbButton>
+                    }
+                    else
+                    {
+                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isBusy"
+                                  OnClick="@(() => TriggerNhlAsync("PostGameWave", DynamicSchedulePlanner.NhlPartialJobs, force: false))">
+                            Partial Wave
+                        </CbButton>
+                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@_isBusy"
+                                  OnClick="@(() => TriggerNhlAsync("Manual", null, force: true))">
+                            Full Sync
+                        </CbButton>
+                    }
+                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy"
+                              OnClick="@(() => TogglePauseAsync(status.Sport, !status.IsAutoSchedulePaused))">
+                        @(status.IsAutoSchedulePaused ? "Resume Auto" : "Pause Auto")
+                    </CbButton>
+                </div>
+
+                @if (status.UpcomingWaves.Count > 0)
+                {
+                    <div class="cb-admin-waves">
+                        <div class="cb-admin-waves-title">Today's Dynamic Waves</div>
+                        @foreach (var wave in status.UpcomingWaves)
+                        {
+                            <div class="cb-admin-wave-row">
+                                <span class="cb-admin-wave-time">@FormatLocal(wave.ScheduledUtc)</span>
+                                <span class="cb-admin-wave-label">@wave.Label</span>
+                                <span class="cb-admin-pill">@(wave.UsesProxy ? "Pi Proxy" : "Direct")</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+    };
+
+    private async Task TriggerNbaAsync(string trigger, IReadOnlyList<string>? jobs, bool force)
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        try
+        {
+            var res = await NbaRunner.RunScraperAndIngestAsync(
+                forceIngest: force,
+                maxGames: 10,
+                jobs: jobs,
+                delaySeconds: jobs is null ? 1.2 : 0.9,
+                triggerType: trigger);
+
+            if (res.TryGetValue(out var summary))
+                _statusMessage = $"NBA {trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).";
+            else
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "NBA run failed.";
+        }
+        finally
+        {
+            _isBusy = false;
+            await LoadAsync();
+        }
+    }
+
+    private async Task TriggerNhlAsync(string trigger, IReadOnlyList<string>? jobs, bool force)
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        try
+        {
+            var res = await NhlRunner.RunScraperAndIngestAsync(
+                forceIngest: force,
+                maxGames: 10,
+                jobs: jobs,
+                delaySeconds: 0.6,
+                triggerType: trigger);
+
+            if (res.TryGetValue(out var summary))
+                _statusMessage = $"NHL {trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).";
+            else
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "NHL run failed.";
+        }
+        finally
+        {
+            _isBusy = false;
+            await LoadAsync();
+        }
+    }
+
+    private async Task TogglePauseAsync(string sport, bool pause)
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        try
+        {
+            await Observability.SetAutoSchedulePausedAsync(sport, pause);
+            _statusMessage = $"{sport} auto-scheduler {(pause ? "paused" : "resumed")}.";
+        }
+        finally
+        {
+            _isBusy = false;
+            await LoadAsync();
+        }
+    }
+
+    private string FormatLocal(DateTime? utc)
+    {
+        if (!utc.HasValue) return "—";
+        var tz = GameTimeFormatter.ResolveTimeZone(Preferences.TimeZoneId);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), tz);
+        return Preferences.Use24HourClock
+            ? local.ToString("MMM d, HH:mm")
+            : local.ToString("MMM d, h:mm tt");
+    }
+
+    private static CbVariant GetRunVariant(string status) => status switch
+    {
+        "Succeeded" => CbVariant.Success,
+        "Failed" => CbVariant.Danger,
+        "Running" => CbVariant.Info,
+        _ => CbVariant.Neutral
+    };
+}

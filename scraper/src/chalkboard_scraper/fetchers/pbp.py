@@ -155,6 +155,7 @@ def fetch_games_and_pbp(
             season_nullable=config.season,
             season_type_nullable=config.season_type,
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         ).get_normalized_dict().get("LeagueGameFinderResults", []),
     )
     games = normalize_games(raw_games, config.teams)
@@ -193,6 +194,7 @@ def fetch_games_and_pbp(
             lambda gid=game_id: PlayByPlayV3(
                 game_id=gid,
                 timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
             ).get_normalized_dict().get("PlayByPlay", []),
         )
         events = normalize_pbp_events(raw_events)

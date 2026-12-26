@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using Chalkboard.Core.Common;
 using Chalkboard.Core.Infrastructure;
+using Chalkboard.Data.Admin;
 using Microsoft.Extensions.Logging;
 
 namespace Chalkboard.Data.Ingestion;
@@ -15,6 +17,7 @@ public sealed record ScrapeAndIngestSummary(
 
 public sealed class NbaScraperRunnerService(
     NbaDataIngestionService ingestionService,
+    ScraperObservabilityService observability,
     IngestionOptions options,
     ILogger<NbaScraperRunnerService> logger)
 {
@@ -24,6 +27,10 @@ public sealed class NbaScraperRunnerService(
         bool forceIngest = true,
         int maxGames = 10,
         Action<string>? onOutputLine = null,
+        IReadOnlyList<string>? jobs = null,
+        double? delaySeconds = null,
+        string? proxyUrl = null,
+        string triggerType = "Manual",
         CancellationToken cancellationToken = default)
     {
         if (!await RunLock.WaitAsync(0, cancellationToken))
@@ -32,16 +39,20 @@ public sealed class NbaScraperRunnerService(
                 Error.Conflict("Scraper.AlreadyRunning", "A scraper run is already in progress. Please wait for it to finish."));
         }
 
+        long? runId = null;
+        var sw = Stopwatch.StartNew();
+        var logLines = new ConcurrentQueue<string>();
+
         try
         {
-            var repoRoot = DatabasePathResolver.FindRepositoryRoot();
-            if (string.IsNullOrWhiteSpace(repoRoot))
+            var scraperDir = ResolveScraperDirectory(options.ScraperDir);
+            if (string.IsNullOrWhiteSpace(scraperDir))
             {
                 return Result.Failure<ScrapeAndIngestSummary>(
-                    Error.NotFound("Scraper.RepoNotFound", "Could not locate repository root containing scraper/run."));
+                    Error.NotFound("Scraper.RepoNotFound", "Could not locate scraper directory containing scraper/run."));
             }
 
-            var scriptPath = Path.Combine(repoRoot, "scraper", "run");
+            var scriptPath = Path.Combine(scraperDir, "run");
             if (!File.Exists(scriptPath))
             {
                 return Result.Failure<ScrapeAndIngestSummary>(
@@ -50,22 +61,26 @@ public sealed class NbaScraperRunnerService(
 
             var dataRoot = Path.GetFullPath(options.ScraperDataDir);
             var (season, targetDir) = ResolveActiveSeasonAndDir(dataRoot);
+            var effectiveProxy = !string.IsNullOrWhiteSpace(proxyUrl) ? proxyUrl.Trim() : options.NbaProxyUrl;
+            var usesProxy = !string.IsNullOrWhiteSpace(effectiveProxy)
+                && (jobs is null || jobs.Count == 0 || jobs.Any(j => !string.Equals(j, "injuries", StringComparison.OrdinalIgnoreCase)));
+
+            runId = await observability.StartRunAsync("NBA", triggerType, jobs, usesProxy, cancellationToken);
 
             logger.LogInformation(
-                "Starting NBA scraper via {Script} for season {Season} -> {OutputDir}",
+                "Starting NBA scraper via {Script} for season {Season} jobs={Jobs} proxy={Proxy} -> {OutputDir}",
                 scriptPath,
                 season,
+                jobs is { Count: > 0 } ? string.Join(",", jobs) : "all",
+                usesProxy ? "configured" : "direct",
                 targetDir);
-
-            var sw = Stopwatch.StartNew();
-            var logLines = new ConcurrentQueue<string>();
 
             using var process = new Process
             {
                 StartInfo = new ProcessStartInfo
                 {
                     FileName = "bash",
-                    WorkingDirectory = Path.Combine(repoRoot, "scraper"),
+                    WorkingDirectory = scraperDir,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,
@@ -79,7 +94,26 @@ public sealed class NbaScraperRunnerService(
             process.StartInfo.ArgumentList.Add("--output-dir");
             process.StartInfo.ArgumentList.Add(targetDir);
             process.StartInfo.ArgumentList.Add("--max-games");
-            process.StartInfo.ArgumentList.Add(maxGames.ToString());
+            process.StartInfo.ArgumentList.Add(maxGames.ToString(CultureInfo.InvariantCulture));
+
+            if (jobs is { Count: > 0 })
+            {
+                process.StartInfo.ArgumentList.Add("--jobs");
+                foreach (var job in jobs)
+                    process.StartInfo.ArgumentList.Add(job);
+            }
+
+            if (delaySeconds.HasValue)
+            {
+                process.StartInfo.ArgumentList.Add("--delay");
+                process.StartInfo.ArgumentList.Add(delaySeconds.Value.ToString("0.##", CultureInfo.InvariantCulture));
+            }
+
+            if (!string.IsNullOrWhiteSpace(effectiveProxy))
+            {
+                process.StartInfo.ArgumentList.Add("--proxy");
+                process.StartInfo.ArgumentList.Add(effectiveProxy);
+            }
 
             void HandleLine(string? line)
             {
@@ -116,12 +150,15 @@ public sealed class NbaScraperRunnerService(
             if (process.ExitCode != 0)
             {
                 var lastLine = tail.LastOrDefault() ?? "Unknown error";
-                logger.LogWarning("Scraper exited with code {ExitCode}: {LastLine}", process.ExitCode, lastLine);
+                var errMsg = $"Scraper exited with code {process.ExitCode}: {lastLine}";
+                logger.LogWarning("{Error}", errMsg);
+                if (runId.HasValue)
+                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, errMsg, tail, cancellationToken);
                 return Result.Failure<ScrapeAndIngestSummary>(
-                    Error.Failure("Scraper.NonZeroExit", $"Scraper exited with code {process.ExitCode}: {lastLine}"));
+                    Error.Failure("Scraper.NonZeroExit", errMsg));
             }
 
-            onOutputLine?.Invoke("Scrape finished. Starting SQLite re-ingestion...");
+            onOutputLine?.Invoke("Scrape finished. Starting PostgreSQL ingestion...");
 
             var ingestRes = await ingestionService.IngestAsync(
                 dataDirectoryOverride: targetDir,
@@ -130,10 +167,20 @@ public sealed class NbaScraperRunnerService(
 
             if (!ingestRes.TryGetValue(out var ingestSummary))
             {
-                return Result.Failure<ScrapeAndIngestSummary>(
-                    ingestRes.TryGetError(out var err)
-                        ? err
-                        : Error.Failure("Scraper.IngestFailed", "Scrape succeeded, but SQLite ingestion failed."));
+                var err = ingestRes.TryGetError(out var e)
+                    ? e
+                    : Error.Failure("Scraper.IngestFailed", "Scrape succeeded, but PostgreSQL ingestion failed.");
+                if (runId.HasValue)
+                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, err.Description, tail, cancellationToken);
+                return Result.Failure<ScrapeAndIngestSummary>(err);
+            }
+
+            if (runId.HasValue)
+            {
+                await observability.CompleteRunAsync(
+                    runId.Value, "NBA", true,
+                    ingestSummary.FilesIngested, ingestSummary.RecordsUpserted,
+                    sw.Elapsed.TotalSeconds, null, tail, cancellationToken);
             }
 
             return Result.Success(new ScrapeAndIngestSummary(
@@ -143,10 +190,24 @@ public sealed class NbaScraperRunnerService(
                 Ingestion: ingestSummary,
                 LogTail: tail));
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (runId.HasValue)
+                await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, ex.Message, logLines.ToList(), CancellationToken.None);
+            throw;
+        }
         finally
         {
             RunLock.Release();
         }
+    }
+
+    private static string? ResolveScraperDirectory(string? configuredDir)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredDir) && Directory.Exists(configuredDir))
+            return Path.GetFullPath(configuredDir);
+        var repoRoot = DatabasePathResolver.FindRepositoryRoot();
+        return string.IsNullOrWhiteSpace(repoRoot) ? null : Path.Combine(repoRoot, "scraper");
     }
 
     private static (string Season, string OutputDir) ResolveActiveSeasonAndDir(string dataRoot)

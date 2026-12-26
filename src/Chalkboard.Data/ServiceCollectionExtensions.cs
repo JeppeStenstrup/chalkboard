@@ -1,4 +1,5 @@
 using Chalkboard.Core.Infrastructure;
+using Chalkboard.Data.Admin;
 using Chalkboard.Data.Dna;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Data.Nba;
@@ -19,19 +20,34 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var connectionString = DatabasePathResolver.ResolveConnectionString(
-            configuration.GetConnectionString("Chalkboard"),
-            defaultFileName: "chalkboard.db");
+        var connectionString =
+            configuration.GetConnectionString("chalkboard")
+            ?? configuration.GetConnectionString("Chalkboard")
+            ?? "Host=localhost;Port=5432;Database=chalkboard;Username=postgres;Password=postgres";
+
+        var nbaProxy = configuration[$"{IngestionOptions.SectionName}:NbaProxyUrl"];
+        if (string.IsNullOrWhiteSpace(nbaProxy))
+            nbaProxy = Environment.GetEnvironmentVariable("CHALKBOARD_NBA_PROXY");
+
+        var ingestApiKey = configuration[$"{IngestionOptions.SectionName}:IngestApiKey"];
+        if (string.IsNullOrWhiteSpace(ingestApiKey))
+            ingestApiKey = Environment.GetEnvironmentVariable("CHALKBOARD_INGEST_API_KEY");
 
         var ingestionOptions = new IngestionOptions
         {
+            ScraperDir = configuration[$"{IngestionOptions.SectionName}:ScraperDir"],
             ScraperDataDir = configuration[$"{IngestionOptions.SectionName}:ScraperDataDir"]
                 ?? "../../data/nba",
             NhlScraperDataDir = configuration[$"{IngestionOptions.SectionName}:NhlScraperDataDir"]
                 ?? "../../data/nhl",
+            NbaProxyUrl = string.IsNullOrWhiteSpace(nbaProxy) ? null : nbaProxy.Trim(),
+            IngestApiKey = string.IsNullOrWhiteSpace(ingestApiKey) ? null : ingestApiKey.Trim(),
             IngestOnStartup = bool.TryParse(
                 configuration[$"{IngestionOptions.SectionName}:IngestOnStartup"],
-                out var ingestOnStartup) && ingestOnStartup
+                out var ingestOnStartup) && ingestOnStartup,
+            EnableAutoScheduler = !bool.TryParse(
+                configuration[$"{IngestionOptions.SectionName}:EnableAutoScheduler"],
+                out var enableAuto) || enableAuto
         };
 
         var defaultTeam = configuration[$"{ChalkboardPreferences.SectionName}:DefaultTeamAbbreviation"];
@@ -45,7 +61,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(ingestionOptions);
         services.AddSingleton(preferences);
         services.AddDbContext<ChalkboardDbContext>(options =>
-            options.UseSqlite(connectionString));
+            options.UseNpgsql(connectionString));
+        services.AddScoped<ScraperObservabilityService>();
         services.AddScoped<NbaDataIngestionService>();
         services.AddScoped<NbaScraperRunnerService>();
         services.AddScoped<NhlDataIngestionService>();
