@@ -36,6 +36,7 @@ public sealed record LearningDashboardSummary(
 public sealed class QuizProgressService(ChalkboardDbContext dbContext)
 {
     public async Task<Result<PlayMasterySummary>> RecordAttemptAsync(
+        int? userId,
         string playSlug,
         string quizMode,
         bool isCorrect,
@@ -44,6 +45,12 @@ public sealed class QuizProgressService(ChalkboardDbContext dbContext)
         int? responseTimeMs = null,
         CancellationToken cancellationToken = default)
     {
+        if (userId is null or <= 0)
+        {
+            return Result.Failure<PlayMasterySummary>(
+                Error.Unauthorized("QuizProgress.SignInRequired", "Sign in to save personal quiz progress and spaced-repetition mastery."));
+        }
+
         if (string.IsNullOrWhiteSpace(playSlug))
         {
             return Result.Failure<PlayMasterySummary>(
@@ -51,7 +58,7 @@ public sealed class QuizProgressService(ChalkboardDbContext dbContext)
         }
 
         var play = await dbContext.PlayDefinitions
-            .Include(p => p.Mastery)
+            .AsNoTracking()
             .FirstOrDefaultAsync(p => p.Slug == playSlug, cancellationToken);
 
         if (play is null)
@@ -64,6 +71,7 @@ public sealed class QuizProgressService(ChalkboardDbContext dbContext)
 
         dbContext.QuizAttempts.Add(new QuizAttemptEntity
         {
+            UserId = userId.Value,
             PlayDefinitionId = play.Id,
             QuizMode = quizMode,
             IsCorrect = isCorrect,
@@ -73,11 +81,14 @@ public sealed class QuizProgressService(ChalkboardDbContext dbContext)
             AttemptedUtc = now
         });
 
-        var mastery = play.Mastery;
+        var mastery = await dbContext.PlayMasteries
+            .FirstOrDefaultAsync(m => m.UserId == userId.Value && m.PlayDefinitionId == play.Id, cancellationToken);
+
         if (mastery is null)
         {
             mastery = new PlayMasteryEntity
             {
+                UserId = userId.Value,
                 PlayDefinitionId = play.Id,
                 EaseFactor = 2.5
             };
@@ -111,19 +122,26 @@ public sealed class QuizProgressService(ChalkboardDbContext dbContext)
     }
 
     public async Task<Result<LearningDashboardSummary>> GetDashboardAsync(
+        int? userId = null,
         CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
 
         var plays = await dbContext.PlayDefinitions
             .AsNoTracking()
-            .Include(p => p.Mastery)
             .OrderBy(p => p.Category)
             .ThenBy(p => p.Name)
             .ToListAsync(cancellationToken);
 
+        var masteries = userId is > 0
+            ? await dbContext.PlayMasteries
+                .AsNoTracking()
+                .Where(m => m.UserId == userId.Value)
+                .ToDictionaryAsync(m => m.PlayDefinitionId, cancellationToken)
+            : new Dictionary<int, PlayMasteryEntity>();
+
         var summaries = plays
-            .Select(p => ToSummary(p, p.Mastery, now))
+            .Select(p => ToSummary(p, masteries.GetValueOrDefault(p.Id), now))
             .ToList();
 
         var totalAttempts = summaries.Sum(s => s.TotalAttempts);
@@ -164,8 +182,9 @@ public sealed class QuizProgressService(ChalkboardDbContext dbContext)
     }
 
     public Task<Result<IReadOnlyList<string>>> GetDueReviewSlugsAsync(
+        int? userId = null,
         CancellationToken cancellationToken = default) =>
-        GetDashboardAsync(cancellationToken).Map<LearningDashboardSummary, IReadOnlyList<string>>(d =>
+        GetDashboardAsync(userId, cancellationToken).Map<LearningDashboardSummary, IReadOnlyList<string>>(d =>
             d.DuePlays.Select(p => p.Slug).ToList());
 
     private static PlayMasterySummary ToSummary(

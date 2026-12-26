@@ -24,6 +24,7 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<IngestedFileEntity> IngestedFiles => Set<IngestedFileEntity>();
     public DbSet<UserSettingsEntity> UserSettings => Set<UserSettingsEntity>();
     public DbSet<UserAccountEntity> UserAccounts => Set<UserAccountEntity>();
+    public DbSet<FeatureFlagEntity> FeatureFlags => Set<FeatureFlagEntity>();
 
     // NHL entities
     public DbSet<NhlTeamEntity> NhlTeams => Set<NhlTeamEntity>();

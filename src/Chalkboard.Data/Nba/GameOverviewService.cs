@@ -99,6 +99,7 @@ public sealed class GameOverviewService(
 
     public async Task<Result<GameOverviewResult>> GetGameOverviewAsync(
         string gameId,
+        int? userId = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(gameId))
@@ -127,13 +128,15 @@ public sealed class GameOverviewService(
             .ThenBy(e => e.ActionNumber)
             .ToListAsync(cancellationToken);
 
-        var tagsByAction = await dbContext.PossessionTags
-            .AsNoTracking()
-            .Include(t => t.PlayDefinition)
-            .Where(t => t.GameId == gameId && t.PlayDefinition != null)
-            .GroupBy(t => t.ActionNumber)
-            .Select(g => new { ActionNumber = g.Key, Slug = g.First().PlayDefinition!.Slug })
-            .ToDictionaryAsync(x => x.ActionNumber, x => x.Slug, cancellationToken);
+        var tagsByAction = userId is > 0
+            ? await dbContext.PossessionTags
+                .AsNoTracking()
+                .Include(t => t.PlayDefinition)
+                .Where(t => t.GameId == gameId && t.UserId == userId.Value && t.PlayDefinition != null)
+                .GroupBy(t => t.ActionNumber)
+                .Select(g => new { ActionNumber = g.Key, Slug = g.First().PlayDefinition!.Slug })
+                .ToDictionaryAsync(x => x.ActionNumber, x => x.Slug, cancellationToken)
+            : new Dictionary<int, string>();
 
         var playCatalog = await dbContext.PlayDefinitions
             .AsNoTracking()

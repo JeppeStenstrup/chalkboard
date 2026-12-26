@@ -12,13 +12,14 @@ public sealed class PlayDefinitionEntity
     public string DefinitionJson { get; set; } = string.Empty;
     public DateTime UpdatedUtc { get; set; }
 
-    public PlayMasteryEntity? Mastery { get; set; }
+    public List<PlayMasteryEntity> Masteries { get; set; } = [];
     public List<QuizAttemptEntity> QuizAttempts { get; set; } = [];
 }
 
 public sealed class QuizAttemptEntity
 {
     public long Id { get; set; }
+    public int? UserId { get; set; }
     public int PlayDefinitionId { get; set; }
     public string QuizMode { get; set; } = string.Empty;
     public bool IsCorrect { get; set; }
@@ -28,10 +29,13 @@ public sealed class QuizAttemptEntity
     public DateTime AttemptedUtc { get; set; }
 
     public PlayDefinitionEntity? PlayDefinition { get; set; }
+    public UserAccountEntity? User { get; set; }
 }
 
 public sealed class PlayMasteryEntity
 {
+    public int Id { get; set; }
+    public int UserId { get; set; }
     public int PlayDefinitionId { get; set; }
     public int TotalAttempts { get; set; }
     public int CorrectAttempts { get; set; }
@@ -42,11 +46,13 @@ public sealed class PlayMasteryEntity
     public DateTime? NextReviewUtc { get; set; }
 
     public PlayDefinitionEntity? PlayDefinition { get; set; }
+    public UserAccountEntity? User { get; set; }
 }
 
 public sealed class PossessionTagEntity
 {
     public long Id { get; set; }
+    public int? UserId { get; set; }
     public string GameId { get; set; } = string.Empty;
     public int ActionNumber { get; set; }
     public int? PlayDefinitionId { get; set; }
@@ -55,6 +61,7 @@ public sealed class PossessionTagEntity
     public DateTime CreatedUtc { get; set; }
 
     public PlayDefinitionEntity? PlayDefinition { get; set; }
+    public UserAccountEntity? User { get; set; }
 }
 
 public sealed class IngestedFileEntity

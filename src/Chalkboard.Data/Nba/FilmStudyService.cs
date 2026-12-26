@@ -64,6 +64,7 @@ public sealed record GameTimelineResult(
 public sealed class FilmStudyService(ChalkboardDbContext dbContext)
 {
     public async Task<Result<IReadOnlyList<FilmGameSummary>>> GetGamesAsync(
+        int? userId = null,
         CancellationToken cancellationToken = default)
     {
         var games = await dbContext.Games
@@ -89,11 +90,14 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
             })
             .ToDictionaryAsync(x => x.GameId, cancellationToken);
 
-        var tagCounts = await dbContext.PossessionTags
-            .AsNoTracking()
-            .GroupBy(t => t.GameId)
-            .Select(g => new { GameId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.GameId, x => x.Count, cancellationToken);
+        var tagCounts = userId is > 0
+            ? await dbContext.PossessionTags
+                .AsNoTracking()
+                .Where(t => t.UserId == userId.Value)
+                .GroupBy(t => t.GameId)
+                .Select(g => new { GameId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.GameId, x => x.Count, cancellationToken)
+            : new Dictionary<string, int>();
 
         var summaries = games
             .Select(g =>
@@ -131,6 +135,7 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
 
     public async Task<Result<GameTimelineResult>> GetGameTimelineAsync(
         string gameId,
+        int? userId = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(gameId))
@@ -164,12 +169,14 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
             .ToList();
         var runMap = ScoringRunDetector.DetectRuns(scoringPoints, homeAbbr, awayAbbr);
 
-        var tags = await dbContext.PossessionTags
-            .AsNoTracking()
-            .Include(t => t.PlayDefinition)
-            .Where(t => t.GameId == gameId)
-            .OrderByDescending(t => t.CreatedUtc)
-            .ToListAsync(cancellationToken);
+        var tags = userId is > 0
+            ? await dbContext.PossessionTags
+                .AsNoTracking()
+                .Include(t => t.PlayDefinition)
+                .Where(t => t.GameId == gameId && t.UserId == userId.Value)
+                .OrderByDescending(t => t.CreatedUtc)
+                .ToListAsync(cancellationToken)
+            : [];
 
         var tagsByAction = tags
             .GroupBy(t => t.ActionNumber)
@@ -252,6 +259,7 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
     }
 
     public async Task<Result<PossessionTagDto>> AddPossessionTagAsync(
+        int? userId,
         string gameId,
         int actionNumber,
         int? playDefinitionId,
@@ -259,6 +267,12 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
         string? notes,
         CancellationToken cancellationToken = default)
     {
+        if (userId is null or <= 0)
+        {
+            return Result.Failure<PossessionTagDto>(
+                Error.Unauthorized("FilmStudy.SignInRequired", "Sign in to save personal possession tags."));
+        }
+
         if (string.IsNullOrWhiteSpace(gameId))
         {
             return Result.Failure<PossessionTagDto>(
@@ -290,6 +304,7 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
 
         var entity = new PossessionTagEntity
         {
+            UserId = userId.Value,
             GameId = gameId,
             ActionNumber = actionNumber,
             PlayDefinitionId = play?.Id,
@@ -316,11 +331,18 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
     }
 
     public async Task<Result> DeletePossessionTagAsync(
+        int? userId,
         long tagId,
         CancellationToken cancellationToken = default)
     {
+        if (userId is null or <= 0)
+        {
+            return Result.Failure(
+                Error.Unauthorized("FilmStudy.SignInRequired", "Sign in to manage your possession tags."));
+        }
+
         var entity = await dbContext.PossessionTags
-            .FirstOrDefaultAsync(t => t.Id == tagId, cancellationToken);
+            .FirstOrDefaultAsync(t => t.Id == tagId && t.UserId == userId.Value, cancellationToken);
 
         if (entity is null)
         {
@@ -334,13 +356,20 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
     }
 
     public async Task<Result<IReadOnlyList<PossessionTagDto>>> SearchTaggedPossessionsAsync(
+        int? userId,
         string? searchQuery = null,
         int? playDefinitionId = null,
         CancellationToken cancellationToken = default)
     {
+        if (userId is null or <= 0)
+        {
+            return Result.Success<IReadOnlyList<PossessionTagDto>>([]);
+        }
+
         var query = dbContext.PossessionTags
             .AsNoTracking()
             .Include(t => t.PlayDefinition)
+            .Where(t => t.UserId == userId.Value)
             .AsQueryable();
 
         if (playDefinitionId.HasValue)

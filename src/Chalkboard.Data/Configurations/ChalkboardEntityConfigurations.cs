@@ -141,9 +141,14 @@ internal sealed class QuizAttemptConfiguration : IEntityTypeConfiguration<QuizAt
         builder.Property(x => x.SelectedAnswer).HasMaxLength(120).IsRequired();
         builder.Property(x => x.CorrectAnswer).HasMaxLength(120).IsRequired();
         builder.HasIndex(x => new { x.PlayDefinitionId, x.AttemptedUtc });
+        builder.HasIndex(x => new { x.UserId, x.PlayDefinitionId, x.AttemptedUtc });
         builder.HasOne(x => x.PlayDefinition)
             .WithMany(p => p.QuizAttempts)
             .HasForeignKey(x => x.PlayDefinitionId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.User)
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -153,11 +158,18 @@ internal sealed class PlayMasteryConfiguration : IEntityTypeConfiguration<PlayMa
     public void Configure(EntityTypeBuilder<PlayMasteryEntity> builder)
     {
         builder.ToTable("PlayMasteries");
-        builder.HasKey(x => x.PlayDefinitionId);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedOnAdd();
         builder.HasIndex(x => x.NextReviewUtc);
+        builder.HasIndex(x => new { x.UserId, x.PlayDefinitionId }).IsUnique();
+        builder.HasIndex(x => new { x.UserId, x.NextReviewUtc });
         builder.HasOne(x => x.PlayDefinition)
-            .WithOne(p => p.Mastery)
-            .HasForeignKey<PlayMasteryEntity>(x => x.PlayDefinitionId)
+            .WithMany(p => p.Masteries)
+            .HasForeignKey(x => x.PlayDefinitionId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.User)
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -172,10 +184,15 @@ internal sealed class PossessionTagConfiguration : IEntityTypeConfiguration<Poss
         builder.Property(x => x.TagLabel).HasMaxLength(80).IsRequired();
         builder.Property(x => x.Notes).HasMaxLength(1000).IsRequired();
         builder.HasIndex(x => new { x.GameId, x.ActionNumber });
+        builder.HasIndex(x => new { x.UserId, x.GameId, x.ActionNumber });
         builder.HasOne(x => x.PlayDefinition)
             .WithMany()
             .HasForeignKey(x => x.PlayDefinitionId)
             .OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.User)
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 

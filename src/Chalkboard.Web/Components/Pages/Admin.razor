@@ -2,15 +2,18 @@
 @using Chalkboard.Core.Admin
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
+@using Chalkboard.Core.Features
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Admin
 @using Chalkboard.Data.Auth
+@using Chalkboard.Data.Features
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Web.Http
 @attribute [Authorize(Roles = UserRoles.Admin)]
 @inject ScraperObservabilityService Observability
 @inject AuthService AuthService
+@inject FeatureFlagService FeatureFlagService
 @inject NbaScraperRunnerService NbaRunner
 @inject NhlScraperRunnerService NhlRunner
 @inject ChalkboardPreferences Preferences
@@ -71,6 +74,93 @@ else
         {
             @RenderSportCard(_dashboard.NhlStatus, isNba: false)
         }
+    </div>
+
+    <div class="cb-admin-section">
+        @{
+            var totalFeatures = _featureGroups.Sum(g => g.Features.Count);
+            var enabledFeatures = _featureGroups.Sum(g => g.Features.Count(f => f.EffectiveEnabled));
+        }
+        <CbCard>
+            <CbCardHeader Title="Feature Flags &amp; Rollout Control">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Info">@enabledFeatures / @totalFeatures Live for Users</CbBadge>
+                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy" OnClick="@EnableAllFeaturesAsync">
+                        Enable All
+                    </CbButton>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <p class="cb-admin-muted" style="margin-top:0;">
+                    Toggle entire navigation groups (e.g. <strong>Study</strong> disables both Playbook Sandbox and Play Quizzes) or individual features for normal users. Admins always retain preview access.
+                </p>
+
+                <div class="cb-flag-groups">
+                    @foreach (var group in _featureGroups)
+                    {
+                        <div class="cb-flag-group @(!group.IsEnabled ? "is-group-off" : "")">
+                            <div class="cb-flag-group-head">
+                                <div class="cb-flag-group-info">
+                                    <div class="cb-flag-group-title">
+                                        <strong>@group.Label</strong>
+                                        <CbBadge Variant="@(group.IsEnabled ? CbVariant.Success : CbVariant.Warning)">
+                                            @(group.IsEnabled ? "Live" : "Hidden from Users")
+                                        </CbBadge>
+                                    </div>
+                                    <span class="cb-flag-desc">@group.Description</span>
+                                </div>
+                                <button type="button"
+                                        class="cb-flag-toggle @(group.IsEnabled ? "is-on" : "is-off")"
+                                        disabled="@_isBusy"
+                                        @onclick="@(() => ToggleFlagAsync(group.GroupKey, !group.IsEnabled, $"{group.Label} group"))">
+                                    <span class="cb-flag-knob"></span>
+                                    <span>@(group.IsEnabled ? "Group On" : "Group Off")</span>
+                                </button>
+                            </div>
+
+                            <div class="cb-flag-list">
+                                @foreach (var feat in group.Features)
+                                {
+                                    <div class="cb-flag-row @(feat.MutedByGroup ? "is-muted" : "")">
+                                        <div class="cb-flag-row-info">
+                                            <div class="cb-flag-row-title">
+                                                <strong>@feat.Label</strong>
+                                                <code class="cb-flag-route">@feat.DefaultHref</code>
+                                                @if (feat.EffectiveEnabled)
+                                                {
+                                                    <CbBadge Variant="CbVariant.Success">Live</CbBadge>
+                                                }
+                                                else if (feat.MutedByGroup)
+                                                {
+                                                    <CbBadge Variant="CbVariant.Warning">Muted by Group</CbBadge>
+                                                }
+                                                else
+                                                {
+                                                    <CbBadge Variant="CbVariant.Danger">Disabled</CbBadge>
+                                                }
+                                            </div>
+                                            <span class="cb-flag-desc">@feat.Description</span>
+                                            @if (feat.UpdatedUtc.HasValue && !string.IsNullOrWhiteSpace(feat.UpdatedByUsername))
+                                            {
+                                                <span class="cb-flag-audit">Updated @FormatLocal(feat.UpdatedUtc) by @feat.UpdatedByUsername</span>
+                                            }
+                                        </div>
+
+                                        <button type="button"
+                                                class="cb-flag-toggle @(feat.RawEnabled ? "is-on" : "is-off")"
+                                                disabled="@_isBusy"
+                                                @onclick="@(() => ToggleFlagAsync(feat.Key, !feat.RawEnabled, feat.Label))">
+                                            <span class="cb-flag-knob"></span>
+                                            <span>@(feat.RawEnabled ? "On" : "Off")</span>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </CbCardBody>
+        </CbCard>
     </div>
 
     <div class="cb-admin-section">
@@ -215,7 +305,9 @@ else
 
     private AdminObservabilityDashboardDto? _dashboard;
     private IReadOnlyList<UserAccountDto> _users = [];
+    private IReadOnlyList<FeatureGroupAdminDto> _featureGroups = [];
     private int? _currentUserId;
+    private string? _currentUsername;
     private bool _isLoading;
     private bool _isBusy;
     private string? _activeOperation;
@@ -238,6 +330,7 @@ else
             {
                 var authState = await AuthStateTask;
                 _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+                _currentUsername = authState.User.Identity?.Name;
             }
 
             var res = await Observability.GetAdminDashboardAsync();
@@ -249,10 +342,54 @@ else
             var usersRes = await AuthService.GetAllUsersAsync();
             if (usersRes.TryGetValue(out var users))
                 _users = users;
+
+            var flagsRes = await FeatureFlagService.GetAdminGroupsAsync();
+            if (flagsRes.TryGetValue(out var groups))
+                _featureGroups = groups;
         }
         finally
         {
             _isLoading = false;
+        }
+    }
+
+    private async Task ToggleFlagAsync(string key, bool isEnabled, string label)
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        try
+        {
+            var res = await FeatureFlagService.SetFlagAsync(key, isEnabled, _currentUsername);
+            if (!res.TryGetError(out var err))
+                _statusMessage = $"{label} {(isEnabled ? "enabled" : "disabled")} for normal users.";
+            else
+                _errorMessage = err.Description;
+        }
+        finally
+        {
+            _isBusy = false;
+            await LoadAsync(clearMessages: false);
+        }
+    }
+
+    private async Task EnableAllFeaturesAsync()
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        try
+        {
+            var res = await FeatureFlagService.SetAllFlagsAsync(true, _currentUsername);
+            if (!res.TryGetError(out var err))
+                _statusMessage = "All feature groups and features enabled for normal users.";
+            else
+                _errorMessage = err.Description;
+        }
+        finally
+        {
+            _isBusy = false;
+            await LoadAsync(clearMessages: false);
         }
     }
 
