@@ -6,6 +6,7 @@
 @using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Settings
+@using Chalkboard.Web.Http
 @using Chalkboard.Web.State
 @inject UserSettingsService SettingsService
 @inject NbaDataIngestionService IngestionService
@@ -32,6 +33,16 @@
         }
     </Badges>
 </CbPageHeader>
+
+@if (_currentUserId is null)
+{
+    <CbCallout Variant="CbVariant.Info" Title="Sign in to save personal favorites">
+        You are browsing with default preferences.
+        <a href="/login?returnUrl=%2Fsettings">Sign in</a> or
+        <a href="/register?returnUrl=%2Fsettings">create an account</a>
+        to save your own favorite team, players, and timezone.
+    </CbCallout>
+}
 
 @if (_errorMessage is not null)
 {
@@ -128,7 +139,7 @@ else if (_statusMessage is not null)
             </div>
 
             <div class="cb-settings-actions">
-                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                <CbButton Variant="CbVariant.Primary" Disabled="@(_isSaving || _currentUserId is null)" OnClick="@SaveAsync">
                     @(_isSaving ? "Saving..." : "Save Preferences")
                 </CbButton>
             </div>
@@ -176,7 +187,7 @@ else if (_statusMessage is not null)
             </p>
 
             <div class="cb-settings-actions">
-                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                <CbButton Variant="CbVariant.Primary" Disabled="@(_isSaving || _currentUserId is null)" OnClick="@SaveAsync">
                     @(_isSaving ? "Saving..." : "Save Settings")
                 </CbButton>
             </div>
@@ -204,7 +215,7 @@ else if (_statusMessage is not null)
             </label>
 
             <div class="cb-settings-actions">
-                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                <CbButton Variant="CbVariant.Primary" Disabled="@(_isSaving || _currentUserId is null)" OnClick="@SaveAsync">
                     @(_isSaving ? "Saving..." : "Save Favorites")
                 </CbButton>
             </div>
@@ -261,7 +272,7 @@ else if (_statusMessage is not null)
             </div>
 
             <div class="cb-settings-actions">
-                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                <CbButton Variant="CbVariant.Primary" Disabled="@(_isSaving || _currentUserId is null)" OnClick="@SaveAsync">
                     @(_isSaving ? "Saving..." : "Save Favorites")
                 </CbButton>
             </div>
@@ -338,7 +349,7 @@ else if (_statusMessage is not null)
             </label>
 
             <div class="cb-settings-actions">
-                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                <CbButton Variant="CbVariant.Primary" Disabled="@(_isSaving || _currentUserId is null)" OnClick="@SaveAsync">
                     @(_isSaving ? "Saving..." : "Save Favorites")
                 </CbButton>
             </div>
@@ -395,7 +406,7 @@ else if (_statusMessage is not null)
             </div>
 
             <div class="cb-settings-actions">
-                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                <CbButton Variant="CbVariant.Primary" Disabled="@(_isSaving || _currentUserId is null)" OnClick="@SaveAsync">
                     @(_isSaving ? "Saving..." : "Save Favorites")
                 </CbButton>
             </div>
@@ -449,6 +460,9 @@ else if (_statusMessage is not null)
 @code {
     private enum SettingsTab { General, Nba, Nhl }
 
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     [SupplyParameterFromQuery(Name = "tab")]
     public string? TabQuery { get; set; }
 
@@ -483,6 +497,7 @@ else if (_statusMessage is not null)
     private ScrapeAndIngestSummary? _nhlScrapeSummary;
     private readonly List<string> _nhlScraperLogs = [];
 
+    private int? _currentUserId;
     private string? _statusMessage;
     private string? _errorMessage;
 
@@ -532,9 +547,15 @@ else if (_statusMessage is not null)
             };
         }
 
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+        }
+
         await LoadOptionsAsync();
 
-        var settingsRes = await SettingsService.GetSettingsAsync();
+        var settingsRes = await SettingsService.GetSettingsAsync(_currentUserId);
         if (settingsRes.TryGetValue(out var settings))
         {
             _favoriteSport = settings.FavoriteSport;
@@ -583,6 +604,7 @@ else if (_statusMessage is not null)
         try
         {
             var res = await SettingsService.SaveSettingsAsync(
+                _currentUserId,
                 _selectedTeam,
                 _selectedPlayerIds,
                 use24HourClock: _use24HourClock,

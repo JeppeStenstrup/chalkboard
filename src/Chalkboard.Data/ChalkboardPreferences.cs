@@ -26,4 +26,31 @@ public sealed class ChalkboardPreferences
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";
     public TonightSlateLayout TonightSlateLayout { get; set; } = TonightSlateLayout.FavoriteSpotlight;
+
+    public bool IsLoaded { get; set; }
+    public int? UserId { get; set; }
+
+    public event Action? OnChanged;
+
+    public void NotifyChanged() => OnChanged?.Invoke();
+
+    public void ResetToDefaults(string defaultTeamAbbreviation)
+    {
+        FavoriteSport = SportKind.Nba;
+        DefaultTeamAbbreviation = string.IsNullOrWhiteSpace(defaultTeamAbbreviation)
+            ? InitialDefaultTeamAbbreviation
+            : defaultTeamAbbreviation.Trim().ToUpperInvariant();
+        FavoriteTeamNickname = "Knicks";
+        FavoriteTeamFullName = "New York Knicks";
+        FavoritePlayerIds = new HashSet<int>();
+        DefaultNhlTeamAbbreviation = InitialDefaultNhlTeamAbbreviation;
+        FavoriteNhlTeamNickname = "Rangers";
+        FavoriteNhlTeamFullName = "New York Rangers";
+        FavoriteNhlPlayerIds = new HashSet<int>();
+        Use24HourClock = false;
+        TimeZoneId = "America/New_York";
+        TonightSlateLayout = TonightSlateLayout.FavoriteSpotlight;
+        UserId = null;
+        IsLoaded = true;
+    }
 }

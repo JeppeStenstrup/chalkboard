@@ -2,10 +2,14 @@
 @implements IDisposable
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
+@using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Settings
+@using Chalkboard.Web.Http
 @using Chalkboard.Web.State
 @inject SportState SportState
 @inject IngestionOptions IngestionOptions
+@inject UserSettingsService SettingsService
 @inject NavigationManager Navigation
 
 <CbShell>
@@ -99,9 +103,12 @@
     </TopbarRight>
 
     <ChildContent>
-        <div class="cb-main-content" @key="SportState.ActiveSport">
-            @Body
-        </div>
+        @if (_preferencesReady)
+        {
+            <div class="cb-main-content" @key="SportState.ActiveSport">
+                @Body
+            </div>
+        }
         <CbToastContainer />
     </ChildContent>
 </CbShell>
@@ -113,9 +120,26 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private bool _preferencesReady;
+
     protected override void OnInitialized()
     {
         SportState.OnChanged += HandleSportChanged;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        int? userId = null;
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            userId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+        }
+        await SettingsService.GetSettingsAsync(userId);
+        _preferencesReady = true;
     }
 
     private void SwitchSport(SportKind sport)
