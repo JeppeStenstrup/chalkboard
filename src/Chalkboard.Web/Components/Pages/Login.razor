@@ -1,0 +1,66 @@
+@page "/login"
+@using Chalkboard.Web.Http
+
+<PageTitle>Sign In — Chalkboard</PageTitle>
+
+<div class="cb-auth-shell">
+    <CbCard>
+        <CbCardHeader Title="Sign In to Chalkboard" />
+        <CbCardBody>
+            @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <CbCallout Variant="CbVariant.Danger" Title="Sign in failed">
+                    @ErrorMessage
+                </CbCallout>
+            }
+            else if (!string.IsNullOrWhiteSpace(Denied))
+            {
+                <CbCallout Variant="CbVariant.Warning" Title="Access restricted">
+                    Please sign in with an authorized account to continue.
+                </CbCallout>
+            }
+
+            <form method="post" action="/auth/login" class="cb-auth-form">
+                <input type="hidden" name="returnUrl" value="@AuthEndpoints.GetSafeReturnUrl(ReturnUrl)" />
+
+                <label class="cb-auth-field">
+                    <span>Username</span>
+                    <input type="text"
+                           name="username"
+                           class="cb-auth-input"
+                           autocomplete="username"
+                           required
+                           minlength="3"
+                           maxlength="32" />
+                </label>
+
+                <label class="cb-auth-field">
+                    <span>Password</span>
+                    <input type="password"
+                           name="password"
+                           class="cb-auth-input"
+                           autocomplete="current-password"
+                           required />
+                </label>
+
+                <button type="submit" class="cb-auth-submit">Sign In</button>
+            </form>
+
+            <p class="cb-auth-footer">
+                Need an account?
+                <a href="/register?returnUrl=@Uri.EscapeDataString(AuthEndpoints.GetSafeReturnUrl(ReturnUrl))">Create one</a>
+            </p>
+        </CbCardBody>
+    </CbCard>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorMessage { get; set; }
+
+    [SupplyParameterFromQuery(Name = "denied")]
+    public string? Denied { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+}
