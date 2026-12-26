@@ -15,6 +15,12 @@ logger = logging.getLogger(__name__)
 
 ESPN_INJURIES_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
 
+ESPN_HEADERS: dict[str, str] = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
 TEAM_NAME_TO_ABBR: dict[str, str] = {
     "Atlanta Hawks": "ATL",
     "Boston Celtics": "BOS",
@@ -146,8 +152,20 @@ def fetch_injuries(
     def _call() -> dict[str, Any]:
         resp = requests.get(
             ESPN_INJURIES_URL,
+            headers=ESPN_HEADERS,
             timeout=config.timeout_seconds,
         )
+        if resp.status_code in (403, 429) and config.nba_proxy:
+            logger.warning(
+                "Direct ESPN injuries request returned HTTP %d; retrying via configured proxy...",
+                resp.status_code,
+            )
+            resp = requests.get(
+                ESPN_INJURIES_URL,
+                headers=ESPN_HEADERS,
+                proxies={"http": config.nba_proxy, "https": config.nba_proxy},
+                timeout=config.timeout_seconds,
+            )
         resp.raise_for_status()
         return resp.json()
 
