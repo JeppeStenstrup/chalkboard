@@ -1,5 +1,6 @@
 """NBA API data fetchers."""
 
+from .highlights import fetch_highlights
 from .injuries import fetch_injuries
 from .passing import fetch_passing_stats
 from .pbp import fetch_games_and_pbp
@@ -20,4 +21,5 @@ __all__ = [
     "fetch_team_dna_stats",
     "fetch_schedule",
     "fetch_injuries",
+    "fetch_highlights",
 ]

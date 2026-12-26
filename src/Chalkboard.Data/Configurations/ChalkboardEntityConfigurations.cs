@@ -86,6 +86,8 @@ internal sealed class GameConfiguration : IEntityTypeConfiguration<GameEntity>
         builder.Property(x => x.GameDate).HasMaxLength(16).IsRequired();
         builder.Property(x => x.HomeTeamAbbreviation).HasMaxLength(8);
         builder.Property(x => x.AwayTeamAbbreviation).HasMaxLength(8);
+        builder.Property(x => x.HighlightVideoUrl).HasMaxLength(256);
+        builder.Property(x => x.HighlightVideoTitle).HasMaxLength(200);
         builder.HasIndex(x => x.GameDate);
     }
 }
