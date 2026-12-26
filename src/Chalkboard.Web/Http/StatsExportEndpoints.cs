@@ -31,6 +31,11 @@ public static class StatsExportEndpoints
         bool? desc,
         CancellationToken ct)
     {
+        if (httpContext.User.Identity?.IsAuthenticated != true)
+        {
+            return Results.Unauthorized();
+        }
+
         if (!httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.AnalyticsPlayers))
         {
             return Results.NotFound();
@@ -108,6 +113,11 @@ public static class StatsExportEndpoints
         bool? focusOnly,
         CancellationToken ct)
     {
+        if (httpContext.User.Identity?.IsAuthenticated != true)
+        {
+            return Results.Unauthorized();
+        }
+
         if (!httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.AnalyticsFunStats))
         {
             return Results.NotFound();

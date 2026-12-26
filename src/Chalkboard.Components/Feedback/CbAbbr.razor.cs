@@ -8,6 +8,7 @@ public partial class CbAbbr
     [Parameter, EditorRequired] public string Term { get; set; } = string.Empty;
     [Parameter] public string? Label { get; set; }
     [Parameter] public string? Description { get; set; }
+    [Parameter] public string Placement { get; set; } = "top";
     [Parameter] public string? Class { get; set; }
 
     private string? ResolvedDescription =>

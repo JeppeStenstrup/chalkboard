@@ -30,13 +30,19 @@
         {
             <CbBadge Variant="CbVariant.Primary">@_slate.SelectedDate</CbBadge>
             <CbBadge Variant="CbVariant.Neutral">@_slate.Games.Count games</CbBadge>
-            <CbBadge Variant="CbVariant.Warning">Favorite: @_slate.FavoriteTeamAbbreviation</CbBadge>
+            @if (_isAuthenticated)
+            {
+                <CbBadge Variant="CbVariant.Warning">Favorite: @_slate.FavoriteTeamAbbreviation</CbBadge>
+            }
         }
         else if (_mode == GamesBrowseMode.BrowseAll && _archiveLoaded)
         {
             <CbBadge Variant="CbVariant.Info">@ArchiveConcludedCount Concluded</CbBadge>
             <CbBadge Variant="CbVariant.Success">@ArchiveUpcomingCount Upcoming</CbBadge>
-            <CbBadge Variant="CbVariant.Warning">Favorite: @FavoriteTeamAbbr</CbBadge>
+            @if (_isAuthenticated)
+            {
+                <CbBadge Variant="CbVariant.Warning">Favorite: @FavoriteTeamAbbr</CbBadge>
+            }
         }
     </Badges>
     <Actions>
@@ -86,18 +92,21 @@
             </div>
         </div>
 
-        <div class="tonight-layout-toggle" role="group" aria-label="Game list layout">
-            <CbButton Variant="@(_layout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
-                      Size="CbSize.Sm"
-                      OnClick="@(() => _layout = TonightSlateLayout.FavoriteSpotlight)">
-                Favorite First
-            </CbButton>
-            <CbButton Variant="@(_layout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
-                      Size="CbSize.Sm"
-                      OnClick="@(() => _layout = TonightSlateLayout.ChronologicalList)">
-                By Start Time
-            </CbButton>
-        </div>
+        @if (_isAuthenticated)
+        {
+            <div class="tonight-layout-toggle" role="group" aria-label="Game list layout">
+                <CbButton Variant="@(_layout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
+                          Size="CbSize.Sm"
+                          OnClick="@(() => _layout = TonightSlateLayout.FavoriteSpotlight)">
+                    Favorite First
+                </CbButton>
+                <CbButton Variant="@(_layout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
+                          Size="CbSize.Sm"
+                          OnClick="@(() => _layout = TonightSlateLayout.ChronologicalList)">
+                    By Start Time
+                </CbButton>
+            </div>
+        }
     </div>
 
     @if (_loading)
@@ -133,7 +142,7 @@
     }
     else
     {
-        var favGame = _layout == TonightSlateLayout.FavoriteSpotlight
+        var favGame = _isAuthenticated && _layout == TonightSlateLayout.FavoriteSpotlight
             ? _slate.Games.FirstOrDefault(g => g.InvolvesFavoriteTeam)
             : null;
 
@@ -247,7 +256,7 @@
                 {
                     var pred = g.Clash.Prediction;
                     var topAlert = g.Clash.LookOutForAlerts.FirstOrDefault();
-                    <a class="tonight-game-row @(g.InvolvesFavoriteTeam ? "is-favorite" : "")" href="@BuildGameUrl(g.GameId)">
+                    <a class="tonight-game-row @(_isAuthenticated && g.InvolvesFavoriteTeam ? "is-favorite" : "")" href="@BuildGameUrl(g.GameId)">
                         <div class="trow-time">
                             @if (g.IsCompleted)
                             {
@@ -261,7 +270,7 @@
                             {
                                 <span class="trow-clock">@FormatTime(g)</span>
                             }
-                            @if (g.InvolvesFavoriteTeam)
+                            @if (_isAuthenticated && g.InvolvesFavoriteTeam)
                             {
                                 <span class="trow-fav-star">FAV</span>
                             }
@@ -346,11 +355,14 @@ else
             </div>
 
             <div class="archive-filter-pills">
-                <button type="button"
-                        class="archive-pill @(_favOnly ? "is-active" : "")"
-                        @onclick="ToggleFavoriteOnly">
-                    @FavoriteTeamAbbr Only
-                </button>
+                @if (_isAuthenticated)
+                {
+                    <button type="button"
+                            class="archive-pill @(_favOnly ? "is-active" : "")"
+                            @onclick="ToggleFavoriteOnly">
+                        @FavoriteTeamAbbr Only
+                    </button>
+                }
 
                 @if (!_isUpcomingView)
                 {
@@ -425,7 +437,7 @@ else
             <div class="tonight-slate-list">
                 @foreach (var g in items.Take(_archivePageSize))
                 {
-                    <div class="archive-game-row @(g.IsFavorite ? "is-favorite" : "")">
+                    <div class="archive-game-row @(_isAuthenticated && g.IsFavorite ? "is-favorite" : "")">
                         <a class="archive-row-main" href="@BuildGameUrl(g.GameId)">
                             <div class="trow-time">
                                 @if (g.IsUpcoming)
@@ -441,7 +453,7 @@ else
                                     <span class="trow-status final">FINAL</span>
                                     <span class="archive-subtime">@g.DateLabel</span>
                                 }
-                                @if (g.IsFavorite)
+                                @if (_isAuthenticated && g.IsFavorite)
                                 {
                                     <span class="trow-fav-star">FAV</span>
                                 }
@@ -544,6 +556,8 @@ else
         public bool HomeWon => !IsUpcoming && AwayScore.HasValue && HomeScore.HasValue && HomeScore > AwayScore;
     }
 
+    [CascadingParameter] private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     [SupplyParameterFromQuery(Name = "date")] public string? DateQuery { get; set; }
     [SupplyParameterFromQuery(Name = "mode")] public string? ModeQuery { get; set; }
     [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
@@ -553,6 +567,7 @@ else
     [SupplyParameterFromQuery(Name = "q")] public string? SearchQuery { get; set; }
 
     private GamesBrowseMode _mode = GamesBrowseMode.ByDate;
+    private bool _isAuthenticated;
 
     // By Date state
     private TonightSlateDto? _slate;
@@ -588,7 +603,13 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        _layout = Preferences.TonightSlateLayout;
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            _isAuthenticated = authState.User.Identity?.IsAuthenticated == true;
+        }
+
+        _layout = _isAuthenticated ? Preferences.TonightSlateLayout : TonightSlateLayout.ChronologicalList;
 
         var hasArchiveParams = string.Equals(ModeQuery, "all", StringComparison.OrdinalIgnoreCase)
             || !string.IsNullOrWhiteSpace(ViewQuery)
@@ -628,7 +649,7 @@ else
         if (res.TryGetValue(out var slate))
         {
             _slate = slate;
-            _layout = slate.PreferredLayout;
+            _layout = _isAuthenticated ? slate.PreferredLayout : TonightSlateLayout.ChronologicalList;
         }
         else
         {

@@ -1,4 +1,15 @@
 @namespace Chalkboard.Components
 
-<abbr class="cb-abbr @(!string.IsNullOrWhiteSpace(ResolvedDescription) ? "has-tip" : "") @Class"
-      title="@ResolvedDescription">@(Label ?? Term)</abbr>
+@if (!string.IsNullOrWhiteSpace(ResolvedDescription))
+{
+    <span class="cb-abbr has-tip cb-tip-@Placement @Class"
+          tabindex="0"
+          aria-label="@($"{Label ?? Term}: {ResolvedDescription}")">
+        <span class="cb-abbr-label">@(Label ?? Term)</span>
+        <span class="cb-abbr-tip" role="tooltip">@ResolvedDescription</span>
+    </span>
+}
+else
+{
+    <span class="cb-abbr @Class">@(Label ?? Term)</span>
+}

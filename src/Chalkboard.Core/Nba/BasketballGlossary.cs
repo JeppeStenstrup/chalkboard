@@ -130,6 +130,21 @@ public static partial class BasketballGlossary
         ["NBA"] = "National Basketball Association.",
         ["NET"] = "Net margin or difference between the two teams.",
 
+        // Fun Stats & Shooting Clubs
+        ["50/40/90"] = "Elite shooting club: 50%+ Field Goal % (FG%), 40%+ Three-Point % (3P%), and 90%+ Free Throw % (FT%) in a season.",
+        ["50 / 40 / 90"] = "Elite shooting club: 50%+ Field Goal % (FG%), 40%+ Three-Point % (3P%), and 90%+ Free Throw % (FT%) in a season.",
+        ["48/38/88+"] = "Near-miss threshold for the 50/40/90 club: at least 48% FG%, 38% 3P%, and 88% FT%.",
+        ["25/5/5"] = "Elite all-around production: averaging at least 25 Points (PPG), 5 Rebounds (RPG), and 5 Assists (APG) per game.",
+        ["25 / 5 / 5"] = "Elite all-around production: averaging at least 25 Points (PPG), 5 Rebounds (RPG), and 5 Assists (APG) per game.",
+        ["5×5"] = "Ultra-rare single-game box score with at least 5 in all five major categories: Points, Rebounds, Assists, Steals, and Blocks.",
+        ["5x5"] = "Ultra-rare single-game box score with at least 5 in all five major categories: Points, Rebounds, Assists, Steals, and Blocks.",
+        ["20/20"] = "Dominant single-game box score with 20+ Points alongside 20+ Rebounds or 20+ Assists.",
+        ["Hollinger Game Score"] = "John Hollinger's single-game productivity metric combining points, shooting efficiency, rebounds, assists, steals, blocks, fouls, and turnovers (~10 is average, 40+ is historic).",
+        ["Sombor Double"] = "Finishing a game 1 rebound or 1 assist shy of a triple-double (named after Nikola Jokić's hometown, Sombor).",
+        ["Cardio Game"] = "Playing 25+ minutes while recording 2 or fewer combined Points, Rebounds, Assists, Steals, and Blocks (often called a 'Tony Snell').",
+        ["FGA/g"] = "Field Goal Attempts per game.",
+        ["FTA/g"] = "Free Throw Attempts per game.",
+
         // All 30 NBA Team Abbreviations
         ["ATL"] = "Atlanta Hawks",
         ["BKN"] = "Brooklyn Nets",
@@ -163,7 +178,7 @@ public static partial class BasketballGlossary
     };
 
     [GeneratedRegex(
-        @"(?<![A-Za-z0-9%+/])(FTA/FGA|AST/TO|OffRtg|DefRtg|NetRtg|STOCKS|Clutch|poss/g|pts/g|pts/100|xEFG%|eFG%|TS%|USG%|AST%|REB%|PIE%|TOV%|OREB%|FG%|3P%|FT%|GmSc|OREB|DREB|PPG|RPG|APG|MPG|PTS|REB|AST|STL|BLK|TOV|FGM|FGA|3PM|3PA|3PT|FTM|FTA|DD2|TD3|PPP|Freq|%ile|xEFG|xFG|ATO|B2B|H2H|L10|FTr|MIN|eFG|USG|PIE|FG|GP|TS|PF|DD|3P|\+/-)(?![A-Za-z0-9%])")]
+        @"(?<![A-Za-z0-9%+/])(50/40/90|48/38/88\+|25/5/5|20/20|5×5|5x5|FGA/g|FTA/g|FTA/FGA|AST/TO|OffRtg|DefRtg|NetRtg|STOCKS|Clutch|poss/g|pts/g|pts/100|xEFG%|eFG%|TS%|USG%|AST%|REB%|PIE%|TOV%|OREB%|FG%|3P%|FT%|GmSc|OREB|DREB|PPG|RPG|APG|MPG|PTS|REB|AST|STL|BLK|TOV|FGM|FGA|3PM|3PA|3PT|FTM|FTA|DD2|TD3|PPP|Freq|%ile|xEFG|xFG|ATO|B2B|H2H|L10|FTr|MIN|eFG|USG|PIE|FG|GP|TS|PF|DD|3P|\+/-)(?![A-Za-z0-9%])")]
     private static partial Regex AbbreviationRegex();
 
     public static string? Describe(string? term)

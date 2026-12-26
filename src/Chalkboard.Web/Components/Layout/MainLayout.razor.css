@@ -136,6 +136,24 @@
     text-decoration: underline;
 }
 
+.cb-sidebar-signin-cta {
+    margin: 0.75rem;
+    padding: 0.75rem;
+    border-radius: 10px;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    background: var(--ec-bg-subtle, #f8fafc);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.cb-sidebar-signin-cta p {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--ec-text-muted, #64748b);
+}
+
 .cb-main-content {
     padding: 1.5rem;
     max-width: 1400px;
