@@ -1,8 +1,10 @@
 ﻿@inherits LayoutComponentBase
 @implements IDisposable
 @using Chalkboard.Core.Common
+@using Chalkboard.Data.Ingestion
 @using Chalkboard.Web.State
 @inject SportState SportState
+@inject IngestionOptions IngestionOptions
 @inject NavigationManager Navigation
 
 <CbShell>
@@ -12,22 +14,25 @@
             <span class="cb-brand-sub">@(SportState.IsNhl ? "NHL Rink Intelligence" : "NBA Visual Intelligence")</span>
         </div>
 
-        <div class="cb-sport-switch" role="tablist" aria-label="Active sport">
-            <button type="button"
-                    role="tab"
-                    aria-selected="@SportState.IsNba"
-                    class="cb-sport-pill @(SportState.IsNba ? "is-active" : "")"
-                    @onclick="@(() => SwitchSport(SportKind.Nba))">
-                NBA
-            </button>
-            <button type="button"
-                    role="tab"
-                    aria-selected="@SportState.IsNhl"
-                    class="cb-sport-pill @(SportState.IsNhl ? "is-active is-nhl" : "")"
-                    @onclick="@(() => SwitchSport(SportKind.Nhl))">
-                NHL
-            </button>
-        </div>
+        @if (IngestionOptions.EnableNhl)
+        {
+            <div class="cb-sport-switch" role="tablist" aria-label="Active sport">
+                <button type="button"
+                        role="tab"
+                        aria-selected="@SportState.IsNba"
+                        class="cb-sport-pill @(SportState.IsNba ? "is-active" : "")"
+                        @onclick="@(() => SwitchSport(SportKind.Nba))">
+                    NBA
+                </button>
+                <button type="button"
+                        role="tab"
+                        aria-selected="@SportState.IsNhl"
+                        class="cb-sport-pill @(SportState.IsNhl ? "is-active is-nhl" : "")"
+                        @onclick="@(() => SwitchSport(SportKind.Nhl))">
+                    NHL
+                </button>
+            </div>
+        }
 
         <CbNavSection Title="Daily">
             <CbNavItem Href="/" Match="NavLinkMatch.All">Today</CbNavItem>

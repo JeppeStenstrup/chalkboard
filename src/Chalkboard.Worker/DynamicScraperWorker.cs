@@ -23,8 +23,9 @@ public sealed class DynamicScraperWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation(
-            "Chalkboard.Worker started (AutoScheduler={Enabled}, NbaProxy={Proxy}).",
+            "Chalkboard.Worker started (AutoScheduler={Enabled}, EnableNhl={EnableNhl}, NbaProxy={Proxy}).",
             options.EnableAutoScheduler,
+            options.EnableNhl,
             string.IsNullOrWhiteSpace(options.NbaProxyUrl) ? "direct" : "configured");
 
         await WaitForDatabaseReadyAsync(stoppingToken);
@@ -34,7 +35,10 @@ public sealed class DynamicScraperWorker(
             try
             {
                 await TickSportAsync("NBA", stoppingToken);
-                await TickSportAsync("NHL", stoppingToken);
+                if (options.EnableNhl)
+                {
+                    await TickSportAsync("NHL", stoppingToken);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

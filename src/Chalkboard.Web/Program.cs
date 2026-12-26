@@ -62,6 +62,7 @@ app.MapPost("/api/ingest", async (HttpContext ctx, IngestionOptions opts, NbaDat
 });
 app.MapPost("/api/ingest/nhl", async (HttpContext ctx, IngestionOptions opts, NhlDataIngestionService ingestion, CancellationToken ct) =>
 {
+    if (!opts.EnableNhl) return Results.NotFound();
     if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();
     return await ingestion.IngestAsync(cancellationToken: ct).ToHttpResultAsync();
 });

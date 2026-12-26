@@ -9,6 +9,7 @@
 @inject NbaScraperRunnerService NbaRunner
 @inject NhlScraperRunnerService NhlRunner
 @inject ChalkboardPreferences Preferences
+@inject IngestionOptions IngestionOptions
 
 <PageTitle>Admin &amp; Sync — Chalkboard</PageTitle>
 
@@ -50,7 +51,10 @@ else
 {
     <div class="cb-admin-grid">
         @RenderSportCard(_dashboard.NbaStatus, isNba: true)
-        @RenderSportCard(_dashboard.NhlStatus, isNba: false)
+        @if (IngestionOptions.EnableNhl)
+        {
+            @RenderSportCard(_dashboard.NhlStatus, isNba: false)
+        }
     </div>
 
     <div class="cb-admin-section">
@@ -67,9 +71,12 @@ else
                     <div class="cb-admin-stat"><span>NBA Game Logs</span><strong>@_dashboard.DbCounts.NbaPlayerGameLogs.ToString("N0")</strong></div>
                     <div class="cb-admin-stat"><span>NBA Shots</span><strong>@_dashboard.DbCounts.NbaShots.ToString("N0")</strong></div>
                     <div class="cb-admin-stat"><span>NBA Team DNA</span><strong>@_dashboard.DbCounts.NbaTeamDnaStats</strong></div>
-                    <div class="cb-admin-stat"><span>NHL Teams</span><strong>@_dashboard.DbCounts.NhlTeams</strong></div>
-                    <div class="cb-admin-stat"><span>NHL Games</span><strong>@_dashboard.DbCounts.NhlGames</strong></div>
-                    <div class="cb-admin-stat"><span>NHL Replays</span><strong>@_dashboard.DbCounts.NhlGoalReplays</strong></div>
+                    @if (IngestionOptions.EnableNhl)
+                    {
+                        <div class="cb-admin-stat"><span>NHL Teams</span><strong>@_dashboard.DbCounts.NhlTeams</strong></div>
+                        <div class="cb-admin-stat"><span>NHL Games</span><strong>@_dashboard.DbCounts.NhlGames</strong></div>
+                        <div class="cb-admin-stat"><span>NHL Replays</span><strong>@_dashboard.DbCounts.NhlGoalReplays</strong></div>
+                    }
                     <div class="cb-admin-stat"><span>Predictions</span><strong>@_dashboard.DbCounts.PredictionSnapshots</strong></div>
                 </div>
             </CbCardBody>
@@ -77,21 +84,28 @@ else
     </div>
 
     <div class="cb-admin-section">
+        @{
+            var visibleRuns = IngestionOptions.EnableNhl
+                ? _dashboard.RecentRuns
+                : _dashboard.RecentRuns
+                    .Where(r => !string.Equals(r.Sport, "NHL", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+        }
         <CbCard>
             <CbCardHeader Title="Recent Scraper Runs">
                 <Actions>
-                    <CbBadge Variant="CbVariant.Info">@_dashboard.RecentRuns.Count shown</CbBadge>
+                    <CbBadge Variant="CbVariant.Info">@visibleRuns.Count shown</CbBadge>
                 </Actions>
             </CbCardHeader>
             <CbCardBody>
-                @if (_dashboard.RecentRuns.Count == 0)
+                @if (visibleRuns.Count == 0)
                 {
                     <p class="cb-admin-muted">No scraper runs recorded yet. Trigger a sync above or wait for the next scheduled wave.</p>
                 }
                 else
                 {
                     <div class="cb-admin-runs">
-                        @foreach (var run in _dashboard.RecentRuns)
+                        @foreach (var run in visibleRuns)
                         {
                             <details class="cb-admin-run-item">
                                 <summary class="cb-admin-run-summary">
