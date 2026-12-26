@@ -134,6 +134,8 @@ public sealed class TeamDnaService(
         PropertyNameCaseInsensitive = true
     };
 
+    private static readonly SemaphoreSlim SeasonSnapshotLock = new(1, 1);
+
     public async Task<Result<TonightSlateDto>> GetTonightSlateAsync(
         SportKind sport,
         string? dateOverride = null,
@@ -163,14 +165,20 @@ public sealed class TeamDnaService(
         string? season = null,
         CancellationToken cancellationToken = default)
     {
+        var resolvedSeason = string.IsNullOrWhiteSpace(season)
+            ? await ResolveLatestSeasonAsync(sport, cancellationToken)
+            : season.Trim();
+
+        await EnsureSeasonDnaSnapshotsAsync(sport, resolvedSeason, cancellationToken);
+
         var sportCode = sport.ToCode();
         var abbr = teamAbbreviation.Trim().ToUpperInvariant();
         var query = dbContext.TeamDnaSnapshots
             .AsNoTracking()
             .Where(s => s.Sport == sportCode && s.TeamAbbreviation == abbr);
 
-        if (!string.IsNullOrWhiteSpace(season))
-            query = query.Where(s => s.Season == season);
+        if (!string.IsNullOrWhiteSpace(resolvedSeason))
+            query = query.Where(s => s.Season == resolvedSeason);
 
         var rows = await query
             .OrderBy(s => s.SnapshotDate)
@@ -192,10 +200,16 @@ public sealed class TeamDnaService(
         string? season = null,
         CancellationToken cancellationToken = default)
     {
+        var resolvedSeason = string.IsNullOrWhiteSpace(season)
+            ? await ResolveLatestSeasonAsync(sport, cancellationToken)
+            : season.Trim();
+
+        await EnsureSeasonDnaSnapshotsAsync(sport, resolvedSeason, cancellationToken);
+
         var sportCode = sport.ToCode();
         var query = dbContext.TeamDnaSnapshots.AsNoTracking().Where(s => s.Sport == sportCode);
-        if (!string.IsNullOrWhiteSpace(season))
-            query = query.Where(s => s.Season == season);
+        if (!string.IsNullOrWhiteSpace(resolvedSeason))
+            query = query.Where(s => s.Season == resolvedSeason);
 
         var rows = await query.OrderBy(s => s.SnapshotDate).ToListAsync(cancellationToken);
         var summaries = new List<TeamDnaShiftSummaryDto>();
@@ -329,7 +343,7 @@ public sealed class TeamDnaService(
                 favAbbr, preferences.TonightSlateLayout, availableDates, []));
         }
 
-        var (rawInputs, dnaByTeam) = await BuildAndSnapshotNbaLeagueDnaAsync(season, selectedDate, cancellationToken);
+        var (rawInputs, dnaByTeam) = await BuildNbaLeagueDnaAsync(season, selectedDate, cancellationToken);
 
         var scheduledOnDate = await dbContext.ScheduledGames
             .AsNoTracking()
@@ -397,7 +411,7 @@ public sealed class TeamDnaService(
         var awayAbbr = (sched?.AwayTeamAbbreviation ?? game?.AwayTeamAbbreviation ?? string.Empty).ToUpperInvariant();
         var homeAbbr = (sched?.HomeTeamAbbreviation ?? game?.HomeTeamAbbreviation ?? string.Empty).ToUpperInvariant();
 
-        var (rawInputs, dnaByTeam) = await BuildAndSnapshotNbaLeagueDnaAsync(season, gameDate, cancellationToken);
+        var (rawInputs, dnaByTeam) = await BuildNbaLeagueDnaAsync(season, gameDate, cancellationToken);
         if (!rawInputs.TryGetValue(awayAbbr, out var awayRaw) || !rawInputs.TryGetValue(homeAbbr, out var homeRaw)
             || !dnaByTeam.TryGetValue(awayAbbr, out var awayDna) || !dnaByTeam.TryGetValue(homeAbbr, out var homeDna))
         {
@@ -511,7 +525,7 @@ public sealed class TeamDnaService(
             HomeConferenceRank: homeRank);
     }
 
-    private async Task<(Dictionary<string, NbaTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildAndSnapshotNbaLeagueDnaAsync(
+    private async Task<(Dictionary<string, NbaTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildNbaLeagueDnaAsync(
         string season,
         string targetDate,
         CancellationToken cancellationToken)
@@ -697,7 +711,6 @@ public sealed class TeamDnaService(
         }
 
         var dnaByTeam = TeamDnaEngine.BuildNbaLeagueDna(season, targetDate, rawList);
-        await PersistTeamDnaSnapshotsAsync(SportKind.Nba, season, targetDate, dnaByTeam.Values, cancellationToken);
 
         return (rawList.ToDictionary(r => r.TeamAbbreviation, StringComparer.OrdinalIgnoreCase), dnaByTeam);
     }
@@ -827,7 +840,7 @@ public sealed class TeamDnaService(
                 favAbbr, preferences.TonightSlateLayout, availableDates, []));
         }
 
-        var (rawInputs, dnaByTeam) = await BuildAndSnapshotNhlLeagueDnaAsync(season, selectedDate, cancellationToken);
+        var (rawInputs, dnaByTeam) = await BuildNhlLeagueDnaAsync(season, selectedDate, cancellationToken);
 
         var gamesOnDate = await dbContext.NhlGames
             .AsNoTracking()
@@ -909,7 +922,7 @@ public sealed class TeamDnaService(
         var season = g.Season;
         var awayAbbr = g.AwayTeamAbbreviation.ToUpperInvariant();
         var homeAbbr = g.HomeTeamAbbreviation.ToUpperInvariant();
-        var (rawInputs, dnaByTeam) = await BuildAndSnapshotNhlLeagueDnaAsync(season, g.GameDate, cancellationToken);
+        var (rawInputs, dnaByTeam) = await BuildNhlLeagueDnaAsync(season, g.GameDate, cancellationToken);
 
         if (!rawInputs.TryGetValue(awayAbbr, out var awayRaw) || !rawInputs.TryGetValue(homeAbbr, out var homeRaw)
             || !dnaByTeam.TryGetValue(awayAbbr, out var awayDna) || !dnaByTeam.TryGetValue(homeAbbr, out var homeDna))
@@ -960,7 +973,7 @@ public sealed class TeamDnaService(
             HomeConferenceRank: nhlHome?.ConferenceRank ?? 0));
     }
 
-    private async Task<(Dictionary<string, NhlTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildAndSnapshotNhlLeagueDnaAsync(
+    private async Task<(Dictionary<string, NhlTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildNhlLeagueDnaAsync(
         string season,
         string targetDate,
         CancellationToken cancellationToken)
@@ -1066,7 +1079,6 @@ public sealed class TeamDnaService(
         }
 
         var dnaByTeam = TeamDnaEngine.BuildNhlLeagueDna(season, targetDate, rawList);
-        await PersistTeamDnaSnapshotsAsync(SportKind.Nhl, season, targetDate, dnaByTeam.Values, cancellationToken);
 
         return (rawList.ToDictionary(r => r.TeamAbbreviation, StringComparer.OrdinalIgnoreCase), dnaByTeam);
     }
@@ -1269,11 +1281,511 @@ public sealed class TeamDnaService(
         }
     }
 
+    private async Task EnsureSeasonDnaSnapshotsAsync(
+        SportKind sport,
+        string season,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(season))
+            return;
+
+        await SeasonSnapshotLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (sport == SportKind.Nhl)
+                await EnsureNhlSeasonDnaSnapshotsAsync(season, cancellationToken);
+            else
+                await EnsureNbaSeasonDnaSnapshotsAsync(season, cancellationToken);
+        }
+        finally
+        {
+            SeasonSnapshotLock.Release();
+        }
+    }
+
+    private async Task EnsureNbaSeasonDnaSnapshotsAsync(string season, CancellationToken cancellationToken)
+    {
+        var expectedTeamCount = await dbContext.Teams.AsNoTracking().CountAsync(cancellationToken);
+        if (expectedTeamCount == 0)
+            return;
+
+        var gameDatesByTeamRaw = await dbContext.PlayerGameLogs
+            .AsNoTracking()
+            .Where(l => l.Season == season)
+            .GroupBy(l => new { l.TeamAbbreviation, l.GameId, l.GameDate })
+            .Select(g => new { g.Key.TeamAbbreviation, g.Key.GameDate })
+            .ToListAsync(cancellationToken);
+
+        if (gameDatesByTeamRaw.Count == 0)
+            return;
+
+        var orderedGameDates = gameDatesByTeamRaw
+            .Select(x => x.GameDate)
+            .Where(d => !string.IsNullOrWhiteSpace(d))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(d => d, StringComparer.Ordinal)
+            .ToList();
+
+        var teamGameDatesByTeam = gameDatesByTeamRaw
+            .GroupBy(x => x.TeamAbbreviation.ToUpperInvariant())
+            .ToDictionary(g => g.Key, g => g.Select(x => x.GameDate).ToList());
+
+        var checkpoints = BuildSeasonCheckpoints(orderedGameDates, teamGameDatesByTeam);
+        if (checkpoints.Count == 0)
+            return;
+
+        var checkpointSet = new HashSet<string>(checkpoints, StringComparer.Ordinal);
+        var existingByDate = await dbContext.TeamDnaSnapshots
+            .AsNoTracking()
+            .Where(s => s.Sport == "NBA" && s.Season == season)
+            .GroupBy(s => s.SnapshotDate)
+            .Select(g => new { Date = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Date, x => x.Count, StringComparer.Ordinal, cancellationToken);
+
+        var staleDates = existingByDate.Keys.Where(d => !checkpointSet.Contains(d)).ToList();
+        var missingDates = checkpoints
+            .Where(d => !existingByDate.TryGetValue(d, out var cnt) || cnt < expectedTeamCount)
+            .ToList();
+
+        if (staleDates.Count == 0 && missingDates.Count == 0)
+            return;
+
+        if (staleDates.Count > 0)
+        {
+            await dbContext.TeamDnaSnapshots
+                .Where(s => s.Sport == "NBA" && s.Season == season && staleDates.Contains(s.SnapshotDate))
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+
+        if (missingDates.Count == 0)
+            return;
+
+        var teams = await dbContext.Teams.AsNoTracking().ToListAsync(cancellationToken);
+
+        var teamGames = await dbContext.PlayerGameLogs
+            .AsNoTracking()
+            .Where(l => l.Season == season)
+            .GroupBy(l => new { l.TeamAbbreviation, l.GameId, l.GameDate })
+            .Select(g => new
+            {
+                Team = g.Key.TeamAbbreviation,
+                g.Key.GameId,
+                g.Key.GameDate,
+                Won = g.Max(x => (x.WinLoss == "W" || x.WinLoss == "w") ? 1 : 0) == 1,
+                Pts = g.Sum(x => x.Pts),
+                Fgm = g.Sum(x => x.Fgm),
+                Fga = g.Sum(x => x.Fga),
+                Fg3m = g.Sum(x => x.Fg3m),
+                Fg3a = g.Sum(x => x.Fg3a),
+                Fta = g.Sum(x => x.Fta),
+                Oreb = g.Sum(x => x.Oreb),
+                Dreb = g.Sum(x => x.Dreb),
+                Ast = g.Sum(x => x.Ast),
+                Tov = g.Sum(x => x.Tov),
+                PlusMinus = g.Sum(x => x.PlusMinus) / 5.0
+            })
+            .ToListAsync(cancellationToken);
+
+        var shotAggs = await dbContext.Shots
+            .AsNoTracking()
+            .Where(s => s.Season == season)
+            .GroupBy(s => new { s.TeamId, s.GameId })
+            .Select(g => new
+            {
+                g.Key.TeamId,
+                g.Key.GameId,
+                TotalShots = g.Count(),
+                RimAttempts = g.Sum(s => s.ShotZoneBasic == "Restricted Area" ? 1 : 0),
+                RimMakes = g.Sum(s => (s.ShotZoneBasic == "Restricted Area" && s.Made) ? 1 : 0)
+            })
+            .ToListAsync(cancellationToken);
+
+        var gamesByTeam = teamGames
+            .GroupBy(x => x.Team.ToUpperInvariant())
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.GameDate).ToList());
+
+        var gamesById = teamGames
+            .GroupBy(x => x.GameId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        var shotsByGameId = shotAggs
+            .GroupBy(x => x.GameId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var checkpointDate in missingDates)
+        {
+            var rawList = new List<NbaTeamDnaRawInput>(teams.Count);
+
+            foreach (var t in teams)
+            {
+                var abbr = t.Abbreviation.ToUpperInvariant();
+                var tGames = gamesByTeam.TryGetValue(abbr, out var allTeamGames)
+                    ? allTeamGames.Where(g => string.Compare(g.GameDate, checkpointDate, StringComparison.Ordinal) <= 0).ToList()
+                    : [];
+
+                var gp = tGames.Count;
+                var wins = tGames.Count(g => g.Won);
+                var losses = Math.Max(0, gp - wins);
+
+                var l10 = tGames.Take(10).ToList();
+                var l10Wins = l10.Count(g => g.Won);
+                var l10Losses = l10.Count - l10Wins;
+                var l10Diff = l10.Count > 0 ? l10.Average(g => g.PlusMinus) : 0.0;
+
+                var margins = tGames.Select(g => g.PlusMinus).ToList();
+                var stdDev = margins.Count >= 4 ? StdDev(margins) : 12.0;
+
+                var totalFga = tGames.Sum(g => g.Fga);
+                var totalFgm = tGames.Sum(g => g.Fgm);
+                var totalFg3a = tGames.Sum(g => g.Fg3a);
+                var totalFg3m = tGames.Sum(g => g.Fg3m);
+                var totalFta = tGames.Sum(g => g.Fta);
+                var totalOreb = tGames.Sum(g => g.Oreb);
+                var totalDreb = tGames.Sum(g => g.Dreb);
+                var totalAst = tGames.Sum(g => g.Ast);
+                var totalTov = tGames.Sum(g => g.Tov);
+                var totalPts = tGames.Sum(g => g.Pts);
+                var totalPoss = gp > 0 ? tGames.Sum(g => g.Fga + 0.44 * g.Fta - g.Oreb + g.Tov) : 0.0;
+
+                var pace = gp > 0 ? totalPoss / gp : 99.0;
+                var efg = totalFga > 0 ? (totalFgm + 0.5 * totalFg3m) / totalFga * 100.0 : 54.0;
+                var fg3aRate = totalFga > 0 ? (double)totalFg3a / totalFga * 100.0 : 38.0;
+                var fg3Pct = totalFg3a > 0 ? (double)totalFg3m / totalFg3a * 100.0 : 36.0;
+                var ftRate = totalFga > 0 ? (double)totalFta / totalFga * 100.0 : 25.0;
+                var astPct = totalFgm > 0 ? (double)totalAst / totalFgm * 100.0 : 62.0;
+                var tovPct = totalPoss > 0 ? totalTov / totalPoss * 100.0 : 13.5;
+
+                var oppGames = tGames
+                    .Select(g => gamesById.TryGetValue(g.GameId, out var pair)
+                        ? pair.FirstOrDefault(x => !string.Equals(x.Team, abbr, StringComparison.OrdinalIgnoreCase))
+                        : null)
+                    .Where(x => x is not null)
+                    .ToList();
+
+                var oppFga = oppGames.Sum(x => x!.Fga);
+                var oppFg3a = oppGames.Sum(x => x!.Fg3a);
+                var oppDreb = oppGames.Sum(x => x!.Dreb);
+                var oppOreb = oppGames.Sum(x => x!.Oreb);
+                var oppPts = oppGames.Sum(x => x!.Pts);
+                var oppPoss = oppGames.Count > 0 ? oppGames.Sum(x => x!.Fga + 0.44 * x.Fta - x.Oreb + x.Tov) : 0.0;
+
+                var orebPct = (totalOreb + oppDreb) > 0 ? (double)totalOreb / (totalOreb + oppDreb) * 100.0 : 28.0;
+                var drebPct = (totalDreb + oppOreb) > 0 ? (double)totalDreb / (totalDreb + oppOreb) * 100.0 : 72.0;
+                var oppEfg = oppFga > 0 ? (oppGames.Sum(x => x!.Fgm) + 0.5 * oppGames.Sum(x => x!.Fg3m)) / oppFga * 100.0 : 54.0;
+                var opp3aRate = oppFga > 0 ? (double)oppFg3a / oppFga * 100.0 : 38.0;
+                var opp3Pct = oppFg3a > 0 ? (double)oppGames.Sum(x => x!.Fg3m) / oppFg3a * 100.0 : 36.0;
+                var oppFtRate = oppFga > 0 ? (double)oppGames.Sum(x => x!.Fta) / oppFga * 100.0 : 25.0;
+                var oppTovPg = oppGames.Count > 0 ? (double)oppGames.Sum(x => x!.Tov) / oppGames.Count : 14.0;
+
+                var offRating = totalPoss > 0 ? totalPts / totalPoss * 100.0 : 113.5;
+                var defRating = oppPoss > 0 ? oppPts / oppPoss * 100.0 : 113.5;
+                var netRating = offRating - defRating;
+
+                int offTotalShots = 0, offRimAtt = 0, offRimMade = 0;
+                int oppTotalShots = 0, oppRimAtt = 0, oppRimMade = 0;
+                foreach (var g in tGames)
+                {
+                    if (!shotsByGameId.TryGetValue(g.GameId, out var gShots)) continue;
+                    foreach (var s in gShots)
+                    {
+                        if (s.TeamId == t.TeamId)
+                        {
+                            offTotalShots += s.TotalShots;
+                            offRimAtt += s.RimAttempts;
+                            offRimMade += s.RimMakes;
+                        }
+                        else
+                        {
+                            oppTotalShots += s.TotalShots;
+                            oppRimAtt += s.RimAttempts;
+                            oppRimMade += s.RimMakes;
+                        }
+                    }
+                }
+
+                double? offRimFreq = offTotalShots > 0 ? (double)offRimAtt / offTotalShots * 100.0 : null;
+                double? offRimFg = offRimAtt > 0 ? (double)offRimMade / offRimAtt * 100.0 : null;
+                double? oppRimFreq = oppTotalShots > 0 ? (double)oppRimAtt / oppTotalShots * 100.0 : null;
+                double? oppRimFg = oppRimAtt > 0 ? (double)oppRimMade / oppRimAtt * 100.0 : null;
+
+                rawList.Add(new NbaTeamDnaRawInput(
+                    TeamAbbreviation: abbr,
+                    TeamFullName: t.FullName,
+                    GamesPlayed: gp,
+                    Wins: wins,
+                    Losses: losses,
+                    OffRating: offRating,
+                    DefRating: defRating,
+                    NetRating: netRating,
+                    Pace: pace,
+                    EfgPct: efg,
+                    Fg3aRatePct: fg3aRate,
+                    Fg3Pct: fg3Pct,
+                    FtRatePct: ftRate,
+                    OrebPct: orebPct,
+                    DrebPct: drebPct,
+                    TovPct: tovPct,
+                    AstPct: astPct,
+                    OppEfgPct: oppEfg,
+                    OppFg3aRatePct: opp3aRate,
+                    OppFg3Pct: opp3Pct,
+                    OppFtRatePct: oppFtRate,
+                    OppTovPerGame: oppTovPg,
+                    OffRimFreqPct: offRimFreq,
+                    OffRimFgPct: offRimFg,
+                    OppRimFreqPct: oppRimFreq,
+                    OppRimFgPct: oppRimFg,
+                    Last10PointDiff: l10Diff,
+                    Last10Wins: l10Wins,
+                    Last10Losses: l10Losses,
+                    MarginStdDev: stdDev,
+                    RestDays: null,
+                    IsBackToBack: false,
+                    Injuries: []));
+            }
+
+            var dnaByTeam = TeamDnaEngine.BuildNbaLeagueDna(season, checkpointDate, rawList);
+            await PersistTeamDnaSnapshotsAsync(SportKind.Nba, season, checkpointDate, dnaByTeam.Values, cancellationToken);
+        }
+    }
+
+    private async Task EnsureNhlSeasonDnaSnapshotsAsync(string season, CancellationToken cancellationToken)
+    {
+        var teams = await dbContext.NhlTeams.AsNoTracking().ToListAsync(cancellationToken);
+        if (teams.Count == 0)
+            return;
+
+        var games = await dbContext.NhlGames
+            .AsNoTracking()
+            .Where(g => g.Season == season && g.GameStatus == 3)
+            .OrderByDescending(g => g.GameDate)
+            .ToListAsync(cancellationToken);
+
+        if (games.Count == 0)
+            return;
+
+        var orderedGameDates = games
+            .Select(g => g.GameDate)
+            .Where(d => !string.IsNullOrWhiteSpace(d))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(d => d, StringComparer.Ordinal)
+            .ToList();
+
+        var teamGameDatesByTeam = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in games)
+        {
+            var home = g.HomeTeamAbbreviation.ToUpperInvariant();
+            var away = g.AwayTeamAbbreviation.ToUpperInvariant();
+            if (!teamGameDatesByTeam.TryGetValue(home, out var homeList))
+            {
+                homeList = [];
+                teamGameDatesByTeam[home] = homeList;
+            }
+            homeList.Add(g.GameDate);
+
+            if (!teamGameDatesByTeam.TryGetValue(away, out var awayList))
+            {
+                awayList = [];
+                teamGameDatesByTeam[away] = awayList;
+            }
+            awayList.Add(g.GameDate);
+        }
+
+        var checkpoints = BuildSeasonCheckpoints(orderedGameDates, teamGameDatesByTeam);
+        if (checkpoints.Count == 0)
+            return;
+
+        var checkpointSet = new HashSet<string>(checkpoints, StringComparer.Ordinal);
+        var existingByDate = await dbContext.TeamDnaSnapshots
+            .AsNoTracking()
+            .Where(s => s.Sport == "NHL" && s.Season == season)
+            .GroupBy(s => s.SnapshotDate)
+            .Select(g => new { Date = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Date, x => x.Count, StringComparer.Ordinal, cancellationToken);
+
+        var staleDates = existingByDate.Keys.Where(d => !checkpointSet.Contains(d)).ToList();
+        var missingDates = checkpoints
+            .Where(d => !existingByDate.TryGetValue(d, out var cnt) || cnt < teams.Count)
+            .ToList();
+
+        if (staleDates.Count == 0 && missingDates.Count == 0)
+            return;
+
+        if (staleDates.Count > 0)
+        {
+            await dbContext.TeamDnaSnapshots
+                .Where(s => s.Sport == "NHL" && s.Season == season && staleDates.Contains(s.SnapshotDate))
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+
+        if (missingDates.Count == 0)
+            return;
+
+        var goalies = await dbContext.NhlGoalieSeasonStats
+            .AsNoTracking()
+            .Where(g => g.Season == season)
+            .ToListAsync(cancellationToken);
+
+        var skaters = await dbContext.NhlSkaterSeasonStats
+            .AsNoTracking()
+            .Where(s => s.Season == season)
+            .ToListAsync(cancellationToken);
+
+        foreach (var checkpointDate in missingDates)
+        {
+            var rawList = new List<NhlTeamDnaRawInput>(teams.Count);
+
+            foreach (var t in teams)
+            {
+                var abbr = t.Abbreviation.ToUpperInvariant();
+                var fullSeasonCount = games.Count(g =>
+                    string.Equals(g.HomeTeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(g.AwayTeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase));
+
+                var tGames = games
+                    .Where(g => string.Compare(g.GameDate, checkpointDate, StringComparison.Ordinal) <= 0
+                                && (string.Equals(g.HomeTeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(g.AwayTeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+
+                var gp = tGames.Count;
+                int wins = 0, losses = 0, otLosses = 0, gfTotal = 0, gaTotal = 0;
+                var margins = new List<double>(gp);
+
+                foreach (var g in tGames)
+                {
+                    var isHome = string.Equals(g.HomeTeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase);
+                    var gf = isHome ? (g.HomeScore ?? 0) : (g.AwayScore ?? 0);
+                    var ga = isHome ? (g.AwayScore ?? 0) : (g.HomeScore ?? 0);
+                    gfTotal += gf;
+                    gaTotal += ga;
+                    margins.Add(gf - ga);
+
+                    if (gf > ga)
+                    {
+                        wins++;
+                    }
+                    else if (gf < ga)
+                    {
+                        var isOt = string.Equals(g.LastPeriodType, "OT", StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(g.LastPeriodType, "SO", StringComparison.OrdinalIgnoreCase);
+                        if (isOt) otLosses++;
+                        else losses++;
+                    }
+                }
+
+                var gfPg = gp > 0 ? (double)gfTotal / gp : 3.0;
+                var gaPg = gp > 0 ? (double)gaTotal / gp : 3.0;
+
+                var fullSeasonGp = Math.Max(t.GamesPlayed, fullSeasonCount);
+                var teamSkaters = skaters.Where(s => string.Equals(s.TeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase)).ToList();
+                var teamGoalies = goalies.Where(g => string.Equals(g.TeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase)).ToList();
+
+                var totalShotsFor = teamSkaters.Sum(s => s.Shots);
+                var totalShotsAgainst = teamGoalies.Sum(g => g.ShotsAgainst);
+                var sfPg = fullSeasonGp > 0 && totalShotsFor > 0 ? (double)totalShotsFor / fullSeasonGp : 29.5;
+                var saPg = fullSeasonGp > 0 && totalShotsAgainst > 0 ? (double)totalShotsAgainst / fullSeasonGp : 29.5;
+
+                var totalSaves = teamGoalies.Sum(g => g.Saves);
+                var teamSv = totalShotsAgainst > 0
+                    ? (double)totalSaves / totalShotsAgainst
+                    : (teamGoalies.Any(g => g.SavePct.HasValue) ? teamGoalies.Where(g => g.SavePct.HasValue).Average(g => g.SavePct!.Value) : 0.905);
+
+                var ppGoals = teamSkaters.Sum(s => s.PowerPlayGoals);
+                var ppPg = fullSeasonGp > 0 ? (double)ppGoals / fullSeasonGp : 0.65;
+
+                var l10 = tGames.Take(10).ToList();
+                var l10Wins = l10.Count(g =>
+                    string.Equals(g.HomeTeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase)
+                        ? (g.HomeScore ?? 0) > (g.AwayScore ?? 0)
+                        : (g.AwayScore ?? 0) > (g.HomeScore ?? 0));
+                var l10Losses = l10.Count - l10Wins;
+                var l10Diff = l10.Count > 0 ? margins.Take(10).Average() : (gfPg - gaPg);
+
+                rawList.Add(new NhlTeamDnaRawInput(
+                    TeamAbbreviation: abbr,
+                    TeamFullName: t.FullName,
+                    GamesPlayed: gp,
+                    Wins: wins,
+                    Losses: losses,
+                    OtLosses: otLosses,
+                    GoalsForPerGame: gfPg,
+                    GoalsAgainstPerGame: gaPg,
+                    ShotsForPerGame: sfPg,
+                    ShotsAgainstPerGame: saPg,
+                    SlotShotSharePct: Math.Clamp(28.0 + (gfPg - 3.0) * 4.5, 18.0, 42.0),
+                    OppSlotShotSharePct: Math.Clamp(28.0 + (gaPg - 3.0) * 4.5, 18.0, 42.0),
+                    TeamSavePct: teamSv,
+                    PowerPlayGoalsPerGame: ppPg,
+                    Last10GoalDiff: l10Diff,
+                    Last10Wins: l10Wins,
+                    Last10Losses: l10Losses,
+                    MarginStdDev: margins.Count >= 4 ? StdDev(margins) : 2.1,
+                    RestDays: null,
+                    IsBackToBack: false,
+                    Injuries: []));
+            }
+
+            var dnaByTeam = TeamDnaEngine.BuildNhlLeagueDna(season, checkpointDate, rawList);
+            await PersistTeamDnaSnapshotsAsync(SportKind.Nhl, season, checkpointDate, dnaByTeam.Values, cancellationToken);
+        }
+    }
+
+    private static List<string> BuildSeasonCheckpoints(
+        IReadOnlyList<string> orderedGameDates,
+        Dictionary<string, List<string>> teamGameDatesByTeam)
+    {
+        if (orderedGameDates.Count == 0)
+            return [];
+
+        var latestDate = orderedGameDates[^1];
+        var minTeams = Math.Max(1, (int)Math.Ceiling(teamGameDatesByTeam.Count * 0.8));
+
+        string? firstCheckpoint = null;
+        foreach (var d in orderedGameDates)
+        {
+            var readyCount = teamGameDatesByTeam.Values.Count(dates =>
+                dates.Count(gd => string.Compare(gd, d, StringComparison.Ordinal) <= 0) >= 5);
+            if (readyCount >= minTeams)
+            {
+                firstCheckpoint = d;
+                break;
+            }
+        }
+
+        firstCheckpoint ??= latestDate;
+
+        var checkpoints = new List<string>();
+        if (DateOnly.TryParse(firstCheckpoint, CultureInfo.InvariantCulture, DateTimeStyles.None, out var startDt)
+            && DateOnly.TryParse(latestDate, CultureInfo.InvariantCulture, DateTimeStyles.None, out var endDt))
+        {
+            for (var cursor = startDt; cursor <= endDt; cursor = cursor.AddDays(7))
+            {
+                var targetStr = cursor.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var snapped = orderedGameDates.LastOrDefault(d => string.Compare(d, targetStr, StringComparison.Ordinal) <= 0);
+                if (!string.IsNullOrEmpty(snapped) && !checkpoints.Contains(snapped, StringComparer.Ordinal))
+                    checkpoints.Add(snapped);
+            }
+        }
+
+        if (!checkpoints.Contains(latestDate, StringComparer.Ordinal))
+            checkpoints.Add(latestDate);
+
+        return checkpoints;
+    }
+
+    private async Task<string> ResolveLatestSeasonAsync(SportKind sport, CancellationToken cancellationToken) =>
+        sport == SportKind.Nhl
+            ? await ResolveLatestNhlSeasonAsync(cancellationToken)
+            : await ResolveLatestNbaSeasonAsync(cancellationToken);
+
     private async Task<string> ResolveLatestNbaSeasonAsync(CancellationToken cancellationToken)
     {
         var s = await dbContext.ScheduledGames.AsNoTracking().OrderByDescending(g => g.Season).Select(g => g.Season).FirstOrDefaultAsync(cancellationToken);
         if (!string.IsNullOrWhiteSpace(s)) return s;
-        return await dbContext.Games.AsNoTracking().OrderByDescending(g => g.Season).Select(g => g.Season).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+        s = await dbContext.Games.AsNoTracking().OrderByDescending(g => g.Season).Select(g => g.Season).FirstOrDefaultAsync(cancellationToken);
+        if (!string.IsNullOrWhiteSpace(s)) return s;
+        return await dbContext.PlayerGameLogs.AsNoTracking().OrderByDescending(g => g.Season).Select(g => g.Season).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
     }
 
     private async Task<string> ResolveLatestNhlSeasonAsync(CancellationToken cancellationToken) =>
