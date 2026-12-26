@@ -19,6 +19,7 @@ services:
       retries: 10
 
   chalkboard-web:
+    container_name: chalkboard-web
     build:
       context: ..
       dockerfile: deploy/Dockerfile.web
@@ -31,14 +32,21 @@ services:
       Chalkboard__NbaProxyUrl: "${CHALKBOARD_NBA_PROXY:-}"
       Chalkboard__IngestApiKey: "${CHALKBOARD_INGEST_API_KEY:-}"
       Chalkboard__EnableAutoScheduler: "true"
-    ports:
-      - "127.0.0.1:8080:8080"
+    networks:
+      - default
+      - web
     volumes:
       - chalkboard-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
   chalkboard-worker:
+    container_name: chalkboard-worker
     build:
       context: ..
       dockerfile: deploy/Dockerfile.worker
@@ -54,6 +62,10 @@ services:
       - chalkboard-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+networks:
+  web:
+    external: true
 
 volumes:
   chalkboard-pgdata:
