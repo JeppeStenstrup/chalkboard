@@ -47,7 +47,10 @@ public static class ServiceCollectionExtensions
                 out var ingestOnStartup) && ingestOnStartup,
             EnableAutoScheduler = !bool.TryParse(
                 configuration[$"{IngestionOptions.SectionName}:EnableAutoScheduler"],
-                out var enableAuto) || enableAuto
+                out var enableAuto) || enableAuto,
+            EnableNhl = bool.TryParse(
+                configuration[$"{IngestionOptions.SectionName}:EnableNhl"],
+                out var enableNhl) && enableNhl
         };
 
         var defaultTeam = configuration[$"{ChalkboardPreferences.SectionName}:DefaultTeamAbbreviation"];
@@ -106,8 +109,11 @@ public static class ServiceCollectionExtensions
             var ingestion = scope.ServiceProvider.GetRequiredService<NbaDataIngestionService>();
             await ingestion.IngestAsync(cancellationToken: cancellationToken);
 
-            var nhlIngestion = scope.ServiceProvider.GetRequiredService<NhlDataIngestionService>();
-            await nhlIngestion.IngestAsync(cancellationToken: cancellationToken);
+            if (options.EnableNhl)
+            {
+                var nhlIngestion = scope.ServiceProvider.GetRequiredService<NhlDataIngestionService>();
+                await nhlIngestion.IngestAsync(cancellationToken: cancellationToken);
+            }
         }
 
         var settingsService = scope.ServiceProvider.GetRequiredService<UserSettingsService>();

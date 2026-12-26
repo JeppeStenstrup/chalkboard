@@ -14,15 +14,22 @@
 @inject NhlScraperRunnerService NhlScraperRunner
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
+@inject IngestionOptions IngestionOptions
 
 <PageTitle>Settings &amp; Favorites — Chalkboard</PageTitle>
 
 <CbPageHeader Title="Settings &amp; Favorites"
-              Subtitle="Choose your default sport (NBA or NHL), favorite teams and players, timezone, and run data scrapers.">
+              Subtitle="@(IngestionOptions.EnableNhl ? "Choose your default sport (NBA or NHL), favorite teams and players, timezone, and run data scrapers." : "Choose your favorite NBA team and players, timezone, and display preferences.")">
     <Badges>
-        <CbBadge Variant="CbVariant.Primary">Default Sport: @Preferences.FavoriteSport.DisplayName()</CbBadge>
+        @if (IngestionOptions.EnableNhl)
+        {
+            <CbBadge Variant="CbVariant.Primary">Default Sport: @Preferences.FavoriteSport.DisplayName()</CbBadge>
+        }
         <CbBadge Variant="CbVariant.Warning">NBA: @Preferences.DefaultTeamAbbreviation</CbBadge>
-        <CbBadge Variant="CbVariant.Info">NHL: @Preferences.DefaultNhlTeamAbbreviation</CbBadge>
+        @if (IngestionOptions.EnableNhl)
+        {
+            <CbBadge Variant="CbVariant.Info">NHL: @Preferences.DefaultNhlTeamAbbreviation</CbBadge>
+        }
     </Badges>
 </CbPageHeader>
 
@@ -55,14 +62,17 @@ else if (_statusMessage is not null)
         NBA
         <span class="cb-settings-tab-meta">@_selectedTeam</span>
     </button>
-    <button type="button"
-            role="tab"
-            aria-selected="@(_activeTab == SettingsTab.Nhl)"
-            class="cb-settings-tab @(_activeTab == SettingsTab.Nhl ? "active" : "")"
-            @onclick="@(() => _activeTab = SettingsTab.Nhl)">
-        NHL
-        <span class="cb-settings-tab-meta">@_selectedNhlTeam</span>
-    </button>
+    @if (IngestionOptions.EnableNhl)
+    {
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == SettingsTab.Nhl)"
+                class="cb-settings-tab @(_activeTab == SettingsTab.Nhl ? "active" : "")"
+                @onclick="@(() => _activeTab = SettingsTab.Nhl)">
+            NHL
+            <span class="cb-settings-tab-meta">@_selectedNhlTeam</span>
+        </button>
+    }
 </div>
 
 <div class="cb-settings-grid" role="tabpanel">
@@ -70,27 +80,36 @@ else if (_statusMessage is not null)
     {
     <!-- Default / Favorite Sport -->
     <CbCard>
-        <CbCardHeader Title="Favorite Sport" />
+        <CbCardHeader Title="@(IngestionOptions.EnableNhl ? "Favorite Sport" : "Display & Slate Layout")" />
         <CbCardBody>
-            <p class="cb-settings-desc">
-                Choose which sport opens by default when you launch Chalkboard. You can still switch between NBA and NHL anytime from the header or sidebar.
-            </p>
+            @if (IngestionOptions.EnableNhl)
+            {
+                <p class="cb-settings-desc">
+                    Choose which sport opens by default when you launch Chalkboard. You can still switch between NBA and NHL anytime from the header or sidebar.
+                </p>
 
-            <div class="cb-settings-field">
-                <span>Default Sport</span>
-                <div class="cb-settings-actions">
-                    <CbButton Variant="@(_favoriteSport == SportKind.Nba ? CbVariant.Primary : CbVariant.Neutral)"
-                              Size="CbSize.Sm"
-                              OnClick="@(() => _favoriteSport = SportKind.Nba)">
-                        NBA Basketball
-                    </CbButton>
-                    <CbButton Variant="@(_favoriteSport == SportKind.Nhl ? CbVariant.Primary : CbVariant.Neutral)"
-                              Size="CbSize.Sm"
-                              OnClick="@(() => _favoriteSport = SportKind.Nhl)">
-                        NHL Hockey
-                    </CbButton>
+                <div class="cb-settings-field">
+                    <span>Default Sport</span>
+                    <div class="cb-settings-actions">
+                        <CbButton Variant="@(_favoriteSport == SportKind.Nba ? CbVariant.Primary : CbVariant.Neutral)"
+                                  Size="CbSize.Sm"
+                                  OnClick="@(() => _favoriteSport = SportKind.Nba)">
+                            NBA Basketball
+                        </CbButton>
+                        <CbButton Variant="@(_favoriteSport == SportKind.Nhl ? CbVariant.Primary : CbVariant.Neutral)"
+                                  Size="CbSize.Sm"
+                                  OnClick="@(() => _favoriteSport = SportKind.Nhl)">
+                            NHL Hockey
+                        </CbButton>
+                    </div>
                 </div>
-            </div>
+            }
+            else
+            {
+                <p class="cb-settings-desc">
+                    Choose how Tonight's Slate is organized on the home page.
+                </p>
+            }
 
             <div class="cb-settings-field">
                 <span>Tonight's Slate Layout</span>
@@ -121,7 +140,9 @@ else if (_statusMessage is not null)
         <CbCardHeader Title="Clock &amp; Timezone" />
         <CbCardBody>
             <p class="cb-settings-desc">
-                Choose your preferred clock format and timezone. Upcoming NBA tip-offs and NHL puck-drops convert automatically to your local time.
+                @(IngestionOptions.EnableNhl
+                    ? "Choose your preferred clock format and timezone. Upcoming NBA tip-offs and NHL puck-drops convert automatically to your local time."
+                    : "Choose your preferred clock format and timezone. Upcoming NBA tip-offs convert automatically to your local time.")
             </p>
 
             <div class="cb-settings-field">
@@ -506,7 +527,7 @@ else if (_statusMessage is not null)
             _activeTab = TabQuery.Trim().ToLowerInvariant() switch
             {
                 "nba" => SettingsTab.Nba,
-                "nhl" => SettingsTab.Nhl,
+                "nhl" when IngestionOptions.EnableNhl => SettingsTab.Nhl,
                 _ => SettingsTab.General
             };
         }
@@ -535,8 +556,11 @@ else if (_statusMessage is not null)
     {
         if ((await SettingsService.GetTeamOptionsAsync()).TryGetValue(out var teams)) _teams = teams;
         if ((await SettingsService.GetPlayerOptionsAsync()).TryGetValue(out var players)) _players = players;
-        if ((await SettingsService.GetNhlTeamOptionsAsync()).TryGetValue(out var nhlTeams)) _nhlTeams = nhlTeams;
-        if ((await SettingsService.GetNhlPlayerOptionsAsync()).TryGetValue(out var nhlPlayers)) _nhlPlayers = nhlPlayers;
+        if (IngestionOptions.EnableNhl)
+        {
+            if ((await SettingsService.GetNhlTeamOptionsAsync()).TryGetValue(out var nhlTeams)) _nhlTeams = nhlTeams;
+            if ((await SettingsService.GetNhlPlayerOptionsAsync()).TryGetValue(out var nhlPlayers)) _nhlPlayers = nhlPlayers;
+        }
     }
 
     private void TogglePlayer(int playerId)
@@ -563,7 +587,7 @@ else if (_statusMessage is not null)
                 _selectedPlayerIds,
                 use24HourClock: _use24HourClock,
                 timeZoneId: _selectedTimeZoneId,
-                favoriteSport: _favoriteSport,
+                favoriteSport: IngestionOptions.EnableNhl ? _favoriteSport : SportKind.Nba,
                 favoriteNhlTeamAbbreviation: _selectedNhlTeam,
                 favoriteNhlPlayerIds: _selectedNhlPlayerIds,
                 tonightSlateLayout: _tonightSlateLayout);
@@ -575,7 +599,9 @@ else if (_statusMessage is not null)
             }
 
             SportState.SetSport(saved.FavoriteSport);
-            _statusMessage = $"Saved! Default sport: {saved.FavoriteSport.DisplayName()} • NBA: {saved.FavoriteTeamAbbreviation} • NHL: {saved.FavoriteNhlTeamAbbreviation}.";
+            _statusMessage = IngestionOptions.EnableNhl
+                ? $"Saved! Default sport: {saved.FavoriteSport.DisplayName()} • NBA: {saved.FavoriteTeamAbbreviation} • NHL: {saved.FavoriteNhlTeamAbbreviation}."
+                : $"Saved! Favorite NBA team: {saved.FavoriteTeamAbbreviation}.";
         }
         finally
         {

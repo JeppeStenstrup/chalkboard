@@ -4,6 +4,7 @@
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Dna
+@using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
 @using Chalkboard.Data.Nhl
 @using Chalkboard.Web.State
@@ -13,6 +14,7 @@
 @inject NhlAnalyticsService NhlAnalytics
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
+@inject IngestionOptions IngestionOptions
 
 <PageTitle>@(_detail is not null ? $"{_detail.AwayTeam} @ {_detail.HomeTeam} — Chalkboard" : "Game War Room — Chalkboard")</PageTitle>
 
@@ -169,7 +171,9 @@ else if (_detail is not null)
         _nbaOverview = null;
         _nhlDetail = null;
 
-        var sport = SportKindExtensions.ParseOrDefault(SportQuery, SportState.ActiveSport);
+        var sport = IngestionOptions.EnableNhl
+            ? SportKindExtensions.ParseOrDefault(SportQuery, SportState.ActiveSport)
+            : SportKind.Nba;
         if (sport != SportState.ActiveSport)
         {
             SportState.SetSport(sport);
