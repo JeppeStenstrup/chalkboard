@@ -1,5 +1,6 @@
 @page "/dna-evolution"
 @attribute [Authorize]
+@using System.Globalization
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
 @using Chalkboard.Data
@@ -12,7 +13,7 @@
 <PageTitle>DNA Evolution &amp; Prediction Ledger — Chalkboard (@SportState.ActiveSport.DisplayName())</PageTitle>
 
 <CbPageHeader Title="@($"{SportState.ActiveSport.DisplayName()} — DNA Evolution & Prediction Ledger")"
-              Subtitle="Track how team identities drift across the season (trades, injuries, scheme changes) and audit frozen pre-game predictions.">
+              Subtitle="See how each team's style and strengths evolved from early season to now, and audit frozen pre-game predictions.">
     <Badges>
         <CbBadge Variant="CbVariant.Primary">@SportState.ActiveSport.DisplayName()</CbBadge>
         @if (_ledger is not null)
@@ -29,12 +30,28 @@
 }
 else
 {
+    var selectedShift = _shifts.FirstOrDefault(s => string.Equals(s.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase));
+    var orderedEvo = _evolution.OrderBy(x => x.SnapshotDate, StringComparer.Ordinal).ToList();
+    var firstSnap = orderedEvo.FirstOrDefault();
+    var latestSnap = orderedEvo.LastOrDefault();
+
     <div class="evo-shell">
-        <!-- 1. League-Wide Biggest Identity Shifts -->
+        <!-- 1. League-Wide Identity Shift Leaderboard -->
         <CbCard>
-            <CbCardHeader Title="League-Wide Biggest Identity Shifts">
+            <CbCardHeader Title="League-Wide Identity Shifts">
                 <Actions>
-                    <CbBadge Variant="CbVariant.Neutral">@_shifts.Count teams tracked</CbBadge>
+                    <div class="evo-pill-group" role="group" aria-label="Leaderboard view">
+                        <button type="button"
+                                class="evo-pill-btn @(!_showAllTeams ? "is-active" : "")"
+                                @onclick="@(() => _showAllTeams = false)">
+                            Top 3 Up / Down
+                        </button>
+                        <button type="button"
+                                class="evo-pill-btn @(_showAllTeams ? "is-active" : "")"
+                                @onclick="@(() => _showAllTeams = true)">
+                            All @_shifts.Count Teams
+                        </button>
+                    </div>
                 </Actions>
             </CbCardHeader>
             <CbCardBody>
@@ -44,79 +61,575 @@ else
                 }
                 else
                 {
-                    <div class="evo-shift-grid">
-                        @foreach (var s in _shifts.Take(12))
-                        {
-                            var isSelected = string.Equals(s.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase);
-                            <button type="button"
-                                    class="evo-shift-card @(isSelected ? "is-selected" : "")"
-                                    @onclick="@(() => SelectTeamAsync(s.TeamAbbreviation))">
-                                <div class="evo-shift-top">
-                                    <strong>@s.TeamAbbreviation</strong>
-                                    <span class="evo-drift-pill">Drift @($"{s.TotalDriftScore:0}")</span>
-                                </div>
-                                <div class="evo-shift-name">@s.TeamFullName</div>
-                                <div class="evo-shift-axis">
-                                    Top Move: <strong>@s.BiggestAxisLabel</strong>
-                                    (@(s.BiggestAxisDelta >= 0 ? $"+{s.BiggestAxisDelta:0}" : $"{s.BiggestAxisDelta:0}") %ile)
-                                </div>
-                                <div class="evo-shift-dates">@s.FirstDate → @s.LatestDate (@s.SnapshotCount snaps)</div>
-                            </button>
-                        }
-                    </div>
+                    var firstDateLabel = ShortDate(_shifts[0].FirstDate);
+                    var latestDateLabel = ShortDate(_shifts[0].LatestDate);
+                    var maxAbsNet = Math.Max(1.0, _shifts.Max(s => Math.Abs(s.NetAxisDrift)));
+
+                    <p class="evo-helper">
+                        Net average percentile drift across all DNA axes from <strong>@firstDateLabel</strong> to <strong>@latestDateLabel</strong>
+                        (positive = overall climb, negative = overall slide). Click any team to explore its graphs below.
+                    </p>
+
+                    @if (!_showAllTeams)
+                    {
+                        var topUp = _shifts.OrderByDescending(s => s.NetAxisDrift).ThenBy(s => s.TeamAbbreviation).Take(3).ToList();
+                        var topDown = _shifts.OrderBy(s => s.NetAxisDrift).ThenBy(s => s.TeamAbbreviation).Take(3).ToList();
+
+                        <div class="evo-updown-grid">
+                            <div class="evo-updown-col">
+                                <div class="evo-col-head is-up">▲ Top 3 Risers (Best Drift)</div>
+                                @for (var idx = 0; idx < topUp.Count; idx++)
+                                {
+                                    @RenderLeaderCard(topUp[idx], idx + 1, maxAbsNet)
+                                }
+                            </div>
+                            <div class="evo-updown-col">
+                                <div class="evo-col-head is-down">▼ Top 3 Fallers (Worst Drift)</div>
+                                @for (var idx = 0; idx < topDown.Count; idx++)
+                                {
+                                    @RenderLeaderCard(topDown[idx], idx + 1, maxAbsNet)
+                                }
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        var orderedAll = _shifts.OrderByDescending(s => s.NetAxisDrift).ThenBy(s => s.TeamAbbreviation).ToList();
+
+                        <div class="evo-leader-grid">
+                            @for (var idx = 0; idx < orderedAll.Count; idx++)
+                            {
+                                @RenderLeaderCard(orderedAll[idx], idx + 1, maxAbsNet)
+                            }
+                        </div>
+                    }
                 }
             </CbCardBody>
         </CbCard>
 
-        <!-- 2. Team DNA Timeline -->
+        <!-- 2. Selected Team Identity Studio: Early Season vs. Now -->
         <CbCard>
-            <CbCardHeader Title="@($"Team DNA Timeline — {_selectedTeam}")">
+            <CbCardHeader Title="@(selectedShift is not null ? $"{selectedShift.TeamAbbreviation} — {selectedShift.TeamFullName} Identity Shift" : $"Team Identity Shift — {_selectedTeam}")">
                 <Actions>
-                    @if (_shifts.Count > 0)
-                    {
-                        <select class="cb-native-select" value="@_selectedTeam" @onchange="OnTeamDropdownChanged">
-                            @foreach (var t in _shifts.OrderBy(x => x.TeamAbbreviation))
-                            {
-                                <option value="@t.TeamAbbreviation">@t.TeamAbbreviation — @t.TeamFullName</option>
-                            }
-                        </select>
-                    }
+                    <div class="evo-hdr-controls">
+                        @if (orderedEvo.Count > 0)
+                        {
+                            <CbBadge Variant="CbVariant.Neutral">
+                                @ShortDate(orderedEvo[0].SnapshotDate) → @ShortDate(orderedEvo[^1].SnapshotDate) · @orderedEvo.Count @(orderedEvo.Count == 1 ? "week" : "weeks")
+                            </CbBadge>
+                        }
+                        @if (_shifts.Count > 0)
+                        {
+                            <select class="cb-native-select" value="@_selectedTeam" @onchange="OnTeamDropdownChanged" aria-label="Select team">
+                                @foreach (var t in _shifts.OrderBy(x => x.TeamAbbreviation))
+                                {
+                                    <option value="@t.TeamAbbreviation">@t.TeamAbbreviation — @t.TeamFullName</option>
+                                }
+                            </select>
+                        }
+                    </div>
                 </Actions>
             </CbCardHeader>
             <CbCardBody>
-                @if (_evolution.Count == 0)
+                @if (firstSnap is null || latestSnap is null)
                 {
                     <p class="evo-muted">No snapshots recorded for @_selectedTeam yet.</p>
                 }
                 else
                 {
-                    <div class="evo-timeline">
-                        @foreach (var pt in _evolution.OrderByDescending(x => x.SnapshotDate))
-                        {
-                            <div class="evo-snap-row">
-                                <div class="evo-snap-meta">
-                                    <strong>@pt.SnapshotDate</strong>
-                                    <CbBadge Variant="@(pt.VolatilityScore >= 65 ? CbVariant.Warning : CbVariant.Info)">
-                                        @pt.VolatilityLabel (@($"{pt.VolatilityScore:0}"))
-                                    </CbBadge>
+                    var volDelta = Math.Round(latestSnap.VolatilityScore - firstSnap.VolatilityScore, 0);
+                    var radarAxes = GetRadarAxes(firstSnap, latestSnap);
+                    var dumbbellRows = GetDumbbellRows(firstSnap, latestSnap);
+
+                    <!-- Narrative Strip -->
+                    <div class="evo-narrative-strip">
+                        <div class="evo-narrative-box">
+                            <span class="evo-narrative-eyebrow">Early Season (@ShortDate(firstSnap.SnapshotDate))</span>
+                            <div class="evo-narrative-tag">@firstSnap.SummaryTagline</div>
+                            <span class="evo-narrative-vol">Volatility: @firstSnap.VolatilityLabel (@($"{firstSnap.VolatilityScore:0}"))</span>
+                        </div>
+                        <div class="evo-narrative-arrow" aria-hidden="true">→</div>
+                        <div class="evo-narrative-box is-now">
+                            <span class="evo-narrative-eyebrow">Now (@ShortDate(latestSnap.SnapshotDate))</span>
+                            <div class="evo-narrative-tag">@latestSnap.SummaryTagline</div>
+                            <span class="evo-narrative-vol">
+                                Volatility: @latestSnap.VolatilityLabel (@($"{latestSnap.VolatilityScore:0}"))
+                                @if (Math.Abs(volDelta) >= 1)
+                                {
+                                    <small>(@(volDelta >= 0 ? $"+{volDelta:0}" : $"{volDelta:0}"))</small>
+                                }
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="evo-studio-grid">
+                        <!-- Left: DNA Shape Radar Chart -->
+                        <div class="evo-panel">
+                            <div class="evo-panel-head">
+                                <div>
+                                    <h4 class="evo-panel-title">DNA Shape (League Percentiles)</h4>
+                                    <p class="evo-panel-sub">Outer edge = #1 in league · Dashed = Early, Solid = Now</p>
                                 </div>
-                                <div class="evo-snap-tagline">@pt.SummaryTagline</div>
-                                <div class="evo-snap-axes">
-                                    @foreach (var ax in pt.Axes.Take(6))
+                                @if (!SportState.IsNhl)
+                                {
+                                    <div class="evo-pill-group" role="group" aria-label="Radar axis group">
+                                        @foreach (var mode in new[] { ("core", "Core 8"), ("offense", "Offense"), ("defense", "Defense") })
+                                        {
+                                            <button type="button"
+                                                    class="evo-pill-btn @(_radarFilter == mode.Item1 ? "is-active" : "")"
+                                                    @onclick="@(() => _radarFilter = mode.Item1)">
+                                                @mode.Item2
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+
+                            @if (radarAxes.Count >= 3)
+                            {
+                                const double cx = 190.0;
+                                const double cy = 165.0;
+                                const double maxR = 112.0;
+                                var count = radarAxes.Count;
+
+                                string RingPoints(double pct)
+                                {
+                                    var pts = new List<string>(count);
+                                    for (var i = 0; i < count; i++)
                                     {
-                                        <span class="evo-axis-chip">
-                                            @ax.Label: <strong>@ax.FormattedBaseline</strong>@if (ax.LeagueRank.HasValue){ <small> #@ax.LeagueRank</small> }
-                                        </span>
+                                        var ang = -Math.PI / 2.0 + 2.0 * Math.PI * i / count;
+                                        var r = maxR * (pct / 100.0);
+                                        pts.Add($"{Fmt(cx + r * Math.Cos(ang))},{Fmt(cy + r * Math.Sin(ang))}");
+                                    }
+                                    return string.Join(" ", pts);
+                                }
+
+                                string PolyPoints(bool isLatest)
+                                {
+                                    var pts = new List<string>(count);
+                                    for (var i = 0; i < count; i++)
+                                    {
+                                        var ang = -Math.PI / 2.0 + 2.0 * Math.PI * i / count;
+                                        var pVal = Math.Clamp(isLatest ? radarAxes[i].Latest.Percentile : radarAxes[i].First.Percentile, 4.0, 100.0);
+                                        var r = maxR * (pVal / 100.0);
+                                        pts.Add($"{Fmt(cx + r * Math.Cos(ang))},{Fmt(cy + r * Math.Sin(ang))}");
+                                    }
+                                    return string.Join(" ", pts);
+                                }
+
+                                <svg class="evo-svg" viewBox="0 0 380 336" role="img" aria-label="Early season vs now DNA radar chart">
+                                    <!-- Concentric Grid Rings -->
+                                    @foreach (var pct in new[] { 25.0, 50.0, 75.0, 100.0 })
+                                    {
+                                        var isMid = Math.Abs(pct - 50.0) < 0.1;
+                                        <polygon points="@RingPoints(pct)"
+                                                 class="evo-radar-ring @(isMid ? "is-mid" : "")" />
+                                    }
+                                    <text x="@Fmt(cx + 4)" y="@Fmt(cy - maxR * 0.50 - 3)" class="evo-svg-hint">Avg</text>
+
+                                    <!-- Radial Spokes & Axis Labels -->
+                                    @for (var i = 0; i < count; i++)
+                                    {
+                                        var row = radarAxes[i];
+                                        var ang = -Math.PI / 2.0 + 2.0 * Math.PI * i / count;
+                                        var cos = Math.Cos(ang);
+                                        var sin = Math.Sin(ang);
+                                        var x2 = cx + maxR * cos;
+                                        var y2 = cy + maxR * sin;
+                                        var lx = cx + (maxR + 18.0) * cos;
+                                        var ly = cy + (maxR + 18.0) * sin;
+                                        var anchor = Math.Abs(cos) < 0.22 ? "middle" : (cos > 0 ? "start" : "end");
+                                        var labelY = ly + (sin > 0.35 ? 5.0 : sin < -0.35 ? -2.0 : 3.0);
+
+                                        <g>
+                                            <line x1="@Fmt(cx)" y1="@Fmt(cy)" x2="@Fmt(x2)" y2="@Fmt(y2)" class="evo-radar-spoke" />
+                                            <text x="@Fmt(lx)" y="@Fmt(labelY)" text-anchor="@anchor" class="evo-radar-lbl">
+                                                @ShortAxisLabel(row.Key, row.Label)
+                                            </text>
+                                        </g>
+                                    }
+
+                                    <!-- Early Season Shape -->
+                                    <polygon points="@PolyPoints(false)" class="evo-radar-early" />
+
+                                    <!-- Current Shape -->
+                                    <polygon points="@PolyPoints(true)" class="evo-radar-now" />
+
+                                    <!-- Interactive Vertices -->
+                                    @for (var i = 0; i < count; i++)
+                                    {
+                                        var row = radarAxes[i];
+                                        var ang = -Math.PI / 2.0 + 2.0 * Math.PI * i / count;
+                                        var cos = Math.Cos(ang);
+                                        var sin = Math.Sin(ang);
+                                        var rEarly = maxR * (Math.Clamp(row.First.Percentile, 4.0, 100.0) / 100.0);
+                                        var rNow = maxR * (Math.Clamp(row.Latest.Percentile, 4.0, 100.0) / 100.0);
+                                        var isSpot = IsAxisInTrajectory(row.Key);
+                                        var rankStr = row.First.LeagueRank.HasValue && row.Latest.LeagueRank.HasValue
+                                            ? $" (#{row.First.LeagueRank} → #{row.Latest.LeagueRank})"
+                                            : "";
+
+                                        <circle cx="@Fmt(cx + rEarly * cos)" cy="@Fmt(cy + rEarly * sin)" r="3.2" class="evo-radar-dot-early" />
+                                        <g class="evo-clickable" @onclick="@(() => SpotlightAxis(row.Key))">
+                                            <title>@($"{row.Label}: {row.First.FormattedBaseline} → {row.Latest.FormattedBaseline}{rankStr} • Click to plot in Trajectory")</title>
+                                            <circle cx="@Fmt(cx + rNow * cos)"
+                                                    cy="@Fmt(cy + rNow * sin)"
+                                                    r="@(isSpot ? "5.2" : "4.0")"
+                                                    class="evo-radar-dot-now @(isSpot ? "is-spot" : "")" />
+                                        </g>
+                                    }
+                                </svg>
+
+                                <div class="evo-legend-row">
+                                    <span class="evo-leg-item"><i class="evo-leg-early"></i> Early (@ShortDate(firstSnap.SnapshotDate))</span>
+                                    <span class="evo-leg-item"><i class="evo-leg-now"></i> Now (@ShortDate(latestSnap.SnapshotDate))</span>
+                                    <span class="evo-leg-tip">Click any dot to plot below</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="evo-muted">Not enough axes to render radar chart.</p>
+                            }
+                        </div>
+
+                        <!-- Right: Before -> After Dumbbell Shift Chart -->
+                        <div class="evo-panel">
+                            <div class="evo-panel-head">
+                                <div>
+                                    <h4 class="evo-panel-title">Axis-by-Axis Shift (Before → Now)</h4>
+                                    <p class="evo-panel-sub">Hollow dot = Early · Solid dot = Now · Green = improved</p>
+                                </div>
+                                <div class="evo-pill-group" role="group" aria-label="Dumbbell sort and filter">
+                                    @foreach (var mode in new[] { ("moves", "Biggest Moves"), ("offense", "Offense"), ("defense", "Defense") })
+                                    {
+                                        <button type="button"
+                                                class="evo-pill-btn @(_dumbbellFilter == mode.Item1 ? "is-active" : "")"
+                                                @onclick="@(() => _dumbbellFilter = mode.Item1)">
+                                            @mode.Item2
+                                        </button>
                                     }
                                 </div>
                             </div>
-                        }
+
+                            @if (dumbbellRows.Count == 0)
+                            {
+                                <p class="evo-muted">No axes match this filter.</p>
+                            }
+                            else
+                            {
+                                const double trackL = 124.0;
+                                const double trackR = 360.0;
+                                const double trackW = trackR - trackL;
+                                const double rowH = 26.0;
+                                const double topPad = 24.0;
+                                var svgH = topPad + dumbbellRows.Count * rowH + 14.0;
+
+                                double MapPct(double p) => trackL + Math.Clamp(p, 0.0, 100.0) / 100.0 * trackW;
+
+                                <svg class="evo-svg" viewBox="@($"0 0 520 {Fmt(svgH)}")" role="img" aria-label="Before and after dumbbell chart of all DNA axes">
+                                    <!-- Top percentile headers & vertical gridlines -->
+                                    @foreach (var tick in new[] { 0, 25, 50, 75, 100 })
+                                    {
+                                        var gx = MapPct(tick);
+                                        var isMid = tick == 50;
+                                        <g>
+                                            <line x1="@Fmt(gx)" y1="16" x2="@Fmt(gx)" y2="@Fmt(svgH - 8)"
+                                                  class="evo-grid-v @(isMid ? "is-mid" : "")" />
+                                            <text x="@Fmt(gx)" y="12" text-anchor="middle" class="evo-svg-tick">
+                                                @(tick == 50 ? "Avg" : $"{tick}%")
+                                            </text>
+                                        </g>
+                                    }
+
+                                    @for (var i = 0; i < dumbbellRows.Count; i++)
+                                    {
+                                        var row = dumbbellRows[i];
+                                        var y = topPad + i * rowH + rowH * 0.5;
+                                        var x1 = MapPct(row.First.Percentile);
+                                        var x2 = MapPct(row.Latest.Percentile);
+                                        var delta = row.Latest.Percentile - row.First.Percentile;
+                                        var tone = Math.Abs(delta) < 3.0 ? "is-flat" : (delta > 0 ? "is-up" : "is-down");
+                                        var isSpot = IsAxisInTrajectory(row.Key);
+                                        var rankReadout = row.First.LeagueRank.HasValue && row.Latest.LeagueRank.HasValue
+                                            ? $"#{row.First.LeagueRank}→#{row.Latest.LeagueRank}"
+                                            : $"{row.First.Percentile:0}→{row.Latest.Percentile:0}%";
+
+                                        <g class="evo-db-row @(isSpot ? "is-spot" : "")" @onclick="@(() => SpotlightAxis(row.Key))">
+                                            <title>@($"{row.Label}: {row.First.FormattedBaseline} → {row.Latest.FormattedBaseline} ({rankReadout}) • Click to toggle in Trajectory")</title>
+                                            <rect x="0" y="@Fmt(y - rowH * 0.45)" width="520" height="@Fmt(rowH * 0.9)" rx="4" class="evo-db-hit" />
+
+                                            <text x="4" y="@Fmt(y + 3.5)" class="evo-db-lbl @(isSpot ? "is-spot" : "")">
+                                                @ShortAxisLabel(row.Key, row.Label)
+                                            </text>
+
+                                            <line x1="@Fmt(trackL)" y1="@Fmt(y)" x2="@Fmt(trackR)" y2="@Fmt(y)" class="evo-db-rail" />
+                                            <line x1="@Fmt(x1)" y1="@Fmt(y)" x2="@Fmt(x2)" y2="@Fmt(y)" class="evo-db-conn @tone" />
+
+                                            <circle cx="@Fmt(x1)" cy="@Fmt(y)" r="4.0" class="evo-db-start" />
+                                            <circle cx="@Fmt(x2)" cy="@Fmt(y)" r="4.8" class="evo-db-end @tone" />
+
+                                            <text x="372" y="@Fmt(y + 3.5)" class="evo-db-rank @tone">@rankReadout</text>
+                                            <text x="434" y="@Fmt(y + 3.5)" class="evo-db-val">@($"{row.First.FormattedBaseline}→{row.Latest.FormattedBaseline}")</text>
+                                        </g>
+                                    }
+                                </svg>
+                            }
+                        </div>
                     </div>
                 }
             </CbCardBody>
         </CbCard>
 
-        <!-- 3. Prediction Calibration & Upset Ledger -->
+        <!-- 3. Week-by-Week Season Trajectory -->
+        <CbCard>
+            <CbCardHeader Title="@($"Season Trajectory — {_selectedTeam}")">
+                <Actions>
+                    <div class="evo-pill-group" role="group" aria-label="Trajectory presets">
+                        <button type="button"
+                                class="evo-pill-btn @(_trajectoryPreset == "movers" ? "is-active" : "")"
+                                @onclick="@(() => SetTrajectoryPreset("movers"))">
+                            Top 4 Movers
+                        </button>
+                        <button type="button"
+                                class="evo-pill-btn @(_trajectoryPreset == "offense" ? "is-active" : "")"
+                                @onclick="@(() => SetTrajectoryPreset("offense"))">
+                            Offense
+                        </button>
+                        <button type="button"
+                                class="evo-pill-btn @(_trajectoryPreset == "defense" ? "is-active" : "")"
+                                @onclick="@(() => SetTrajectoryPreset("defense"))">
+                            Defense
+                        </button>
+                        <button type="button"
+                                class="evo-pill-btn @(_trajectoryPreset == "volatility" ? "is-active" : "")"
+                                @onclick="@(() => SetTrajectoryPreset("volatility"))">
+                            Volatility
+                        </button>
+                    </div>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                @if (orderedEvo.Count == 0)
+                {
+                    <p class="evo-muted">No weekly trajectory points recorded for @_selectedTeam yet.</p>
+                }
+                else
+                {
+                    var allAxes = latestSnap!.Axes.Where(a => a.HasData).ToList();
+                    var activeAxisList = allAxes.Where(a => _activeTrajectoryAxes.Contains(a.Key)).ToList();
+                    var inspectedIdx = (_inspectedSnapIndex >= 0 && _inspectedSnapIndex < orderedEvo.Count)
+                        ? _inspectedSnapIndex
+                        : orderedEvo.Count - 1;
+                    var inspectedSnap = orderedEvo[inspectedIdx];
+
+                    @if (_trajectoryPreset != "volatility")
+                    {
+                        <div class="evo-chip-bar" aria-label="Toggle plotted DNA axes">
+                            @foreach (var ax in allAxes)
+                            {
+                                var activeIdx = activeAxisList.FindIndex(a => a.Key == ax.Key);
+                                var isOn = activeIdx >= 0;
+                                var color = isOn ? LineColors[activeIdx % LineColors.Length] : "#94a3b8";
+                                <button type="button"
+                                        class="evo-axis-toggle @(isOn ? "is-on" : "")"
+                                        style="@(isOn ? $"border-color:{color};background:{color}14;" : "")"
+                                        @onclick="@(() => ToggleTrajectoryAxis(ax.Key))">
+                                    <span class="evo-axis-dot" style="@($"background:{color}")"></span>
+                                    @ShortAxisLabel(ax.Key, ax.Label)
+                                </button>
+                            }
+                        </div>
+                    }
+
+                    const double xL = 54.0;
+                    const double xR = 734.0;
+                    const double yT = 18.0;
+                    const double yB = 224.0;
+                    var nWeeks = orderedEvo.Count;
+
+                    double MapWeekX(int idx) => nWeeks <= 1
+                        ? (xL + xR) * 0.5
+                        : xL + (double)idx / (nWeeks - 1) * (xR - xL);
+
+                    double MapScoreY(double pct) => yB - Math.Clamp(pct, 0.0, 100.0) / 100.0 * (yB - yT);
+
+                    <svg class="evo-svg evo-traj-svg" viewBox="0 0 760 264" role="img" aria-label="Week-by-week team DNA trajectory chart">
+                        <!-- Horizontal Percentile Gridlines -->
+                        @foreach (var tick in new[] { 0, 25, 50, 75, 100 })
+                        {
+                            var gy = MapScoreY(tick);
+                            var isMid = tick == 50;
+                            var lbl = tick switch { 100 => "Top", 50 => "Avg", 0 => "Low", _ => $"{tick}%" };
+                            <g>
+                                <line x1="@Fmt(xL)" y1="@Fmt(gy)" x2="@Fmt(xR)" y2="@Fmt(gy)"
+                                      class="evo-grid-h @(isMid ? "is-mid" : "")" />
+                                <text x="@Fmt(xL - 8)" y="@Fmt(gy + 3.5)" text-anchor="end" class="evo-svg-tick">@lbl</text>
+                            </g>
+                        }
+
+                        <!-- Vertical Week Guides & X-Axis Dates -->
+                        @for (var w = 0; w < nWeeks; w++)
+                        {
+                            var wx = MapWeekX(w);
+                            var weekIdx = w;
+                            var isInspected = w == inspectedIdx;
+                            <g class="evo-clickable" @onclick="@(() => _inspectedSnapIndex = weekIdx)">
+                                <line x1="@Fmt(wx)" y1="@Fmt(yT)" x2="@Fmt(wx)" y2="@Fmt(yB)"
+                                      class="evo-week-line @(isInspected ? "is-inspected" : "")" />
+                                <text x="@Fmt(wx)" y="246" text-anchor="middle"
+                                      class="evo-svg-tick @(isInspected ? "is-inspected" : "")">
+                                    @ShortDate(orderedEvo[w].SnapshotDate)
+                                </text>
+                            </g>
+                        }
+
+                        @if (_trajectoryPreset == "volatility")
+                        {
+                            var volPts = string.Join(" ", orderedEvo.Select((pt, idx) =>
+                                $"{Fmt(MapWeekX(idx))},{Fmt(MapScoreY(pt.VolatilityScore))}"));
+                            <polyline points="@volPts" fill="none" stroke="#d97706" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+
+                            @for (var w = 0; w < nWeeks; w++)
+                            {
+                                var weekIdx = w;
+                                var pt = orderedEvo[w];
+                                var cx = MapWeekX(w);
+                                var cy = MapScoreY(pt.VolatilityScore);
+                                var isSel = w == inspectedIdx;
+                                <g class="evo-clickable" @onclick="@(() => _inspectedSnapIndex = weekIdx)">
+                                    <title>@($"{ShortDate(pt.SnapshotDate)} · Volatility: {pt.VolatilityScore:0}/100 ({pt.VolatilityLabel})")</title>
+                                    <circle cx="@Fmt(cx)" cy="@Fmt(cy)" r="@(isSel ? "5.8" : "4.2")"
+                                            fill="#d97706" stroke="#ffffff" stroke-width="1.6" />
+                                </g>
+                            }
+                        }
+                        else
+                        {
+                            @for (var aIdx = 0; aIdx < activeAxisList.Count; aIdx++)
+                            {
+                                var axisMeta = activeAxisList[aIdx];
+                                var color = LineColors[aIdx % LineColors.Length];
+                                var linePts = new List<string>(nWeeks);
+
+                                for (var w = 0; w < nWeeks; w++)
+                                {
+                                    var axVal = orderedEvo[w].Axes.FirstOrDefault(a => a.Key == axisMeta.Key);
+                                    if (axVal is not null && axVal.HasData)
+                                    {
+                                        linePts.Add($"{Fmt(MapWeekX(w))},{Fmt(MapScoreY(axVal.Percentile))}");
+                                    }
+                                }
+
+                                if (linePts.Count >= 2)
+                                {
+                                    <polyline points="@string.Join(" ", linePts)"
+                                              fill="none"
+                                              stroke="@color"
+                                              stroke-width="2.4"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round" />
+                                }
+
+                                @for (var w = 0; w < nWeeks; w++)
+                                {
+                                    var weekIdx = w;
+                                    var axVal = orderedEvo[w].Axes.FirstOrDefault(a => a.Key == axisMeta.Key);
+                                    if (axVal is null || !axVal.HasData) continue;
+
+                                    var cx = MapWeekX(w);
+                                    var cy = MapScoreY(axVal.Percentile);
+                                    var isSel = w == inspectedIdx;
+                                    var rankPart = axVal.LeagueRank.HasValue ? $" (#{axVal.LeagueRank})" : "";
+
+                                    <g class="evo-clickable" @onclick="@(() => _inspectedSnapIndex = weekIdx)">
+                                        <title>@($"{ShortDate(orderedEvo[w].SnapshotDate)} · {axisMeta.Label}: {axVal.FormattedBaseline}{rankPart} · {axVal.Percentile:0} %ile")</title>
+                                        <circle cx="@Fmt(cx)" cy="@Fmt(cy)" r="@(isSel ? "5.5" : "3.8")"
+                                                fill="@color" stroke="#ffffff" stroke-width="1.5" />
+                                    </g>
+                                }
+                            }
+                        }
+                    </svg>
+
+                    <!-- Week Inspector Bar -->
+                    <div class="evo-inspector-bar">
+                        <div class="evo-inspector-head">
+                            <div>
+                                <strong>@ShortDate(inspectedSnap.SnapshotDate)</strong>
+                                <span class="evo-muted"> (@inspectedSnap.SnapshotDate)</span>
+                                <span class="evo-inspector-tag"> · @inspectedSnap.SummaryTagline</span>
+                            </div>
+                            <CbBadge Variant="@(inspectedSnap.VolatilityScore >= 65 ? CbVariant.Warning : CbVariant.Info)">
+                                @inspectedSnap.VolatilityLabel (@($"{inspectedSnap.VolatilityScore:0}"))
+                            </CbBadge>
+                        </div>
+
+                        @if (_trajectoryPreset != "volatility" && activeAxisList.Count > 0)
+                        {
+                            <div class="evo-inspector-stats">
+                                @for (var aIdx = 0; aIdx < activeAxisList.Count; aIdx++)
+                                {
+                                    var axisMeta = activeAxisList[aIdx];
+                                    var color = LineColors[aIdx % LineColors.Length];
+                                    var ptAx = inspectedSnap.Axes.FirstOrDefault(a => a.Key == axisMeta.Key);
+                                    var startAx = firstSnap?.Axes.FirstOrDefault(a => a.Key == axisMeta.Key);
+                                    if (ptAx is null || !ptAx.HasData) continue;
+
+                                    var diffPct = startAx is not null && startAx.HasData
+                                        ? Math.Round(ptAx.Percentile - startAx.Percentile, 0)
+                                        : 0;
+
+                                    <span class="evo-insp-chip">
+                                        <span class="evo-axis-dot" style="@($"background:{color}")"></span>
+                                        <span>@ShortAxisLabel(axisMeta.Key, axisMeta.Label):</span>
+                                        <strong>@ptAx.FormattedBaseline</strong>
+                                        @if (ptAx.LeagueRank.HasValue)
+                                        {
+                                            <small>#@ptAx.LeagueRank</small>
+                                        }
+                                        @if (inspectedIdx > 0 && Math.Abs(diffPct) >= 1)
+                                        {
+                                            <small class="@(diffPct > 0 ? "is-up" : "is-down")">
+                                                (@(diffPct > 0 ? $"+{diffPct:0}" : $"{diffPct:0}") %ile)
+                                            </small>
+                                        }
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Collapsible Raw Weekly Table -->
+                    <details class="evo-raw-details">
+                        <summary>Inspect all weekly snapshot numbers (@orderedEvo.Count @(orderedEvo.Count == 1 ? "week" : "weeks"))</summary>
+                        <div class="evo-raw-list">
+                            @foreach (var pt in orderedEvo.OrderByDescending(x => x.SnapshotDate, StringComparer.Ordinal))
+                            {
+                                <div class="evo-snap-row">
+                                    <div class="evo-snap-meta">
+                                        <strong>@pt.SnapshotDate</strong>
+                                        <CbBadge Variant="@(pt.VolatilityScore >= 65 ? CbVariant.Warning : CbVariant.Info)">
+                                            @pt.VolatilityLabel (@($"{pt.VolatilityScore:0}"))
+                                        </CbBadge>
+                                    </div>
+                                    <div class="evo-snap-tagline">@pt.SummaryTagline</div>
+                                    <div class="evo-snap-axes">
+                                        @foreach (var ax in pt.Axes.Where(a => a.HasData))
+                                        {
+                                            <span class="evo-axis-chip">
+                                                @ShortAxisLabel(ax.Key, ax.Label): <strong>@ax.FormattedBaseline</strong>@if (ax.LeagueRank.HasValue){ <small> #@ax.LeagueRank</small> }
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </details>
+                }
+            </CbCardBody>
+        </CbCard>
+
+        <!-- 4. Prediction Calibration & Upset Ledger -->
         <CbCard>
             <CbCardHeader Title="Frozen Pre-Game Prediction Ledger">
                 <Actions>
@@ -177,11 +690,36 @@ else
 }
 
 @code {
+    private static readonly string[] CoreNbaRadarKeys =
+    [
+        "rim_attack", "three_vol", "three_acc", "ft_pressure",
+        "pace", "paint_wall", "rim_deter", "perim_chase"
+    ];
+
+    private static readonly string[] LineColors =
+    [
+        "#4f46e5", "#059669", "#d97706", "#e11d48", "#0284c7", "#7c3aed"
+    ];
+
+    private sealed record AxisComparisonRow(
+        string Key,
+        string Label,
+        string Category,
+        TeamDnaAxisDto First,
+        TeamDnaAxisDto Latest);
+
     private IReadOnlyList<TeamDnaShiftSummaryDto> _shifts = [];
     private IReadOnlyList<TeamDnaEvolutionPointDto> _evolution = [];
     private PredictionLedgerSummaryDto? _ledger;
     private string _selectedTeam = string.Empty;
     private bool _loading = true;
+
+    private bool _showAllTeams;
+    private string _radarFilter = "core";
+    private string _dumbbellFilter = "moves";
+    private string _trajectoryPreset = "movers";
+    private HashSet<string> _activeTrajectoryAxes = new(StringComparer.Ordinal);
+    private int _inspectedSnapIndex = -1;
 
     protected override async Task OnInitializedAsync()
     {
@@ -207,6 +745,7 @@ else
     private async Task SelectTeamAsync(string abbr)
     {
         _selectedTeam = abbr;
+        _inspectedSnapIndex = -1;
         await LoadTeamEvolutionAsync();
     }
 
@@ -224,9 +763,246 @@ else
         if (string.IsNullOrWhiteSpace(_selectedTeam))
         {
             _evolution = [];
+            _activeTrajectoryAxes.Clear();
             return;
         }
+
         var res = await DnaService.GetTeamDnaEvolutionAsync(SportState.ActiveSport, _selectedTeam);
         _evolution = res.TryGetValue(out var pts) ? pts : [];
+        _inspectedSnapIndex = _evolution.Count - 1;
+
+        if (_trajectoryPreset != "volatility")
+        {
+            ApplyTrajectoryPreset(_trajectoryPreset);
+        }
     }
+
+    private void SetTrajectoryPreset(string preset)
+    {
+        _trajectoryPreset = preset;
+        if (preset != "volatility")
+        {
+            ApplyTrajectoryPreset(preset);
+        }
+    }
+
+    private void ApplyTrajectoryPreset(string preset)
+    {
+        _activeTrajectoryAxes.Clear();
+        var ordered = _evolution.OrderBy(x => x.SnapshotDate, StringComparer.Ordinal).ToList();
+        if (ordered.Count == 0) return;
+
+        var first = ordered[0];
+        var latest = ordered[^1];
+        var rows = GetComparisonRows(first, latest);
+
+        IEnumerable<string> picked = preset switch
+        {
+            "offense" => rows
+                .Where(r => string.Equals(r.Category, "Offense", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(r.Category, "Tempo", StringComparison.OrdinalIgnoreCase))
+                .Take(4)
+                .Select(r => r.Key),
+            "defense" => rows
+                .Where(r => string.Equals(r.Category, "Defense", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(r.Category, "Goaltending", StringComparison.OrdinalIgnoreCase))
+                .Take(4)
+                .Select(r => r.Key),
+            _ => rows
+                .OrderByDescending(r => Math.Abs(r.Latest.Percentile - r.First.Percentile))
+                .Take(4)
+                .Select(r => r.Key)
+        };
+
+        foreach (var k in picked)
+        {
+            _activeTrajectoryAxes.Add(k);
+        }
+    }
+
+    private void ToggleTrajectoryAxis(string key)
+    {
+        if (_trajectoryPreset == "volatility")
+        {
+            _trajectoryPreset = "custom";
+            _activeTrajectoryAxes.Clear();
+        }
+        else
+        {
+            _trajectoryPreset = "custom";
+        }
+
+        if (!_activeTrajectoryAxes.Remove(key))
+        {
+            if (_activeTrajectoryAxes.Count >= 6)
+            {
+                var oldest = _activeTrajectoryAxes.First();
+                _activeTrajectoryAxes.Remove(oldest);
+            }
+            _activeTrajectoryAxes.Add(key);
+        }
+    }
+
+    private void SpotlightAxis(string key)
+    {
+        if (_trajectoryPreset == "volatility")
+        {
+            _trajectoryPreset = "custom";
+            _activeTrajectoryAxes.Clear();
+        }
+
+        if (!_activeTrajectoryAxes.Remove(key))
+        {
+            if (_activeTrajectoryAxes.Count >= 6)
+            {
+                var oldest = _activeTrajectoryAxes.First();
+                _activeTrajectoryAxes.Remove(oldest);
+            }
+            _activeTrajectoryAxes.Add(key);
+        }
+        _trajectoryPreset = "custom";
+    }
+
+    private bool IsAxisInTrajectory(string key) =>
+        _trajectoryPreset != "volatility" && _activeTrajectoryAxes.Contains(key);
+
+    private static List<AxisComparisonRow> GetComparisonRows(TeamDnaEvolutionPointDto first, TeamDnaEvolutionPointDto latest)
+    {
+        var firstMap = first.Axes.Where(a => a.HasData).ToDictionary(a => a.Key);
+        var rows = new List<AxisComparisonRow>();
+        foreach (var ax in latest.Axes.Where(a => a.HasData))
+        {
+            if (firstMap.TryGetValue(ax.Key, out var fAx))
+            {
+                rows.Add(new AxisComparisonRow(ax.Key, ax.Label, ax.Category, fAx, ax));
+            }
+        }
+        return rows;
+    }
+
+    private List<AxisComparisonRow> GetRadarAxes(TeamDnaEvolutionPointDto first, TeamDnaEvolutionPointDto latest)
+    {
+        var rows = GetComparisonRows(first, latest);
+        if (SportState.IsNhl)
+            return rows;
+
+        return _radarFilter switch
+        {
+            "offense" => rows.Where(r => string.Equals(r.Category, "Offense", StringComparison.OrdinalIgnoreCase)
+                                      || string.Equals(r.Category, "Tempo", StringComparison.OrdinalIgnoreCase)).ToList(),
+            "defense" => rows.Where(r => string.Equals(r.Category, "Defense", StringComparison.OrdinalIgnoreCase)).ToList(),
+            _ => rows.Where(r => CoreNbaRadarKeys.Contains(r.Key)).ToList()
+        };
+    }
+
+    private List<AxisComparisonRow> GetDumbbellRows(TeamDnaEvolutionPointDto first, TeamDnaEvolutionPointDto latest)
+    {
+        var rows = GetComparisonRows(first, latest);
+        return _dumbbellFilter switch
+        {
+            "offense" => rows.Where(r => string.Equals(r.Category, "Offense", StringComparison.OrdinalIgnoreCase)
+                                      || string.Equals(r.Category, "Tempo", StringComparison.OrdinalIgnoreCase)).ToList(),
+            "defense" => rows.Where(r => string.Equals(r.Category, "Defense", StringComparison.OrdinalIgnoreCase)
+                                      || string.Equals(r.Category, "Goaltending", StringComparison.OrdinalIgnoreCase)
+                                      || string.Equals(r.Category, "SpecialTeams", StringComparison.OrdinalIgnoreCase)).ToList(),
+            _ => rows.OrderByDescending(r => Math.Abs(r.Latest.Percentile - r.First.Percentile)).ToList()
+        };
+    }
+
+    private static string ShortAxisLabel(string key, string fallback) => key switch
+    {
+        "rim_attack" => "Rim Attack",
+        "rim_finish" => "Rim Finish",
+        "three_vol" => "3PT Volume",
+        "three_acc" => "3PT Accuracy",
+        "ft_pressure" => "FT Pressure",
+        "oreb" => "Off. Glass",
+        "ball_movement" => "Ball Move",
+        "pace" => "Tempo / Pace",
+        "paint_wall" => "Paint Wall",
+        "rim_deter" => "Rim Deterrence",
+        "perim_chase" => "Perim. Chase",
+        "three_def" => "3PT Contest",
+        "havoc" => "Forced TOV",
+        "foul_disc" => "Foul Disc.",
+        "goal_gen" => "Goals For",
+        "shot_vol" => "Shots For",
+        "slot_off" => "Slot Off.",
+        "pp_threat" => "PP Threat",
+        "goal_supp" => "Goals Agst",
+        "shot_supp" => "Shots Agst",
+        "slot_def" => "Slot Wall",
+        "goaltending" => "Save %",
+        _ => fallback
+    };
+
+    private static string ShortDate(string isoDate)
+    {
+        if (DateOnly.TryParse(isoDate, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+        {
+            return dt.ToString("MMM d", CultureInfo.InvariantCulture);
+        }
+        return isoDate;
+    }
+
+    private static string Fmt(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private RenderFragment RenderLeaderCard(TeamDnaShiftSummaryDto s, int rank, double maxAbsNet) => __builder =>
+    {
+        var isSelected = string.Equals(s.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase);
+        var barPct = Math.Clamp(Math.Abs(s.NetAxisDrift) / maxAbsNet * 100.0, 4.0, 100.0);
+        var dirClass = s.NetAxisDrift >= 2.0 ? "is-up" : s.NetAxisDrift <= -2.0 ? "is-down" : "is-steady";
+        var dirLabel = s.NetAxisDrift >= 2.0 ? "Rising" : s.NetAxisDrift <= -2.0 ? "Sliding" : "Steady";
+        var netText = s.NetAxisDrift >= 0 ? $"+{s.NetAxisDrift:0.0} %ile net" : $"{s.NetAxisDrift:0.0} %ile net";
+
+        int? rankGain = (s.BiggestAxisFromRank.HasValue && s.BiggestAxisToRank.HasValue)
+            ? s.BiggestAxisFromRank.Value - s.BiggestAxisToRank.Value
+            : null;
+        var isPositiveMove = rankGain.HasValue ? rankGain.Value >= 0 : s.BiggestAxisDelta >= 0;
+
+        <button type="button"
+                class="evo-leader-row @(isSelected ? "is-selected" : "")"
+                title="@($"Total avg churn: ±{s.AvgAxisDrift:0.0} %ile across axes")"
+                @onclick="@(() => SelectTeamAsync(s.TeamAbbreviation))">
+            <div class="evo-leader-top">
+                <div class="evo-leader-team">
+                    <span class="evo-leader-rank">#@rank</span>
+                    <strong>@s.TeamAbbreviation</strong>
+                    <span class="evo-leader-name">@s.TeamFullName</span>
+                </div>
+                <span class="evo-tier-pill @dirClass">@dirLabel</span>
+            </div>
+
+            <div class="evo-leader-bar-wrap">
+                <div class="evo-leader-track">
+                    <div class="evo-leader-fill @dirClass" style="@($"width:{Fmt(barPct)}%")"></div>
+                </div>
+                <span class="evo-leader-metric @dirClass">@netText</span>
+            </div>
+
+            <div class="evo-leader-bottom">
+                <span class="evo-leader-topmove">
+                    Top shift: <strong>@ShortAxisLabel(s.BiggestAxisKey, s.BiggestAxisLabel)</strong>
+                    @if (s.BiggestAxisFromRank.HasValue && s.BiggestAxisToRank.HasValue)
+                    {
+                        <span> · #@s.BiggestAxisFromRank → #@s.BiggestAxisToRank</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(s.BiggestAxisFromValue) && s.BiggestAxisFromValue != "—")
+                    {
+                        <span class="evo-muted"> (@s.BiggestAxisFromValue → @s.BiggestAxisToValue)</span>
+                    }
+                </span>
+                <span class="evo-delta-pill @(isPositiveMove ? "is-up" : "is-down")">
+                    @if (rankGain.HasValue)
+                    {
+                        @(rankGain.Value >= 0 ? $"▲ +{rankGain.Value}" : $"▼ {rankGain.Value}")
+                    }
+                    else
+                    {
+                        @(s.BiggestAxisDelta >= 0 ? $"▲ +{s.BiggestAxisDelta:0} %ile" : $"▼ {s.BiggestAxisDelta:0} %ile")
+                    }
+                </span>
+            </div>
+        </button>
+    };
 }
