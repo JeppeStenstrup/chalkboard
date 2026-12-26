@@ -44,7 +44,7 @@ h1:focus {
 }
 
 .cb-bref-link:hover {
-    color: #006bb6;
+    color: var(--ec-link-hover);
     text-decoration: underline;
     text-underline-offset: 2px;
 }
@@ -165,14 +165,14 @@ h1:focus {
 }
 
 .cb-preset-chip.is-active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-preset-chip.is-reset {
-    color: #b91c1c;
-    border-color: rgba(185, 28, 28, 0.3);
+    color: var(--ec-neg-text);
+    border-color: var(--ec-danger-border);
 }
 
 .cb-rule-builder {
@@ -222,8 +222,8 @@ h1:focus {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    background: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
     font-size: 0.78rem;
     font-weight: 600;
     padding: 0.25rem 0.55rem;
@@ -234,7 +234,8 @@ h1:focus {
     appearance: none;
     background: transparent;
     border: none;
-    color: #cbd5e1;
+    color: var(--ec-active-text);
+    opacity: 0.75;
     font-size: 0.95rem;
     line-height: 1;
     cursor: pointer;
@@ -242,7 +243,7 @@ h1:focus {
 }
 
 .cb-rule-remove:hover {
-    color: #ffffff;
+    opacity: 1;
 }
 
 .cb-column-tabs {
@@ -264,9 +265,9 @@ h1:focus {
 }
 
 .cb-col-tab.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-team-chip {

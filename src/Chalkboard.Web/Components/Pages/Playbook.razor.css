@@ -19,9 +19,9 @@
 }
 
 .cb-category-pill.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-sandbox-grid {
@@ -153,8 +153,8 @@
 
 .cb-coverage-pill {
     border: 1px solid var(--ec-border, #cbd5e1);
-    background: #ffffff;
-    color: #334155;
+    background: var(--ec-bg-surface);
+    color: var(--ec-text-secondary);
     font-size: 0.78rem;
     font-weight: 600;
     padding: 0.25rem 0.65rem;

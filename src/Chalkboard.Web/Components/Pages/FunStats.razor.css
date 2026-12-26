@@ -47,9 +47,9 @@
 }
 
 .cb-fun-tab.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-boards-grid {
@@ -229,9 +229,9 @@
 }
 
 .cb-mode-pill.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-finder-presets {
@@ -300,8 +300,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    background: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
     font-size: 0.78rem;
     font-weight: 600;
     padding: 0.25rem 0.55rem;

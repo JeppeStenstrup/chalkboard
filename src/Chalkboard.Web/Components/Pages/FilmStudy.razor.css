@@ -17,9 +17,9 @@
 }
 
 .cb-film-tab.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-film-controls {
@@ -343,9 +343,9 @@
 }
 
 .cb-game-pill.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-game-pill-matchup {
@@ -402,8 +402,8 @@
     align-items: center;
     padding: 0.2rem 0.55rem;
     border-radius: 6px;
-    background: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
     font-size: 0.8rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -457,9 +457,9 @@
 }
 
 .cb-vis-tab.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-vis-play-banner {

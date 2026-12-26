@@ -35,7 +35,9 @@ internal sealed record NhlTeamRecord(
     [property: JsonPropertyName("home_ot_losses")] int? HomeOtLosses = null,
     [property: JsonPropertyName("away_wins")] int? AwayWins = null,
     [property: JsonPropertyName("away_losses")] int? AwayLosses = null,
-    [property: JsonPropertyName("away_ot_losses")] int? AwayOtLosses = null);
+    [property: JsonPropertyName("away_ot_losses")] int? AwayOtLosses = null,
+    [property: JsonPropertyName("logo_url")] string? LogoUrl = null,
+    [property: JsonPropertyName("logo_dark_url")] string? LogoDarkUrl = null);
 
 internal sealed record NhlPlayersFile(
     [property: JsonPropertyName("season")] string Season,

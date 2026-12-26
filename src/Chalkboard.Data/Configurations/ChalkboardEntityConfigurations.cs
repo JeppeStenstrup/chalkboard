@@ -16,6 +16,7 @@ internal sealed class TeamConfiguration : IEntityTypeConfiguration<TeamEntity>
         builder.Property(x => x.Nickname).HasMaxLength(64).IsRequired();
         builder.Property(x => x.City).HasMaxLength(64).IsRequired();
         builder.Property(x => x.State).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.LogoUrl).HasMaxLength(300);
         builder.HasIndex(x => x.Abbreviation).IsUnique();
     }
 }
@@ -269,6 +270,7 @@ internal sealed class UserSettingsConfiguration : IEntityTypeConfiguration<UserS
         builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired().HasDefaultValue("America/New_York");
         builder.Property(x => x.Use24HourClock).HasDefaultValue(false);
         builder.Property(x => x.TonightSlateLayout).HasMaxLength(32).IsRequired().HasDefaultValue("FavoriteSpotlight");
+        builder.Property(x => x.Theme).HasMaxLength(16).IsRequired().HasDefaultValue("dark");
 
         builder.HasOne(x => x.User)
             .WithOne(u => u.Settings)

@@ -117,6 +117,7 @@
             @{ var t = row.Team; }
             <td>
                 <button type="button" class="nhl-team-btn" @onclick="@(() => OpenTeamHubAsync(t.Abbreviation))">
+                    <TeamLogo Sport="SportKind.Nhl" Abbreviation="@t.Abbreviation" LogoUrl="@t.LogoUrl" LogoDarkUrl="@t.LogoDarkUrl" Size="24" />
                     <strong>@t.FullName</strong> <span class="cb-team-chip @(IsFavTeam(t.Abbreviation) ? "is-nyk" : "")">@t.Abbreviation</span>
                 </button>
             </td>

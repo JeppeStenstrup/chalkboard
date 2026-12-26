@@ -208,8 +208,8 @@
     font-variant-numeric: tabular-nums;
 }
 
-.is-pos { color: #15803d; }
-.is-neg { color: #b91c1c; }
+.is-pos { color: var(--ec-pos-text); }
+.is-neg { color: var(--ec-neg-text); }
 
 .cb-cc-inspector {
     background: var(--ec-bg-subtle, #f8fafc);
@@ -274,12 +274,11 @@
     font-weight: 700;
     padding: 0.06rem 0.34rem;
     border-radius: 999px;
-    background: #e2e8f0;
-    color: #334155;
+    background: var(--ec-neutral-subtle); color: var(--ec-text-secondary);
 }
 
-.cb-cc-luck-tag.is-hot { background: #fef3c7; color: #92400e; }
-.cb-cc-luck-tag.is-cold { background: #dbeafe; color: #1e40af; }
+.cb-cc-luck-tag.is-hot { background: var(--ec-warning-subtle); color: var(--ec-warning-text); }
+.cb-cc-luck-tag.is-cold { background: var(--ec-accent-subtle); color: var(--ec-accent-text); }
 
 .cb-cc-empty {
     margin: 0;

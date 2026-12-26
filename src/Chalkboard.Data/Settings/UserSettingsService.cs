@@ -10,7 +10,9 @@ public sealed record SettingsTeamOption(
     int TeamId,
     string Abbreviation,
     string FullName,
-    string Nickname);
+    string Nickname,
+    string? LogoUrl = null,
+    string? LogoDarkUrl = null);
 
 public sealed record SettingsPlayerOption(
     int PlayerId,
@@ -30,7 +32,8 @@ public sealed record UserSettingsDto(
     bool Use24HourClock,
     string TimeZoneId,
     DateTime UpdatedUtc,
-    TonightSlateLayout TonightSlateLayout = TonightSlateLayout.FavoriteSpotlight);
+    TonightSlateLayout TonightSlateLayout = TonightSlateLayout.FavoriteSpotlight,
+    ThemeMode Theme = ThemeMode.Dark);
 
 public sealed class UserSettingsService(
     ChalkboardDbContext dbContext,
@@ -76,12 +79,13 @@ public sealed class UserSettingsService(
             : preferences.TimeZoneId;
         var slateLayout = TonightSlateLayoutExtensions.ParseOrDefault(
             entity?.TonightSlateLayout, preferences.TonightSlateLayout);
+        var theme = ThemeModeExtensions.ParseOrDefault(entity?.Theme, preferences.Theme);
 
         ApplyToPreferences(
             userId,
             favSport, abbr, nickname, fullName, playerIds,
             nhlAbbr, nhlNickname, nhlFullName, nhlPlayerIds,
-            use24Hour, timeZoneId, slateLayout);
+            use24Hour, timeZoneId, slateLayout, theme);
 
         return Result.Success(new UserSettingsDto(
             FavoriteSport: favSport,
@@ -96,7 +100,8 @@ public sealed class UserSettingsService(
             Use24HourClock: use24Hour,
             TimeZoneId: timeZoneId,
             UpdatedUtc: entity?.UpdatedUtc ?? DateTime.UtcNow,
-            TonightSlateLayout: slateLayout));
+            TonightSlateLayout: slateLayout,
+            Theme: theme));
     }
 
     public async Task<Result<UserSettingsDto>> SaveSettingsAsync(
@@ -109,6 +114,7 @@ public sealed class UserSettingsService(
         string? favoriteNhlTeamAbbreviation = null,
         IReadOnlyCollection<int>? favoriteNhlPlayerIds = null,
         TonightSlateLayout? tonightSlateLayout = null,
+        ThemeMode? theme = null,
         CancellationToken cancellationToken = default)
     {
         if (userId is not > 0)
@@ -160,6 +166,8 @@ public sealed class UserSettingsService(
             : (!string.IsNullOrWhiteSpace(entity?.TimeZoneId) ? entity.TimeZoneId : preferences.TimeZoneId);
         var resolvedLayout = tonightSlateLayout
             ?? TonightSlateLayoutExtensions.ParseOrDefault(entity?.TonightSlateLayout, preferences.TonightSlateLayout);
+        var resolvedTheme = theme
+            ?? ThemeModeExtensions.ParseOrDefault(entity?.Theme, preferences.Theme);
 
         if (entity is null)
         {
@@ -174,6 +182,7 @@ public sealed class UserSettingsService(
                 Use24HourClock = resolved24Hour,
                 TimeZoneId = resolvedTz,
                 TonightSlateLayout = resolvedLayout.ToStorageString(),
+                Theme = resolvedTheme.ToCode(),
                 UpdatedUtc = now
             };
             dbContext.UserSettings.Add(entity);
@@ -188,6 +197,7 @@ public sealed class UserSettingsService(
             entity.Use24HourClock = resolved24Hour;
             entity.TimeZoneId = resolvedTz;
             entity.TonightSlateLayout = resolvedLayout.ToStorageString();
+            entity.Theme = resolvedTheme.ToCode();
             entity.UpdatedUtc = now;
         }
 
@@ -202,7 +212,7 @@ public sealed class UserSettingsService(
             userId.Value,
             resolvedSport, abbr, nickname, fullName, normalizedIds,
             nhlAbbr, nhlNickname, nhlFullName, normalizedNhlIds,
-            resolved24Hour, resolvedTz, resolvedLayout);
+            resolved24Hour, resolvedTz, resolvedLayout, resolvedTheme);
 
         return Result.Success(new UserSettingsDto(
             FavoriteSport: resolvedSport,
@@ -217,7 +227,8 @@ public sealed class UserSettingsService(
             Use24HourClock: resolved24Hour,
             TimeZoneId: resolvedTz,
             UpdatedUtc: now,
-            TonightSlateLayout: resolvedLayout));
+            TonightSlateLayout: resolvedLayout,
+            Theme: resolvedTheme));
     }
 
     public async Task<Result> SaveActiveSportAsync(
@@ -245,6 +256,7 @@ public sealed class UserSettingsService(
                 Use24HourClock = preferences.Use24HourClock,
                 TimeZoneId = preferences.TimeZoneId,
                 TonightSlateLayout = preferences.TonightSlateLayout.ToStorageString(),
+                Theme = preferences.Theme.ToCode(),
                 UpdatedUtc = now
             });
         }
@@ -260,14 +272,64 @@ public sealed class UserSettingsService(
         return Result.Success();
     }
 
+    public async Task<Result> SaveThemeAsync(
+        int userId,
+        ThemeMode theme,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId <= 0)
+            return Result.Failure(Error.Unauthorized("Settings.AuthRequired", "Sign in required."));
+
+        var now = DateTime.UtcNow;
+        var entity = await dbContext.UserSettings
+            .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+
+        if (entity is null)
+        {
+            dbContext.UserSettings.Add(new UserSettingsEntity
+            {
+                UserId = userId,
+                FavoriteSport = preferences.FavoriteSport.ToCode(),
+                FavoriteTeamAbbreviation = preferences.DefaultTeamAbbreviation ?? string.Empty,
+                FavoritePlayerIdsJson = JsonSerializer.Serialize(preferences.FavoritePlayerIds.OrderBy(id => id)),
+                FavoriteNhlTeamAbbreviation = preferences.DefaultNhlTeamAbbreviation ?? string.Empty,
+                FavoriteNhlPlayerIdsJson = JsonSerializer.Serialize(preferences.FavoriteNhlPlayerIds.OrderBy(id => id)),
+                Use24HourClock = preferences.Use24HourClock,
+                TimeZoneId = preferences.TimeZoneId,
+                TonightSlateLayout = preferences.TonightSlateLayout.ToStorageString(),
+                Theme = theme.ToCode(),
+                UpdatedUtc = now
+            });
+        }
+        else
+        {
+            entity.Theme = theme.ToCode();
+            entity.UpdatedUtc = now;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        preferences.Theme = theme;
+        preferences.NotifyChanged();
+        return Result.Success();
+    }
+
     public async Task<Result<IReadOnlyList<SettingsTeamOption>>> GetTeamOptionsAsync(
         CancellationToken cancellationToken = default)
     {
-        var teams = await dbContext.Teams
+        var rows = await dbContext.Teams
             .AsNoTracking()
             .OrderBy(t => t.FullName)
-            .Select(t => new SettingsTeamOption(t.TeamId, t.Abbreviation, t.FullName, t.Nickname))
+            .Select(t => new { t.TeamId, t.Abbreviation, t.FullName, t.Nickname, t.LogoUrl })
             .ToListAsync(cancellationToken);
+
+        var teams = rows
+            .Select(t => new SettingsTeamOption(
+                t.TeamId,
+                t.Abbreviation,
+                t.FullName,
+                t.Nickname,
+                TeamLogoUrls.ForNba(t.TeamId, t.Abbreviation, t.LogoUrl)))
+            .ToList();
 
         return Result.Success<IReadOnlyList<SettingsTeamOption>>(teams);
     }
@@ -275,11 +337,21 @@ public sealed class UserSettingsService(
     public async Task<Result<IReadOnlyList<SettingsTeamOption>>> GetNhlTeamOptionsAsync(
         CancellationToken cancellationToken = default)
     {
-        var teams = await dbContext.NhlTeams
+        var rows = await dbContext.NhlTeams
             .AsNoTracking()
             .OrderBy(t => t.FullName)
-            .Select(t => new SettingsTeamOption(0, t.Abbreviation, t.FullName, t.Nickname))
+            .Select(t => new { t.Abbreviation, t.FullName, t.Nickname, t.LogoUrl, t.LogoDarkUrl })
             .ToListAsync(cancellationToken);
+
+        var teams = rows
+            .Select(t => new SettingsTeamOption(
+                0,
+                t.Abbreviation,
+                t.FullName,
+                t.Nickname,
+                TeamLogoUrls.ForNhl(t.Abbreviation, false, t.LogoUrl, t.LogoDarkUrl),
+                TeamLogoUrls.ForNhl(t.Abbreviation, true, t.LogoUrl, t.LogoDarkUrl)))
+            .ToList();
 
         return Result.Success<IReadOnlyList<SettingsTeamOption>>(teams);
     }
@@ -372,7 +444,8 @@ public sealed class UserSettingsService(
         IReadOnlyList<int> nhlPlayerIds,
         bool use24HourClock,
         string timeZoneId,
-        TonightSlateLayout slateLayout)
+        TonightSlateLayout slateLayout,
+        ThemeMode theme)
     {
         preferences.UserId = userId;
         preferences.IsLoaded = true;
@@ -388,6 +461,7 @@ public sealed class UserSettingsService(
         preferences.Use24HourClock = use24HourClock;
         preferences.TimeZoneId = timeZoneId;
         preferences.TonightSlateLayout = slateLayout;
+        preferences.Theme = theme;
         preferences.NotifyChanged();
     }
 

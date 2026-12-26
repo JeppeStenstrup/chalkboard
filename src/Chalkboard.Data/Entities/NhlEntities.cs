@@ -35,6 +35,8 @@ public sealed class NhlTeamEntity
     public double? PowerPlayPct { get; set; }
     public double? PenaltyKillPct { get; set; }
     public double? FaceoffWinPct { get; set; }
+    public string? LogoUrl { get; set; }
+    public string? LogoDarkUrl { get; set; }
 }
 
 public sealed class NhlPlayerEntity

@@ -183,6 +183,7 @@ else if (_options is not null && _topMode == "teams")
             <RowTemplate Context="t">
                 <td class="cb-player-cell">
                     <button type="button" class="cb-team-row-link" @onclick="@(() => OpenTeamRosterAsync(t.Abbreviation))">
+                        <TeamLogo Sport="SportKind.Nba" Abbreviation="@t.Abbreviation" Size="24" />
                         <strong>@t.FullName</strong>
                         <span class="cb-team-chip @(IsFavoriteTeamAbbr(t.Abbreviation) ? "is-nyk" : "")">@t.Abbreviation</span>
                     </button>

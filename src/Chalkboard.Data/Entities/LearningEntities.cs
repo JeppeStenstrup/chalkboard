@@ -86,6 +86,7 @@ public sealed class UserSettingsEntity
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";
     public string TonightSlateLayout { get; set; } = "FavoriteSpotlight";
+    public string Theme { get; set; } = "dark";
     public DateTime UpdatedUtc { get; set; }
 
     public UserAccountEntity? User { get; set; }

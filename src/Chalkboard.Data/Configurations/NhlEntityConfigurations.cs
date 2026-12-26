@@ -17,6 +17,8 @@ internal sealed class NhlTeamConfiguration : IEntityTypeConfiguration<NhlTeamEnt
         builder.Property(x => x.Conference).HasMaxLength(32).IsRequired();
         builder.Property(x => x.Division).HasMaxLength(32).IsRequired();
         builder.Property(x => x.StreakCode).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.LogoUrl).HasMaxLength(300);
+        builder.Property(x => x.LogoDarkUrl).HasMaxLength(300);
     }
 }
 

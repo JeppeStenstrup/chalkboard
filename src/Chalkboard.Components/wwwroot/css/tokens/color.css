@@ -1,7 +1,14 @@
-:root {
+:root,
+[data-theme="light"] {
+    color-scheme: light;
+
     /* Surfaces */
     --ec-bg-canvas: #f8fafc;
     --ec-bg-surface: #ffffff;
+    --ec-surface: #ffffff;
+    --ec-surface-1: #ffffff;
+    --ec-surface-2: #f8fafc;
+    --ec-surface-subtle: #f1f5f9;
     --ec-bg-subtle: #f1f5f9;
     --ec-bg-hover: #f8fafc;
     --ec-bg-active: #eef2ff;
@@ -30,17 +37,35 @@
 
     /* Text */
     --ec-text-primary: #0f172a;
+    --ec-text: #0f172a;
     --ec-text-secondary: #475569;
     --ec-text-muted: #64748b;
     --ec-text-inverse: #ffffff;
 
     /* Brand Accent (Indigo) */
     --ec-primary: #4f46e5;
+    --ec-accent: #2563eb;
     --ec-primary-hover: #4338ca;
     --ec-primary-subtle: #eef2ff;
     --ec-primary-border: #c7d2fe;
     --ec-primary-ring: rgba(79, 70, 229, 0.18);
     --ec-brand-gradient: linear-gradient(135deg, #4f46e5, #7c3aed);
+
+    /* Interactive & Data-Viz Semantic Tokens */
+    --ec-active-bg: #0f172a;
+    --ec-active-border: #0f172a;
+    --ec-active-text: #f8fafc;
+    --ec-link-hover: #006bb6;
+    --ec-pos-text: #15803d;
+    --ec-neg-text: #b91c1c;
+    --ec-info-text: #0369a1;
+    --ec-accent-subtle: #eff6ff;
+    --ec-accent-text: #1d4ed8;
+    --ec-accent-border: #bfdbfe;
+    --ec-purple-subtle: #ede9fe;
+    --ec-purple-text: #5b21b6;
+    --ec-track-bg: #e2e8f0;
+    --ec-bar-trail: #cbd5e1;
 
     /* Semantic Colors */
     --ec-info: #0284c7;
@@ -77,8 +102,14 @@
 }
 
 [data-theme="dark"] {
+    color-scheme: dark;
+
     --ec-bg-canvas: #0b0f19;
     --ec-bg-surface: #111827;
+    --ec-surface: #111827;
+    --ec-surface-1: #111827;
+    --ec-surface-2: #161f33;
+    --ec-surface-subtle: #1e293b;
     --ec-bg-subtle: #1e293b;
     --ec-bg-hover: #182234;
     --ec-bg-active: rgba(99, 102, 241, 0.14);
@@ -103,14 +134,32 @@
     --ec-input-border-hover: #475569;
 
     --ec-text-primary: #f8fafc;
+    --ec-text: #f8fafc;
     --ec-text-secondary: #cbd5e1;
     --ec-text-muted: #94a3b8;
+    --ec-text-inverse: #ffffff;
 
     --ec-primary: #6366f1;
+    --ec-accent: #60a5fa;
     --ec-primary-hover: #818cf8;
     --ec-primary-subtle: rgba(99, 102, 241, 0.15);
     --ec-primary-border: rgba(99, 102, 241, 0.35);
     --ec-primary-ring: rgba(99, 102, 241, 0.3);
+
+    --ec-active-bg: #6366f1;
+    --ec-active-border: #6366f1;
+    --ec-active-text: #ffffff;
+    --ec-link-hover: #60a5fa;
+    --ec-pos-text: #4ade80;
+    --ec-neg-text: #f87171;
+    --ec-info-text: #38bdf8;
+    --ec-accent-subtle: rgba(59, 130, 246, 0.16);
+    --ec-accent-text: #93c5fd;
+    --ec-accent-border: rgba(59, 130, 246, 0.38);
+    --ec-purple-subtle: rgba(139, 92, 246, 0.18);
+    --ec-purple-text: #c4b5fd;
+    --ec-track-bg: #1e293b;
+    --ec-bar-trail: #334155;
 
     --ec-info: #38bdf8;
     --ec-info-subtle: rgba(56, 189, 248, 0.12);

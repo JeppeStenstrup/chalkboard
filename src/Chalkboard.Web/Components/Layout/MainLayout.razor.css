@@ -82,13 +82,13 @@
 }
 
 .cb-sport-pill.is-active {
-    background: #0f172a;
-    color: #ffffff;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
 }
 
 .cb-sport-pill.is-active.is-nhl {
-    background: #0369a1;
-    color: #ffffff;
+    background: var(--ec-info);
+    color: var(--ec-text-inverse);
 }
 
 .cb-nav-upcoming {

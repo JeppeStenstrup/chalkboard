@@ -19,8 +19,8 @@
 }
 
 .cb-bs-flip-btn.active {
-    background: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
 }
 
 .cb-bs-table-wrap {
@@ -89,8 +89,8 @@
     border-bottom: none;
 }
 
-.is-pos { color: #15803d; font-weight: 700; }
-.is-neg { color: #b91c1c; font-weight: 700; }
+.is-pos { color: var(--ec-pos-text); font-weight: 700; }
+.is-neg { color: var(--ec-neg-text); font-weight: 700; }
 
 .cb-bs-empty {
     margin: 0;

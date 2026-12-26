@@ -87,8 +87,7 @@
     font-weight: 700;
     padding: 0.08rem 0.35rem;
     border-radius: 999px;
-    background: #fee2e2;
-    color: #991b1b;
+    background: var(--ec-danger-subtle); color: var(--ec-neg-text);
 }
 
 .cb-ir-meta {
@@ -132,5 +131,5 @@
     flex-shrink: 0;
 }
 
-.is-pos { color: #15803d; }
-.is-neg { color: #b91c1c; }
+.is-pos { color: var(--ec-pos-text); }
+.is-neg { color: var(--ec-neg-text); }

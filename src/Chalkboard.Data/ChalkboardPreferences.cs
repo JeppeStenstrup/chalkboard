@@ -33,6 +33,7 @@ public sealed class ChalkboardPreferences
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";
     public TonightSlateLayout TonightSlateLayout { get; set; } = TonightSlateLayout.FavoriteSpotlight;
+    public ThemeMode Theme { get; set; } = ThemeMode.Dark;
 
     public bool IsLoaded { get; set; }
     public int? UserId { get; set; }
@@ -57,6 +58,7 @@ public sealed class ChalkboardPreferences
         Use24HourClock = false;
         TimeZoneId = "America/New_York";
         TonightSlateLayout = TonightSlateLayout.FavoriteSpotlight;
+        Theme = ThemeMode.Dark;
         UserId = null;
         IsLoaded = true;
     }

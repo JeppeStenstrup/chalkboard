@@ -23,11 +23,11 @@
 }
 
 .cb-pos {
-    color: #15803d;
+    color: var(--ec-pos-text);
 }
 
 .cb-neg {
-    color: #b91c1c;
+    color: var(--ec-neg-text);
 }
 
 .cb-neutral {
@@ -77,20 +77,17 @@
     font-weight: 700;
     padding: 0.16rem 0.5rem;
     border-radius: 999px;
-    background: #e2e8f0;
-    color: #334155;
+    background: var(--ec-neutral-subtle); color: var(--ec-text-secondary);
 }
 
 .cb-streak-pill.is-win,
 .cb-wl-pill.is-win {
-    background: #dcfce7;
-    color: #166534;
+    background: var(--ec-success-subtle); color: var(--ec-pos-text);
 }
 
 .cb-streak-pill.is-loss,
 .cb-wl-pill.is-loss {
-    background: #fee2e2;
-    color: #991b1b;
+    background: var(--ec-danger-subtle); color: var(--ec-neg-text);
 }
 
 .cb-window-tabs {
@@ -115,8 +112,8 @@
 }
 
 .cb-window-tab.active {
-    background: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
 }
 
 .cb-stat-grid {
@@ -369,14 +366,12 @@
 }
 
 .cb-h2h-chip.is-win {
-    background: #dcfce7;
-    color: #166534;
+    background: var(--ec-success-subtle); color: var(--ec-pos-text);
     border: 1px solid #86efac;
 }
 
 .cb-h2h-chip.is-loss {
-    background: #fee2e2;
-    color: #991b1b;
+    background: var(--ec-danger-subtle); color: var(--ec-neg-text);
     border: 1px solid #fca5a5;
 }
 
@@ -408,7 +403,7 @@
 }
 
 .cb-team-box.is-fav {
-    border-color: #cbd5e1;
+    border-color: var(--ec-border-strong);
     background: linear-gradient(180deg, rgba(245, 132, 38, 0.05) 0%, rgba(255, 255, 255, 1) 45%);
 }
 
@@ -519,14 +514,12 @@
 }
 
 .cb-wl-dot.is-win {
-    background: #dcfce7;
-    color: #166534;
+    background: var(--ec-success-subtle); color: var(--ec-pos-text);
     border: 1px solid #86efac;
 }
 
 .cb-wl-dot.is-loss {
-    background: #fee2e2;
-    color: #991b1b;
+    background: var(--ec-danger-subtle); color: var(--ec-neg-text);
     border: 1px solid #fca5a5;
 }
 
@@ -543,7 +536,7 @@
 
 .cb-injury-healthy {
     font-size: 0.78rem;
-    color: #166534;
+    color: var(--ec-pos-text);
     background: #f0fdf4;
     border: 1px solid #bbf7d0;
     border-radius: 8px;
@@ -567,12 +560,12 @@
 }
 
 .cb-injury-toggle:hover {
-    background: #f1f5f9;
+    background: var(--ec-bg-subtle);
 }
 
 .cb-injury-toggle.has-out {
     border-color: #fecaca;
-    background: #fef2f2;
+    background: var(--ec-danger-subtle);
     color: #7f1d1d;
 }
 
@@ -625,18 +618,15 @@
 }
 
 .cb-injury-status.is-out {
-    background: #fee2e2;
-    color: #991b1b;
+    background: var(--ec-danger-subtle); color: var(--ec-neg-text);
 }
 
 .cb-injury-status.is-q {
-    background: #fef3c7;
-    color: #92400e;
+    background: var(--ec-warning-subtle); color: var(--ec-warning-text);
 }
 
 .cb-injury-status.is-dtd {
-    background: #e2e8f0;
-    color: #334155;
+    background: var(--ec-neutral-subtle); color: var(--ec-text-secondary);
 }
 
 .cb-injury-item-meta {
@@ -696,7 +686,7 @@
     height: 12px;
     border-radius: 999px;
     overflow: hidden;
-    background: #e2e8f0;
+    background: var(--ec-track-bg);
 }
 
 .cb-prob-fill-fav {
@@ -824,13 +814,12 @@
 }
 
 .cb-home-away-chip.is-home {
-    background: #dbeafe;
-    color: #1e40af;
+    background: var(--ec-accent-subtle); color: var(--ec-accent-text);
 }
 
 .cb-home-away-chip.is-away {
-    background: #f1f5f9;
-    color: #475569;
+    background: var(--ec-bg-subtle);
+    color: var(--ec-text-secondary);
 }
 
 .cb-slate-opp {
@@ -855,18 +844,16 @@
     font-weight: 600;
     padding: 0.16rem 0.48rem;
     border-radius: 999px;
-    background: #f1f5f9;
-    color: #334155;
+    background: var(--ec-bg-subtle);
+    color: var(--ec-text-secondary);
 }
 
 .cb-mini-pill.is-warn {
-    background: #fef3c7;
-    color: #92400e;
+    background: var(--ec-warning-subtle); color: var(--ec-warning-text);
 }
 
 .cb-mini-pill.is-good {
-    background: #dcfce7;
-    color: #166534;
+    background: var(--ec-success-subtle); color: var(--ec-pos-text);
 }
 
 .cb-prob-pill {
@@ -877,13 +864,12 @@
 }
 
 .cb-prob-pill.is-fav {
-    background: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
 }
 
 .cb-prob-pill.is-dog {
-    background: #e2e8f0;
-    color: #334155;
+    background: var(--ec-neutral-subtle); color: var(--ec-text-secondary);
 }
 
 .cb-chevron {

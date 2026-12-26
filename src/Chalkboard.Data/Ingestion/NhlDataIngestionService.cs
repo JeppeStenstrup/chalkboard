@@ -220,6 +220,8 @@ public sealed class NhlDataIngestionService(
         if (r.AwayWins.HasValue) e.AwayWins = r.AwayWins.Value;
         if (r.AwayLosses.HasValue) e.AwayLosses = r.AwayLosses.Value;
         if (r.AwayOtLosses.HasValue) e.AwayOtLosses = r.AwayOtLosses.Value;
+        e.LogoUrl = TeamLogoUrls.ForNhl(r.Abbreviation, isDark: false, storedLightUrl: r.LogoUrl);
+        e.LogoDarkUrl = TeamLogoUrls.ForNhl(r.Abbreviation, isDark: true, storedDarkUrl: r.LogoDarkUrl);
     }
 
     private async Task<Result<int>> IngestTeamStatsAsync(string path, CancellationToken ct)

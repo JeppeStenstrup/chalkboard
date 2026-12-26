@@ -273,7 +273,7 @@
 
 .cb-mo-bar.is-lead { background: var(--ec-primary, #4f46e5); }
 .cb-mo-bar.is-nyk-lead { background: linear-gradient(90deg, var(--ec-primary, #4f46e5), var(--ec-warning, #d97706)); }
-.cb-mo-bar.is-trail { background: #cbd5e1; }
+.cb-mo-bar.is-trail { background: var(--ec-bar-trail); }
 
 .cb-mo-stat-label {
     text-align: center;
@@ -526,9 +526,9 @@
 }
 
 .cb-exec-ratio { font-weight: 800; font-variant-numeric: tabular-nums; }
-.cb-exec-ratio.is-hot { color: #15803d; }
-.cb-exec-ratio.is-mid { color: #0369a1; }
-.cb-exec-ratio.is-cold { color: #b91c1c; }
+.cb-exec-ratio.is-hot { color: var(--ec-pos-text); }
+.cb-exec-ratio.is-mid { color: var(--ec-info-text); }
+.cb-exec-ratio.is-cold { color: var(--ec-neg-text); }
 
 .cb-exec-pct { font-size: 0.76rem; color: var(--ec-text-muted, #64748b); }
 .cb-exec-links { display: inline-flex; gap: 0.55rem; font-size: 0.76rem; }
@@ -536,7 +536,7 @@
 .cb-exec-bar-track {
     height: 6px;
     border-radius: 999px;
-    background: #e2e8f0;
+    background: var(--ec-track-bg);
     overflow: hidden;
 }
 

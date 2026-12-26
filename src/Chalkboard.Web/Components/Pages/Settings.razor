@@ -17,6 +17,7 @@
 @inject NhlScraperRunnerService NhlScraperRunner
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
+@inject ThemeState ThemeState
 @inject IngestionOptions IngestionOptions
 
 <PageTitle>Settings &amp; Favorites — Chalkboard</PageTitle>
@@ -125,6 +126,22 @@ else if (_statusMessage is not null)
             }
 
             <div class="cb-settings-field">
+                <span>Appearance / Theme</span>
+                <div class="cb-settings-actions">
+                    <CbButton Variant="@(_theme == ThemeMode.Dark ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@(() => SetThemeAsync(ThemeMode.Dark))">
+                        Dark (Default)
+                    </CbButton>
+                    <CbButton Variant="@(_theme == ThemeMode.Light ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@(() => SetThemeAsync(ThemeMode.Light))">
+                        Light
+                    </CbButton>
+                </div>
+            </div>
+
+            <div class="cb-settings-field">
                 <span>Games Layout</span>
                 <div class="cb-settings-actions">
                     <CbButton Variant="@(_tonightSlateLayout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
@@ -208,13 +225,19 @@ else if (_statusMessage is not null)
 
             <label class="cb-settings-field">
                 <span>Favorite NBA Team</span>
-                <select class="cb-native-select" @bind="_selectedTeam">
-                    <option value="">None</option>
-                    @foreach (var team in _teams)
+                <div class="cb-settings-team-row">
+                    @if (!string.IsNullOrWhiteSpace(_selectedTeam))
                     {
-                        <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
+                        <TeamLogo Sport="SportKind.Nba" Abbreviation="@_selectedTeam" Size="32" />
                     }
-                </select>
+                    <select class="cb-native-select" @bind="_selectedTeam">
+                        <option value="">None</option>
+                        @foreach (var team in _teams)
+                        {
+                            <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
+                        }
+                    </select>
+                </div>
             </label>
 
             <div class="cb-settings-actions">
@@ -338,20 +361,26 @@ else if (_statusMessage is not null)
 
             <label class="cb-settings-field">
                 <span>Favorite NHL Team</span>
-                <select class="cb-native-select" @bind="_selectedNhlTeam">
-                    <option value="">None</option>
-                    @if (_nhlTeams.Count == 0 && !string.IsNullOrWhiteSpace(_selectedNhlTeam))
+                <div class="cb-settings-team-row">
+                    @if (!string.IsNullOrWhiteSpace(_selectedNhlTeam))
                     {
-                        <option value="@_selectedNhlTeam">@_selectedNhlTeam (ingest NHL data to load all 32 teams)</option>
+                        <TeamLogo Sport="SportKind.Nhl" Abbreviation="@_selectedNhlTeam" Size="32" />
                     }
-                    else
-                    {
-                        @foreach (var team in _nhlTeams)
+                    <select class="cb-native-select" @bind="_selectedNhlTeam">
+                        <option value="">None</option>
+                        @if (_nhlTeams.Count == 0 && !string.IsNullOrWhiteSpace(_selectedNhlTeam))
                         {
-                            <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
+                            <option value="@_selectedNhlTeam">@_selectedNhlTeam (ingest NHL data to load all 32 teams)</option>
                         }
-                    }
-                </select>
+                        else
+                        {
+                            @foreach (var team in _nhlTeams)
+                            {
+                                <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
+                            }
+                        }
+                    </select>
+                </div>
             </label>
 
             <div class="cb-settings-actions">
@@ -489,6 +518,7 @@ else if (_statusMessage is not null)
     private bool _use24HourClock;
     private string _selectedTimeZoneId = GameTimeFormatter.DefaultTimeZoneId;
     private TonightSlateLayout _tonightSlateLayout = TonightSlateLayout.FavoriteSpotlight;
+    private ThemeMode _theme = ThemeMode.Dark;
     private string _playerSearch = string.Empty;
     private string _nhlPlayerSearch = string.Empty;
     private bool _isSaving;
@@ -576,6 +606,8 @@ else if (_statusMessage is not null)
             _use24HourClock = settings.Use24HourClock;
             _selectedTimeZoneId = settings.TimeZoneId;
             _tonightSlateLayout = settings.TonightSlateLayout;
+            _theme = settings.Theme;
+            ThemeState.SetTheme(settings.Theme);
 
             _selectedPlayerIds.Clear();
             foreach (var id in settings.FavoritePlayerIds) _selectedPlayerIds.Add(id);
@@ -608,6 +640,25 @@ else if (_statusMessage is not null)
         _statusMessage = null;
     }
 
+    private async Task SetThemeAsync(ThemeMode mode)
+    {
+        _theme = mode;
+        ThemeState.SetTheme(mode);
+        _errorMessage = null;
+        _statusMessage = null;
+
+        if (_currentUserId is > 0)
+        {
+            var res = await SettingsService.SaveThemeAsync(_currentUserId.Value, mode);
+            if (res.TryGetError(out var err))
+            {
+                _errorMessage = err.Description;
+                return;
+            }
+            _statusMessage = $"Theme switched to {mode.DisplayName()} mode.";
+        }
+    }
+
     private async Task SaveAsync()
     {
         _isSaving = true;
@@ -624,7 +675,8 @@ else if (_statusMessage is not null)
                 favoriteSport: SportState.CanAccessNhl ? _favoriteSport : SportKind.Nba,
                 favoriteNhlTeamAbbreviation: _selectedNhlTeam,
                 favoriteNhlPlayerIds: _selectedNhlPlayerIds,
-                tonightSlateLayout: _tonightSlateLayout);
+                tonightSlateLayout: _tonightSlateLayout,
+                theme: _theme);
 
             if (!res.TryGetValue(out var saved))
             {

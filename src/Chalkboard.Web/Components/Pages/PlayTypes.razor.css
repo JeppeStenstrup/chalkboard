@@ -51,9 +51,9 @@
 }
 
 .cb-pt-chip.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-pt-grid {
@@ -139,12 +139,12 @@
 
 .cb-pt-ppp.is-elite {
     background: rgba(22, 163, 74, 0.12);
-    color: #15803d;
+    color: var(--ec-pos-text);
 }
 
 .cb-pt-ppp.is-good {
     background: rgba(2, 132, 199, 0.12);
-    color: #0369a1;
+    color: var(--ec-info-text);
 }
 
 .cb-pt-ppp.is-low {
@@ -155,7 +155,7 @@
 .cb-pt-bar-track {
     height: 7px;
     border-radius: 999px;
-    background: #e2e8f0;
+    background: var(--ec-track-bg);
     overflow: hidden;
 }
 
