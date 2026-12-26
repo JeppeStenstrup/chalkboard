@@ -81,6 +81,8 @@ public sealed class GameEntity
     public int? AwayTeamId { get; set; }
     public string? AwayTeamAbbreviation { get; set; }
     public int? AwayScore { get; set; }
+    public string? HighlightVideoUrl { get; set; }
+    public string? HighlightVideoTitle { get; set; }
 
     public List<PlayByPlayEventEntity> Events { get; set; } = [];
 }

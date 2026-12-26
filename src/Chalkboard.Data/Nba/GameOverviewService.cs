@@ -13,7 +13,9 @@ public sealed record GameListItemDto(
     int AwayScore,
     int HomeScore,
     int EventCount,
-    int ClutchEventCount);
+    int ClutchEventCount,
+    string? HighlightVideoUrl = null,
+    string? HighlightVideoTitle = null);
 
 public sealed record GameOverviewResult(
     GameListItemDto Game,
@@ -90,7 +92,9 @@ public sealed class GameOverviewService(
                     AwayScore: g.AwayScore ?? 0,
                     HomeScore: g.HomeScore ?? 0,
                     EventCount: stat?.Count ?? 0,
-                    ClutchEventCount: stat?.ClutchCount ?? 0);
+                    ClutchEventCount: stat?.ClutchCount ?? 0,
+                    HighlightVideoUrl: g.HighlightVideoUrl,
+                    HighlightVideoTitle: g.HighlightVideoTitle);
             })
             .ToList();
 
@@ -222,7 +226,9 @@ public sealed class GameOverviewService(
             AwayScore: awayFinal,
             HomeScore: homeFinal,
             EventCount: rawEvents.Count,
-            ClutchEventCount: pbpInputs.Count(e => e.IsClutch));
+            ClutchEventCount: pbpInputs.Count(e => e.IsClutch),
+            HighlightVideoUrl: game.HighlightVideoUrl,
+            HighlightVideoTitle: game.HighlightVideoTitle);
 
         GameDnaDto? gameDna = null;
         if (rawEvents.Count > 0)

@@ -340,3 +340,17 @@ internal sealed record TeamDnaStatRecord(
     [property: JsonPropertyName("opp_corner3_fg_pct")] double? OppCorner3FgPct,
     [property: JsonPropertyName("opp_atb3_freq_pct")] double? OppAtb3FreqPct,
     [property: JsonPropertyName("opp_atb3_fg_pct")] double? OppAtb3FgPct);
+
+internal sealed record HighlightsFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("highlights")] List<HighlightVideoRecord> Highlights);
+
+internal sealed record HighlightVideoRecord(
+    [property: JsonPropertyName("video_id")] string VideoId,
+    [property: JsonPropertyName("url")] string Url,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("away_team_abbreviation")] string AwayTeamAbbreviation,
+    [property: JsonPropertyName("home_team_abbreviation")] string HomeTeamAbbreviation,
+    [property: JsonPropertyName("game_date")] string GameDate,
+    [property: JsonPropertyName("is_extended")] bool IsExtended,
+    [property: JsonPropertyName("published_utc")] string? PublishedUtc);

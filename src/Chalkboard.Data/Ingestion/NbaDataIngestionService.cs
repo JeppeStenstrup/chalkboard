@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Chalkboard.Core.Common;
 using Chalkboard.Data.Entities;
@@ -113,6 +114,7 @@ public sealed class NbaDataIngestionService(
                     "injuries" => await IngestInjuriesAsync(fullPath, cancellationToken),
                     "player_passing_stats" => await IngestPlayerPassingStatsAsync(fullPath, cancellationToken),
                     "team_dna" => await IngestTeamDnaStatsAsync(fullPath, cancellationToken),
+                    "highlights" => await IngestHighlightsAsync(fullPath, cancellationToken),
                     _ => Result.Success(0)
                 };
 
@@ -790,6 +792,72 @@ public sealed class NbaDataIngestionService(
         return Result.Success(entities.Count);
     }
 
+    private async Task<Result<int>> IngestHighlightsAsync(
+        string filePath,
+        CancellationToken cancellationToken)
+    {
+        var read = await ReadJsonAsync<HighlightsFile>(filePath, cancellationToken);
+        if (!read.TryGetValue(out var file))
+            return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Highlights", "Failed to read highlights."));
+
+        if (file.Highlights.Count == 0)
+            return Result.Success(0);
+
+        var games = await dbContext.Games.ToListAsync(cancellationToken);
+        if (games.Count == 0)
+            return Result.Success(0);
+
+        var parsedGames = games
+            .Select(g => (
+                Entity: g,
+                HasDate: DateOnly.TryParseExact(g.GameDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d),
+                Date: d))
+            .Where(x => x.HasDate)
+            .ToList();
+
+        var updatedCount = 0;
+        foreach (var h in file.Highlights)
+        {
+            if (string.IsNullOrWhiteSpace(h.Url)
+                || string.IsNullOrWhiteSpace(h.AwayTeamAbbreviation)
+                || string.IsNullOrWhiteSpace(h.HomeTeamAbbreviation)
+                || !DateOnly.TryParseExact(h.GameDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var hlDate))
+            {
+                continue;
+            }
+
+            var match = parsedGames
+                .Where(g =>
+                    string.Equals(g.Entity.AwayTeamAbbreviation, h.AwayTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(g.Entity.HomeTeamAbbreviation, h.HomeTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
+                    && Math.Abs(g.Date.DayNumber - hlDate.DayNumber) <= 1)
+                .OrderBy(g => Math.Abs(g.Date.DayNumber - hlDate.DayNumber))
+                .Select(g => g.Entity)
+                .FirstOrDefault();
+
+            if (match is null)
+                continue;
+
+            var url = h.Url.Trim();
+            if (url.Length > 256) url = url[..256];
+            var title = (h.Title ?? string.Empty).Trim();
+            if (title.Length > 200) title = title[..200];
+
+            if (!string.Equals(match.HighlightVideoUrl, url, StringComparison.Ordinal)
+                || !string.Equals(match.HighlightVideoTitle, title, StringComparison.Ordinal))
+            {
+                match.HighlightVideoUrl = url;
+                match.HighlightVideoTitle = string.IsNullOrWhiteSpace(title) ? null : title;
+                updatedCount++;
+            }
+        }
+
+        if (updatedCount > 0)
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(updatedCount);
+    }
+
     private static int GetDatasetPriority(string dataset) => dataset switch
     {
         "teams" => 1,
@@ -804,6 +872,7 @@ public sealed class NbaDataIngestionService(
         "shots" => 8,
         "pbp" => 9,
         "player_game_logs" => 10,
+        "highlights" => 11,
         _ => 99
     };
 

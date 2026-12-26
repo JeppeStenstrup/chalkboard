@@ -8,6 +8,7 @@ import time
 from .config import ScraperConfig
 from .fetchers import (
     fetch_games_and_pbp,
+    fetch_highlights,
     fetch_injuries,
     fetch_passing_stats,
     fetch_player_stats,
@@ -81,6 +82,17 @@ def run_once(config: ScraperConfig) -> None:
                         )
                 else:
                     fetch_injuries(config, requester, manifest)
+            if "highlights" in config.jobs:
+                if len(config.jobs) > 1:
+                    try:
+                        fetch_highlights(config, requester, manifest)
+                    except Exception as exc:
+                        logger.warning(
+                            "Highlights job failed (%s); continuing with remaining NBA datasets.",
+                            exc,
+                        )
+                else:
+                    fetch_highlights(config, requester, manifest)
     finally:
         # Always persist whatever progress completed so partial runs are resumable.
         sync_state.save(state_path)

@@ -64,8 +64,9 @@ public sealed record AdminObservabilityDashboardDto(
 /// </summary>
 public static class DynamicSchedulePlanner
 {
-    public static readonly IReadOnlyList<string> NbaPartialJobs = ["schedule", "pbp", "player_stats", "injuries"];
+    public static readonly IReadOnlyList<string> NbaPartialJobs = ["schedule", "pbp", "player_stats", "injuries", "highlights"];
     public static readonly IReadOnlyList<string> NbaInjuryJobs = ["injuries", "schedule"];
+    public static readonly IReadOnlyList<string> NbaHighlightJobs = ["highlights"];
     public static readonly IReadOnlyList<string> NhlPartialJobs = ["schedule", "pbp"];
 
     /// <summary>

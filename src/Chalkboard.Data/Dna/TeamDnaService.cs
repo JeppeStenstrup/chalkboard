@@ -35,7 +35,9 @@ public sealed record TonightSlateGameItemDto(
     MatchupDnaClashDto Clash,
     PostGameAutopsyDto? Autopsy,
     int AwayConferenceRank = 0,
-    int HomeConferenceRank = 0);
+    int HomeConferenceRank = 0,
+    string? HighlightVideoUrl = null,
+    string? HighlightVideoTitle = null);
 
 public sealed record TonightSlateDto(
     SportKind Sport,
@@ -74,7 +76,9 @@ public sealed record UnifiedGameDetailDto(
     MatchupDnaClashDto Clash,
     PostGameAutopsyDto? Autopsy,
     int AwayConferenceRank = 0,
-    int HomeConferenceRank = 0);
+    int HomeConferenceRank = 0,
+    string? HighlightVideoUrl = null,
+    string? HighlightVideoTitle = null);
 
 public sealed record TeamDnaEvolutionPointDto(
     string SnapshotDate,
@@ -444,7 +448,9 @@ public sealed class TeamDnaService(
             Clash: clash,
             Autopsy: autopsy,
             AwayConferenceRank: awayRank,
-            HomeConferenceRank: homeRank));
+            HomeConferenceRank: homeRank,
+            HighlightVideoUrl: game?.HighlightVideoUrl,
+            HighlightVideoTitle: game?.HighlightVideoTitle));
     }
 
     private async Task<TonightSlateGameItemDto?> BuildNbaSlateItemAsync(

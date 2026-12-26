@@ -63,7 +63,9 @@ public sealed class NbaScraperRunnerService(
             var (season, targetDir) = ResolveActiveSeasonAndDir(dataRoot);
             var effectiveProxy = !string.IsNullOrWhiteSpace(proxyUrl) ? proxyUrl.Trim() : options.NbaProxyUrl;
             var usesProxy = !string.IsNullOrWhiteSpace(effectiveProxy)
-                && (jobs is null || jobs.Count == 0 || jobs.Any(j => !string.Equals(j, "injuries", StringComparison.OrdinalIgnoreCase)));
+                && (jobs is null || jobs.Count == 0 || jobs.Any(j =>
+                    !string.Equals(j, "injuries", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(j, "highlights", StringComparison.OrdinalIgnoreCase)));
 
             runId = await observability.StartRunAsync("NBA", triggerType, jobs, usesProxy, cancellationToken);
 

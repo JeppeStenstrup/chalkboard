@@ -1,13 +1,16 @@
 @page "/game/{GameId}"
 @page "/games/{GameId}"
 @using System.Globalization
+@using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Court
 @using Chalkboard.Core.Dna
+@using Chalkboard.Core.Features
 @using Chalkboard.Core.Nba
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data
 @using Chalkboard.Data.Dna
+@using Chalkboard.Data.Features
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
 @using Chalkboard.Data.Nhl
@@ -17,6 +20,7 @@
 @inject MatchupBlueprintService BlueprintService
 @inject GameOverviewService GameOverviewService
 @inject NhlAnalyticsService NhlAnalytics
+@inject FeatureFlagCache FeatureFlags
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 @inject IngestionOptions IngestionOptions
@@ -34,7 +38,18 @@
             <CbBadge Variant="@(HeroIsCompleted ? CbVariant.Success : HeroIsLive ? CbVariant.Danger : CbVariant.Info)">
                 @(HeroIsCompleted ? "Game Recap" : HeroIsLive ? "Live Game" : "Game Preview")
             </CbBadge>
-            @if (HasFilmStudy)
+            @if (!string.IsNullOrWhiteSpace(HeroHighlightUrl))
+            {
+                <CbButton Href="@HeroHighlightUrl"
+                          Target="_blank"
+                          rel="noopener noreferrer"
+                          Variant="CbVariant.Warning"
+                          Size="CbSize.Sm"
+                          title="@(HeroHighlightTitle ?? "Watch official NBA highlights on YouTube")">
+                    Watch Highlights ↗
+                </CbButton>
+            }
+            @if (HasFilmStudy && (_isAdmin || FeatureFlags.IsFeatureEnabled(FeatureKeys.AnalyticsFilmStudy)))
             {
                 <CbButton Href="@($"/film-study/{Uri.EscapeDataString(GameId)}")" Variant="CbVariant.Primary" Size="CbSize.Sm">
                     @(_activeSport == SportKind.Nhl ? "Open Film & Replays ↗" : "Open in Film Study ↗")
@@ -788,8 +803,12 @@ else if (HasHeroData)
     private string _activeTab = "recap";
     private string _playTeamScope = "h2h";
     private int _selectedReplayIdx;
+    private bool _isAdmin;
     private bool _loading = true;
     private string? _error;
+
+    private string? HeroHighlightUrl => _detail?.HighlightVideoUrl ?? _nbaOverview?.Game.HighlightVideoUrl;
+    private string? HeroHighlightTitle => _detail?.HighlightVideoTitle ?? _nbaOverview?.Game.HighlightVideoTitle;
 
     private bool HasHeroData => _detail is not null || _nbaOverview is not null || _nbaUpcomingPreview is not null || _nhlDetail is not null;
 
@@ -940,15 +959,16 @@ else if (HasHeroData)
             _error = err.Description;
         }
 
+        int? currentUserId = null;
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            _isAdmin = authState.User.IsInRole(UserRoles.Admin);
+            currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+        }
+
         if (_activeSport == SportKind.Nba)
         {
-            int? currentUserId = null;
-            if (AuthStateTask is not null)
-            {
-                var authState = await AuthStateTask;
-                currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
-            }
-
             if (_detail is null || _detail.IsCompleted)
             {
                 var ovRes = await GameOverviewService.GetGameOverviewAsync(GameId, currentUserId);
