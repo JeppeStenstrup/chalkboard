@@ -186,7 +186,7 @@ else if (_options is not null)
                                 <div>
                                     <dt>Game</dt>
                                     <dd>
-                                        <a class="cb-bref-link" href="@($"/games/{_selectedShot.GameId}")" title="Open game overview">
+                                        <a class="cb-bref-link" href="@($"/game/{_selectedShot.GameId}?sport=nba&from=/shots")" title="Open game recap">
                                             @FormatGameDate(_selectedShot.GameDate) (@_selectedShot.GameId)
                                         </a>
                                     </dd>

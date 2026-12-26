@@ -1,13 +1,22 @@
 ﻿@page "/"
 @page "/today"
+@page "/games"
 @using System.Globalization
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Dna
+@using Chalkboard.Data.Entities
+@using Chalkboard.Data.Ingestion
+@using Chalkboard.Data.Nba
+@using Chalkboard.Data.Nhl
 @using Chalkboard.Web.State
 @inject TeamDnaService DnaService
+@inject GameOverviewService GameOverviewService
+@inject NhlAnalyticsService NhlService
+@inject NbaDataIngestionService NbaIngestion
+@inject NhlDataIngestionService NhlIngestion
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 @inject NavigationManager Navigation
@@ -15,289 +24,600 @@
 <PageTitle>Games — Chalkboard (@SportState.ActiveSport.DisplayName())</PageTitle>
 
 <CbPageHeader Title="@($"{SportState.ActiveSport.DisplayName()} Games")"
-              Subtitle="Team profiles, injury-adjusted projections, key matchups, and post-game recaps.">
+              Subtitle="Daily slate with injury-adjusted projections, full season archive, box scores, and post-game recaps.">
     <Badges>
-        @if (_slate is not null)
+        @if (_mode == GamesBrowseMode.ByDate && _slate is not null)
         {
             <CbBadge Variant="CbVariant.Primary">@_slate.SelectedDate</CbBadge>
             <CbBadge Variant="CbVariant.Neutral">@_slate.Games.Count games</CbBadge>
             <CbBadge Variant="CbVariant.Warning">Favorite: @_slate.FavoriteTeamAbbreviation</CbBadge>
         }
+        else if (_mode == GamesBrowseMode.BrowseAll && _archiveLoaded)
+        {
+            <CbBadge Variant="CbVariant.Info">@ArchiveConcludedCount Concluded</CbBadge>
+            <CbBadge Variant="CbVariant.Success">@ArchiveUpcomingCount Upcoming</CbBadge>
+            <CbBadge Variant="CbVariant.Warning">Favorite: @FavoriteTeamAbbr</CbBadge>
+        }
     </Badges>
+    <Actions>
+        <div class="games-mode-switch" role="tablist" aria-label="Browse mode">
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(_mode == GamesBrowseMode.ByDate)"
+                    class="games-mode-pill @(_mode == GamesBrowseMode.ByDate ? "is-active" : "")"
+                    @onclick="@(() => SwitchModeAsync(GamesBrowseMode.ByDate))">
+                By Date
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(_mode == GamesBrowseMode.BrowseAll)"
+                    class="games-mode-pill @(_mode == GamesBrowseMode.BrowseAll ? "is-active" : "")"
+                    @onclick="@(() => SwitchModeAsync(GamesBrowseMode.BrowseAll))">
+                Browse All
+            </button>
+        </div>
+    </Actions>
 </CbPageHeader>
 
-<div class="tonight-toolbar">
-    <div class="tonight-date-controls">
-        <div class="tonight-date-label">
-            <span>Date</span>
-            <div class="tonight-date-row">
-                <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(-1))">
-                    Prev
-                </CbButton>
-                <input type="date"
-                       class="cb-native-date"
-                       aria-label="Date"
-                       value="@(_slate?.SelectedDate ?? LocalToday)"
-                       @onchange="OnDateChanged" />
-                <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(1))">
-                    Next
-                </CbButton>
-                <CbButton Variant="@(string.Equals(_slate?.SelectedDate, LocalToday, StringComparison.Ordinal) ? CbVariant.Primary : CbVariant.Neutral)"
-                          Size="CbSize.Sm"
-                          OnClick="JumpToToday">
-                    Today
-                </CbButton>
+@if (_mode == GamesBrowseMode.ByDate)
+{
+    <div class="tonight-toolbar">
+        <div class="tonight-date-controls">
+            <div class="tonight-date-label">
+                <span>Date</span>
+                <div class="tonight-date-row">
+                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(-1))">
+                        Prev
+                    </CbButton>
+                    <input type="date"
+                           class="cb-native-date"
+                           aria-label="Date"
+                           value="@(_slate?.SelectedDate ?? LocalToday)"
+                           @onchange="OnDateChanged" />
+                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(1))">
+                        Next
+                    </CbButton>
+                    <CbButton Variant="@(string.Equals(_slate?.SelectedDate, LocalToday, StringComparison.Ordinal) ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="JumpToToday">
+                        Today
+                    </CbButton>
+                </div>
             </div>
+        </div>
+
+        <div class="tonight-layout-toggle" role="group" aria-label="Game list layout">
+            <CbButton Variant="@(_layout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
+                      Size="CbSize.Sm"
+                      OnClick="@(() => _layout = TonightSlateLayout.FavoriteSpotlight)">
+                Favorite First
+            </CbButton>
+            <CbButton Variant="@(_layout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
+                      Size="CbSize.Sm"
+                      OnClick="@(() => _layout = TonightSlateLayout.ChronologicalList)">
+                By Start Time
+            </CbButton>
         </div>
     </div>
 
-    <div class="tonight-layout-toggle" role="group" aria-label="Game list layout">
-        <CbButton Variant="@(_layout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
-                  Size="CbSize.Sm"
-                  OnClick="@(() => _layout = TonightSlateLayout.FavoriteSpotlight)">
-            Favorite First
-        </CbButton>
-        <CbButton Variant="@(_layout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
-                  Size="CbSize.Sm"
-                  OnClick="@(() => _layout = TonightSlateLayout.ChronologicalList)">
-            By Start Time
-        </CbButton>
-    </div>
-</div>
+    @if (_loading)
+    {
+        <CbCard><CbCardBody><p class="tonight-muted">Loading games and matchup projections...</p></CbCardBody></CbCard>
+    }
+    else if (_error is not null)
+    {
+        <CbCallout Variant="CbVariant.Danger" Title="Unable to load games">@_error</CbCallout>
+    }
+    else if (_slate is null || _slate.Games.Count == 0)
+    {
+        var nextActiveDate = _slate?.AvailableDates
+            .Where(d => string.Compare(d, _slate.SelectedDate, StringComparison.Ordinal) > 0)
+            .OrderBy(d => d, StringComparer.Ordinal)
+            .FirstOrDefault()
+            ?? _slate?.AvailableDates.FirstOrDefault();
 
-@if (_loading)
-{
-    <CbCard><CbCardBody><p class="tonight-muted">Loading games and matchup projections...</p></CbCardBody></CbCard>
-}
-else if (_error is not null)
-{
-    <CbCallout Variant="CbVariant.Danger" Title="Unable to load games">@_error</CbCallout>
-}
-else if (_slate is null || _slate.Games.Count == 0)
-{
-    var nextActiveDate = _slate?.AvailableDates
-        .Where(d => string.Compare(d, _slate.SelectedDate, StringComparison.Ordinal) > 0)
-        .OrderBy(d => d, StringComparer.Ordinal)
-        .FirstOrDefault()
-        ?? _slate?.AvailableDates.FirstOrDefault();
-
-    <CbCallout Variant="CbVariant.Info" Title="@($"No games scheduled on {_slate?.SelectedDate ?? LocalToday}")">
-        <span>Use the calendar picker above to choose another date, or run the @(SportState.IsNhl ? "NHL" : "NBA") scraper in <a href="/settings">Settings</a>.</span>
-        @if (!string.IsNullOrWhiteSpace(nextActiveDate))
-        {
-            <div style="margin-top: 0.65rem;">
-                <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@(() => NavigateToDate(nextActiveDate))">
-                    Jump to next game day (@nextActiveDate)
+        <CbCallout Variant="CbVariant.Info" Title="@($"No games scheduled on {_slate?.SelectedDate ?? LocalToday}")">
+            <span>Use the calendar picker above to choose another date, switch to <strong>Browse All</strong>, or run the @(SportState.IsNhl ? "NHL" : "NBA") scraper in <a href="/settings">Settings</a>.</span>
+            <div class="tonight-empty-actions">
+                @if (!string.IsNullOrWhiteSpace(nextActiveDate))
+                {
+                    <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@(() => NavigateToDate(nextActiveDate))">
+                        Jump to next game day (@nextActiveDate)
+                    </CbButton>
+                }
+                <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => SwitchModeAsync(GamesBrowseMode.BrowseAll))">
+                    Browse All Games
                 </CbButton>
             </div>
+        </CbCallout>
+    }
+    else
+    {
+        var favGame = _layout == TonightSlateLayout.FavoriteSpotlight
+            ? _slate.Games.FirstOrDefault(g => g.InvolvesFavoriteTeam)
+            : null;
+
+        var listGames = favGame is not null
+            ? _slate.Games.Where(g => g.GameId != favGame.GameId).ToList()
+            : _slate.Games.ToList();
+
+        @if (favGame is not null)
+        {
+            var pred = favGame.Clash.Prediction;
+            <section class="tonight-spotlight">
+                <div class="tonight-section-label">Your Team — @_slate.FavoriteTeamAbbreviation</div>
+                <a class="tonight-hero-card" href="@BuildGameUrl(favGame.GameId)">
+                    <div class="tonight-hero-top">
+                        <div class="tonight-hero-time">
+                            @if (favGame.IsCompleted)
+                            {
+                                <CbBadge Variant="CbVariant.Success">Final</CbBadge>
+                            }
+                            else if (favGame.IsLive)
+                            {
+                                <CbBadge Variant="CbVariant.Danger">LIVE</CbBadge>
+                            }
+                            else
+                            {
+                                <span class="tonight-clock">@FormatTime(favGame)</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(favGame.Broadcaster))
+                            {
+                                <span class="tonight-tv">@favGame.Broadcaster</span>
+                            }
+                        </div>
+                        <div class="tonight-hero-badges">
+                            <CbBadge Variant="@GetVolatilityVariant(pred.VolatilityScore)">@pred.VolatilityLabel</CbBadge>
+                            @if (favGame.Autopsy is not null)
+                            {
+                                <CbBadge Variant="@(favGame.Autopsy.WasUpset ? CbVariant.Warning : favGame.Autopsy.PredictionCorrect ? CbVariant.Success : CbVariant.Info)">
+                                    @(favGame.Autopsy.WasUpset ? "Upset" : favGame.Autopsy.PredictionCorrect ? "Projected" : "Toss-Up")
+                                </CbBadge>
+                            }
+                            <span class="tonight-open-cta">@(favGame.IsCompleted ? "View Recap →" : "View Matchup →")</span>
+                        </div>
+                    </div>
+
+                    <div class="tonight-hero-matchup">
+                        <div class="tonight-hero-team">
+                            <div class="tonight-team-line">
+                                @if (favGame.AwayConferenceRank > 0) { <span class="tonight-seed">#@favGame.AwayConferenceRank</span> }
+                                <span class="tonight-abbr">@favGame.AwayTeam</span>
+                                <span class="tonight-rec">@favGame.AwayRecord</span>
+                                @if (favGame.AwayIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
+                                @if (favGame.AwayInjuryCount > 0) { <span class="tonight-flag inj">@favGame.AwayInjuryCount INJ</span> }
+                            </div>
+                            <div class="tonight-dna-tagline">@favGame.Clash.AwayDna.SummaryTagline</div>
+                            @if (favGame.AwayScore.HasValue)
+                            {
+                                <div class="tonight-hero-score">@favGame.AwayScore</div>
+                            }
+                        </div>
+
+                        <div class="tonight-hero-center">
+                            <div class="tonight-vs">@@</div>
+                            <div class="tonight-prob-pill">
+                                <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.0}%")</strong>
+                                <span>(@($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit)</span>
+                            </div>
+                            <div class="tonight-mini-bar">
+                                <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>
+                                <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%")"></div>
+                            </div>
+                        </div>
+
+                        <div class="tonight-hero-team right">
+                            <div class="tonight-team-line right">
+                                @if (favGame.HomeInjuryCount > 0) { <span class="tonight-flag inj">@favGame.HomeInjuryCount INJ</span> }
+                                @if (favGame.HomeIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
+                                <span class="tonight-rec">@favGame.HomeRecord</span>
+                                <span class="tonight-abbr">@favGame.HomeTeam</span>
+                                @if (favGame.HomeConferenceRank > 0) { <span class="tonight-seed">#@favGame.HomeConferenceRank</span> }
+                            </div>
+                            <div class="tonight-dna-tagline">@favGame.Clash.HomeDna.SummaryTagline</div>
+                            @if (favGame.HomeScore.HasValue)
+                            {
+                                <div class="tonight-hero-score">@favGame.HomeScore</div>
+                            }
+                        </div>
+                    </div>
+
+                    @if (favGame.Clash.LookOutForAlerts.Count > 0)
+                    {
+                        <div class="tonight-hero-alerts">
+                            @foreach (var alert in favGame.Clash.LookOutForAlerts.Take(2))
+                            {
+                                <div class="tonight-alert-chip">
+                                    <strong>@alert.Title (@alert.AdvantageTeam):</strong> @alert.Detail
+                                </div>
+                            }
+                        </div>
+                    }
+                </a>
+            </section>
         }
-    </CbCallout>
+
+        <section class="tonight-list-section">
+            <div class="tonight-section-label">
+                @(favGame is not null ? "Other Games" : "All Games")
+            </div>
+
+            <div class="tonight-slate-list">
+                @foreach (var g in listGames)
+                {
+                    var pred = g.Clash.Prediction;
+                    var topAlert = g.Clash.LookOutForAlerts.FirstOrDefault();
+                    <a class="tonight-game-row @(g.InvolvesFavoriteTeam ? "is-favorite" : "")" href="@BuildGameUrl(g.GameId)">
+                        <div class="trow-time">
+                            @if (g.IsCompleted)
+                            {
+                                <span class="trow-status final">FINAL</span>
+                            }
+                            else if (g.IsLive)
+                            {
+                                <span class="trow-status live">LIVE</span>
+                            }
+                            else
+                            {
+                                <span class="trow-clock">@FormatTime(g)</span>
+                            }
+                            @if (g.InvolvesFavoriteTeam)
+                            {
+                                <span class="trow-fav-star">FAV</span>
+                            }
+                        </div>
+
+                        <div class="trow-matchup">
+                            <div class="trow-teams">
+                                <span class="trow-team">
+                                    @if (g.AwayConferenceRank > 0) { <span class="tonight-seed">#@g.AwayConferenceRank</span> }
+                                    <strong>@g.AwayTeam</strong>
+                                    <small>@g.AwayRecord</small>
+                                    @if (g.AwayScore.HasValue) { <span class="trow-score">@g.AwayScore</span> }
+                                    @if (g.AwayIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
+                                    @if (g.AwayInjuryCount > 0) { <span class="tonight-flag inj">@g.AwayInjuryCount INJ</span> }
+                                </span>
+                                <span class="trow-at">@@</span>
+                                <span class="trow-team">
+                                    @if (g.HomeConferenceRank > 0) { <span class="tonight-seed">#@g.HomeConferenceRank</span> }
+                                    <strong>@g.HomeTeam</strong>
+                                    <small>@g.HomeRecord</small>
+                                    @if (g.HomeScore.HasValue) { <span class="trow-score">@g.HomeScore</span> }
+                                    @if (g.HomeIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
+                                    @if (g.HomeInjuryCount > 0) { <span class="tonight-flag inj">@g.HomeInjuryCount INJ</span> }
+                                </span>
+                            </div>
+                            <div class="trow-dna">
+                                <span>@g.AwayTeam: @g.Clash.AwayDna.SummaryTagline</span>
+                                <span class="trow-dot">•</span>
+                                <span>@g.HomeTeam: @g.Clash.HomeDna.SummaryTagline</span>
+                            </div>
+                            @if (topAlert is not null)
+                            {
+                                <div class="trow-alert">
+                                    <strong>@topAlert.Title</strong> (@topAlert.AdvantageTeam): @topAlert.Detail
+                                </div>
+                            }
+                        </div>
+
+                        <div class="trow-pred">
+                            <div class="trow-prob">
+                                <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.0}%")</strong>
+                                <small>@($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit</small>
+                            </div>
+                            <div class="trow-mini-bar">
+                                <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>
+                                <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%")"></div>
+                            </div>
+                            <div class="trow-vol">@pred.VolatilityLabel</div>
+                            @if (g.Autopsy is not null)
+                            {
+                                <div class="trow-verdict @(g.Autopsy.WasUpset ? "upset" : g.Autopsy.PredictionCorrect ? "held" : "flip")">
+                                    @(g.Autopsy.WasUpset ? "Upset" : g.Autopsy.PredictionCorrect ? "Projected" : "Toss-Up")
+                                </div>
+                            }
+                        </div>
+                    </a>
+                }
+            </div>
+        </section>
+    }
 }
 else
 {
-    var favGame = _layout == TonightSlateLayout.FavoriteSpotlight
-        ? _slate.Games.FirstOrDefault(g => g.InvolvesFavoriteTeam)
-        : null;
+    <!-- Browse All Mode: sleek full-width archive & upcoming browser -->
+    <div class="archive-toolbar">
+        <div class="archive-toolbar-left">
+            <div class="games-mode-switch" role="tablist" aria-label="Game status">
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(!_isUpcomingView)"
+                        class="games-mode-pill @(!_isUpcomingView ? "is-active" : "")"
+                        @onclick="@(() => SetArchiveView(false))">
+                    Concluded (@ArchiveConcludedCount)
+                </button>
+                <button type="button"
+                        role="tab"
+                        aria-selected="@_isUpcomingView"
+                        class="games-mode-pill @(_isUpcomingView ? "is-active" : "")"
+                        @onclick="@(() => SetArchiveView(true))">
+                    Upcoming (@ArchiveUpcomingCount)
+                </button>
+            </div>
 
-    var listGames = favGame is not null
-        ? _slate.Games.Where(g => g.GameId != favGame.GameId).ToList()
-        : _slate.Games.ToList();
+            <div class="archive-filter-pills">
+                <button type="button"
+                        class="archive-pill @(_favOnly ? "is-active" : "")"
+                        @onclick="ToggleFavoriteOnly">
+                    @FavoriteTeamAbbr Only
+                </button>
 
-    @if (favGame is not null)
-    {
-        var pred = favGame.Clash.Prediction;
-        <section class="tonight-spotlight">
-            <div class="tonight-section-label">Your Team — @_slate.FavoriteTeamAbbreviation</div>
-            <a class="tonight-hero-card" href="@BuildGameUrl(favGame.GameId)">
-                <div class="tonight-hero-top">
-                    <div class="tonight-hero-time">
-                        @if (favGame.IsCompleted)
-                        {
-                            <CbBadge Variant="CbVariant.Success">Final</CbBadge>
-                        }
-                        else if (favGame.IsLive)
-                        {
-                            <CbBadge Variant="CbVariant.Danger">LIVE</CbBadge>
-                        }
-                        else
-                        {
-                            <span class="tonight-clock">@FormatTime(favGame)</span>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(favGame.Broadcaster))
-                        {
-                            <span class="tonight-tv">@favGame.Broadcaster</span>
-                        }
-                    </div>
-                    <div class="tonight-hero-badges">
-                        <CbBadge Variant="@GetVolatilityVariant(pred.VolatilityScore)">@pred.VolatilityLabel</CbBadge>
-                        @if (favGame.Autopsy is not null)
-                        {
-                            <CbBadge Variant="@(favGame.Autopsy.WasUpset ? CbVariant.Warning : favGame.Autopsy.PredictionCorrect ? CbVariant.Success : CbVariant.Info)">
-                                @(favGame.Autopsy.WasUpset ? "Upset" : favGame.Autopsy.PredictionCorrect ? "Projected" : "Toss-Up")
-                            </CbBadge>
-                        }
-                        <span class="tonight-open-cta">@(favGame.IsCompleted ? "View Recap →" : "View Matchup →")</span>
-                    </div>
-                </div>
-
-                <div class="tonight-hero-matchup">
-                    <div class="tonight-hero-team">
-                        <div class="tonight-team-line">
-                            @if (favGame.AwayConferenceRank > 0) { <span class="tonight-seed">#@favGame.AwayConferenceRank</span> }
-                            <span class="tonight-abbr">@favGame.AwayTeam</span>
-                            <span class="tonight-rec">@favGame.AwayRecord</span>
-                            @if (favGame.AwayIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
-                            @if (favGame.AwayInjuryCount > 0) { <span class="tonight-flag inj">@favGame.AwayInjuryCount INJ</span> }
-                        </div>
-                        <div class="tonight-dna-tagline">@favGame.Clash.AwayDna.SummaryTagline</div>
-                        @if (favGame.AwayScore.HasValue)
-                        {
-                            <div class="tonight-hero-score">@favGame.AwayScore</div>
-                        }
-                    </div>
-
-                    <div class="tonight-hero-center">
-                        <div class="tonight-vs">@@</div>
-                        <div class="tonight-prob-pill">
-                            <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.0}%")</strong>
-                            <span>(@($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit)</span>
-                        </div>
-                        <div class="tonight-mini-bar">
-                            <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>
-                            <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%")"></div>
-                        </div>
-                    </div>
-
-                    <div class="tonight-hero-team right">
-                        <div class="tonight-team-line right">
-                            @if (favGame.HomeInjuryCount > 0) { <span class="tonight-flag inj">@favGame.HomeInjuryCount INJ</span> }
-                            @if (favGame.HomeIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
-                            <span class="tonight-rec">@favGame.HomeRecord</span>
-                            <span class="tonight-abbr">@favGame.HomeTeam</span>
-                            @if (favGame.HomeConferenceRank > 0) { <span class="tonight-seed">#@favGame.HomeConferenceRank</span> }
-                        </div>
-                        <div class="tonight-dna-tagline">@favGame.Clash.HomeDna.SummaryTagline</div>
-                        @if (favGame.HomeScore.HasValue)
-                        {
-                            <div class="tonight-hero-score">@favGame.HomeScore</div>
-                        }
-                    </div>
-                </div>
-
-                @if (favGame.Clash.LookOutForAlerts.Count > 0)
+                @if (!_isUpcomingView)
                 {
-                    <div class="tonight-hero-alerts">
-                        @foreach (var alert in favGame.Clash.LookOutForAlerts.Take(2))
+                    <button type="button"
+                            class="archive-pill @(_pbpOnly ? "is-active" : "")"
+                            @onclick="TogglePbpOnly">
+                        Has PBP
+                    </button>
+
+                    @if (!SportState.IsNhl && _seasons.Count > 1)
+                    {
+                        @foreach (var s in _seasons)
                         {
-                            <div class="tonight-alert-chip">
-                                <strong>@alert.Title (@alert.AdvantageTeam):</strong> @alert.Detail
+                            <button type="button"
+                                    class="archive-pill @(string.Equals(_selectedSeason, s, StringComparison.OrdinalIgnoreCase) ? "is-active" : "")"
+                                    @onclick="@(() => SelectSeason(s))">
+                                @s
+                            </button>
+                        }
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="archive-toolbar-right">
+            <input type="search"
+                   class="archive-search-input"
+                   placeholder="Filter team (e.g. @FavoriteTeamAbbr)..."
+                   aria-label="Filter games by team"
+                   value="@_teamFilter"
+                   @oninput="OnTeamFilterInput" />
+        </div>
+    </div>
+
+    @if (_archiveLoading)
+    {
+        <CbCard><CbCardBody><p class="tonight-muted">Loading @(SportState.IsNhl ? "NHL" : "NBA") games archive...</p></CbCardBody></CbCard>
+    }
+    else if (_archiveError is not null)
+    {
+        <CbCallout Variant="CbVariant.Danger" Title="Unable to load games">@_archiveError</CbCallout>
+    }
+    else
+    {
+        var items = FilteredArchiveItems;
+        @if (items.Count == 0)
+        {
+            @if ((_isUpcomingView && ArchiveUpcomingCount == 0) || (!_isUpcomingView && ArchiveConcludedCount == 0))
+            {
+                <CbEmptyState Title="@(_isUpcomingView ? "No upcoming games scheduled yet" : "No concluded games ingested yet")"
+                              Description="Ingest scraped game data or run the scraper from Settings to populate this view.">
+                    <Actions>
+                        <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="IngestNowAsync">
+                            @(_isIngesting ? "Ingesting Data..." : $"Ingest {(SportState.IsNhl ? "NHL" : "NBA")} Data")
+                        </CbButton>
+                    </Actions>
+                </CbEmptyState>
+            }
+            else
+            {
+                <CbCallout Variant="CbVariant.Info" Title="No games match your filters">
+                    <span>Try clearing the team filter or toggling off active filter pills.</span>
+                </CbCallout>
+            }
+        }
+        else
+        {
+            <div class="archive-count-bar">
+                <span>Showing @Math.Min(_archivePageSize, items.Count) of @items.Count games</span>
+            </div>
+
+            <div class="tonight-slate-list">
+                @foreach (var g in items.Take(_archivePageSize))
+                {
+                    <div class="archive-game-row @(g.IsFavorite ? "is-favorite" : "")">
+                        <a class="archive-row-main" href="@BuildGameUrl(g.GameId)">
+                            <div class="trow-time">
+                                @if (g.IsUpcoming)
+                                {
+                                    <span class="trow-clock">@g.DateLabel</span>
+                                    @if (!string.IsNullOrWhiteSpace(g.SubTimeLabel))
+                                    {
+                                        <span class="archive-subtime">@g.SubTimeLabel</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="trow-status final">FINAL</span>
+                                    <span class="archive-subtime">@g.DateLabel</span>
+                                }
+                                @if (g.IsFavorite)
+                                {
+                                    <span class="trow-fav-star">FAV</span>
+                                }
                             </div>
+
+                            <div class="trow-matchup">
+                                <div class="trow-teams">
+                                    <span class="trow-team @(g.AwayWon ? "is-winner" : "")">
+                                        <strong>@g.AwayTeam</strong>
+                                        @if (g.AwayScore.HasValue) { <span class="trow-score">@g.AwayScore</span> }
+                                    </span>
+                                    <span class="trow-at">@@</span>
+                                    <span class="trow-team @(g.HomeWon ? "is-winner" : "")">
+                                        <strong>@g.HomeTeam</strong>
+                                        @if (g.HomeScore.HasValue) { <span class="trow-score">@g.HomeScore</span> }
+                                    </span>
+                                </div>
+                                <div class="archive-meta-row">
+                                    @if (!string.IsNullOrWhiteSpace(g.Season))
+                                    {
+                                        <span class="archive-chip">@g.Season</span>
+                                    }
+                                    @if (g.HasPbp)
+                                    {
+                                        <span class="archive-chip is-pbp">@(g.EventCount > 0 ? $"{g.EventCount} PBP" : "PBP")</span>
+                                    }
+                                    else if (!g.IsUpcoming)
+                                    {
+                                        <span class="archive-chip">Box score</span>
+                                    }
+                                    @if (g.ClutchEventCount > 0)
+                                    {
+                                        <span class="archive-chip is-clutch">@g.ClutchEventCount clutch</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(g.Broadcaster))
+                                    {
+                                        <span class="archive-chip">@g.Broadcaster</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(g.ArenaLabel))
+                                    {
+                                        <span class="archive-chip">@g.ArenaLabel</span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="archive-row-cta">
+                                <span class="tonight-open-cta">@(g.IsUpcoming ? "View Matchup →" : "View Recap →")</span>
+                            </div>
+                        </a>
+
+                        @if (g.HasPbp && !g.IsUpcoming)
+                        {
+                            <a class="archive-film-btn"
+                               href="@($"/film-study/{Uri.EscapeDataString(g.GameId)}")"
+                               title="Open in Film Study">
+                                Film ↗
+                            </a>
                         }
                     </div>
                 }
-            </a>
-        </section>
-    }
+            </div>
 
-    <section class="tonight-list-section">
-        <div class="tonight-section-label">
-            @(favGame is not null ? "Other Games" : "All Games")
-        </div>
-
-        <div class="tonight-slate-list">
-            @foreach (var g in listGames)
+            @if (items.Count > _archivePageSize)
             {
-                var pred = g.Clash.Prediction;
-                var topAlert = g.Clash.LookOutForAlerts.FirstOrDefault();
-                <a class="tonight-game-row @(g.InvolvesFavoriteTeam ? "is-favorite" : "")" href="@BuildGameUrl(g.GameId)">
-                    <div class="trow-time">
-                        @if (g.IsCompleted)
-                        {
-                            <span class="trow-status final">FINAL</span>
-                        }
-                        else if (g.IsLive)
-                        {
-                            <span class="trow-status live">LIVE</span>
-                        }
-                        else
-                        {
-                            <span class="trow-clock">@FormatTime(g)</span>
-                        }
-                        @if (g.InvolvesFavoriteTeam)
-                        {
-                            <span class="trow-fav-star">FAV</span>
-                        }
-                    </div>
-
-                    <div class="trow-matchup">
-                        <div class="trow-teams">
-                            <span class="trow-team">
-                                @if (g.AwayConferenceRank > 0) { <span class="tonight-seed">#@g.AwayConferenceRank</span> }
-                                <strong>@g.AwayTeam</strong>
-                                <small>@g.AwayRecord</small>
-                                @if (g.AwayScore.HasValue) { <span class="trow-score">@g.AwayScore</span> }
-                                @if (g.AwayIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
-                                @if (g.AwayInjuryCount > 0) { <span class="tonight-flag inj">@g.AwayInjuryCount INJ</span> }
-                            </span>
-                            <span class="trow-at">@@</span>
-                            <span class="trow-team">
-                                @if (g.HomeConferenceRank > 0) { <span class="tonight-seed">#@g.HomeConferenceRank</span> }
-                                <strong>@g.HomeTeam</strong>
-                                <small>@g.HomeRecord</small>
-                                @if (g.HomeScore.HasValue) { <span class="trow-score">@g.HomeScore</span> }
-                                @if (g.HomeIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
-                                @if (g.HomeInjuryCount > 0) { <span class="tonight-flag inj">@g.HomeInjuryCount INJ</span> }
-                            </span>
-                        </div>
-                        <div class="trow-dna">
-                            <span>@g.AwayTeam: @g.Clash.AwayDna.SummaryTagline</span>
-                            <span class="trow-dot">•</span>
-                            <span>@g.HomeTeam: @g.Clash.HomeDna.SummaryTagline</span>
-                        </div>
-                        @if (topAlert is not null)
-                        {
-                            <div class="trow-alert">
-                                <strong>@topAlert.Title</strong> (@topAlert.AdvantageTeam): @topAlert.Detail
-                            </div>
-                        }
-                    </div>
-
-                    <div class="trow-pred">
-                        <div class="trow-prob">
-                            <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.0}%")</strong>
-                            <small>@($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit</small>
-                        </div>
-                        <div class="trow-mini-bar">
-                            <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>
-                            <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%")"></div>
-                        </div>
-                        <div class="trow-vol">@pred.VolatilityLabel</div>
-                        @if (g.Autopsy is not null)
-                        {
-                            <div class="trow-verdict @(g.Autopsy.WasUpset ? "upset" : g.Autopsy.PredictionCorrect ? "held" : "flip")">
-                                @(g.Autopsy.WasUpset ? "Upset" : g.Autopsy.PredictionCorrect ? "Projected" : "Toss-Up")
-                            </div>
-                        }
-                    </div>
-                </a>
+                <div class="archive-load-more">
+                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => _archivePageSize += 50)">
+                        Show more (@(items.Count - _archivePageSize) remaining)
+                    </CbButton>
+                </div>
             }
-        </div>
-    </section>
+        }
+    }
 }
 
 @code {
-    [SupplyParameterFromQuery(Name = "date")]
-    public string? DateQuery { get; set; }
+    private enum GamesBrowseMode
+    {
+        ByDate,
+        BrowseAll
+    }
 
+    private sealed record ArchiveGameRow(
+        string GameId,
+        string AwayTeam,
+        string HomeTeam,
+        int? AwayScore,
+        int? HomeScore,
+        string DateLabel,
+        string? SubTimeLabel,
+        string? Season,
+        bool IsUpcoming,
+        bool HasPbp,
+        int EventCount,
+        int ClutchEventCount,
+        string? Broadcaster,
+        string? ArenaLabel,
+        bool IsFavorite)
+    {
+        public bool AwayWon => !IsUpcoming && AwayScore.HasValue && HomeScore.HasValue && AwayScore > HomeScore;
+        public bool HomeWon => !IsUpcoming && AwayScore.HasValue && HomeScore.HasValue && HomeScore > AwayScore;
+    }
+
+    [SupplyParameterFromQuery(Name = "date")] public string? DateQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "mode")] public string? ModeQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "season")] public string? SeasonQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "fav")] public bool? FavQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "pbp")] public bool? PbpQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? SearchQuery { get; set; }
+
+    private GamesBrowseMode _mode = GamesBrowseMode.ByDate;
+
+    // By Date state
     private TonightSlateDto? _slate;
     private TonightSlateLayout _layout;
     private bool _loading = true;
     private string? _error;
 
+    // Browse All state
+    private bool _archiveLoaded;
+    private bool _archiveLoading;
+    private string? _archiveError;
+    private bool _isUpcomingView;
+    private bool _favOnly;
+    private bool _pbpOnly;
+    private string _selectedSeason = "All";
+    private string _teamFilter = string.Empty;
+    private int _archivePageSize = 50;
+    private bool _isIngesting;
+
+    private IReadOnlyList<GameListItemDto> _nbaConcluded = [];
+    private IReadOnlyList<UpcomingGameDto> _nbaUpcoming = [];
+    private IReadOnlyList<NhlGameEntity> _nhlConcluded = [];
+    private IReadOnlyList<NhlGameEntity> _nhlUpcoming = [];
+    private IReadOnlySet<string> _nhlPbpIds = new HashSet<string>();
+    private List<string> _seasons = ["All"];
+
+    private string FavoriteTeamAbbr => SportState.IsNhl
+        ? Preferences.DefaultNhlTeamAbbreviation
+        : Preferences.DefaultTeamAbbreviation;
+
+    private int ArchiveConcludedCount => SportState.IsNhl ? _nhlConcluded.Count : _nbaConcluded.Count;
+    private int ArchiveUpcomingCount => SportState.IsNhl ? _nhlUpcoming.Count : _nbaUpcoming.Count;
+
     protected override async Task OnParametersSetAsync()
     {
         _layout = Preferences.TonightSlateLayout;
-        await LoadSlateAsync();
+
+        var hasArchiveParams = string.Equals(ModeQuery, "all", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(ViewQuery)
+            || !string.IsNullOrWhiteSpace(SeasonQuery)
+            || FavQuery.HasValue
+            || PbpQuery.HasValue
+            || !string.IsNullOrWhiteSpace(SearchQuery);
+
+        _mode = hasArchiveParams ? GamesBrowseMode.BrowseAll : GamesBrowseMode.ByDate;
+
+        if (!string.IsNullOrWhiteSpace(ViewQuery))
+            _isUpcomingView = string.Equals(ViewQuery.Trim(), "upcoming", StringComparison.OrdinalIgnoreCase);
+        if (FavQuery.HasValue)
+            _favOnly = FavQuery.Value;
+        if (PbpQuery.HasValue)
+            _pbpOnly = PbpQuery.Value;
+        if (!string.IsNullOrWhiteSpace(SeasonQuery))
+            _selectedSeason = SeasonQuery.Trim();
+        if (SearchQuery is not null)
+            _teamFilter = SearchQuery.Trim();
+
+        if (_mode == GamesBrowseMode.ByDate)
+        {
+            await LoadSlateAsync();
+        }
+        else if (!_archiveLoaded)
+        {
+            await LoadArchiveAsync();
+        }
     }
 
     private async Task LoadSlateAsync()
@@ -315,6 +635,256 @@ else
             _error = res.TryGetError(out var err) ? err.Description : "Failed to load games.";
         }
         _loading = false;
+    }
+
+    private async Task LoadArchiveAsync()
+    {
+        _archiveLoading = true;
+        _archiveError = null;
+        try
+        {
+            if (SportState.IsNhl)
+            {
+                var res = await NhlService.GetGamesListAsync();
+                if (res.TryGetValue(out var data))
+                {
+                    _nhlConcluded = data.Concluded;
+                    _nhlUpcoming = data.Upcoming;
+                    _nhlPbpIds = data.PbpGameIds;
+                }
+                else
+                {
+                    _archiveError = res.TryGetError(out var err) ? err.Description : "Failed to load NHL games.";
+                }
+            }
+            else
+            {
+                var res = await GameOverviewService.GetGamesAsync();
+                if (!res.TryGetValue(out var games))
+                {
+                    _archiveError = res.TryGetError(out var err) ? err.Description : "Failed to load NBA games.";
+                    return;
+                }
+
+                _nbaConcluded = games;
+                _seasons = ["All", .. games.Select(g => g.Season).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(s => s)];
+                if (!_seasons.Any(s => string.Equals(s, _selectedSeason, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _selectedSeason = "All";
+                }
+
+                var upRes = await GameOverviewService.GetUpcomingGamesAsync();
+                _nbaUpcoming = upRes.TryGetValue(out var upcoming) ? upcoming : [];
+            }
+
+            _archiveLoaded = true;
+        }
+        finally
+        {
+            _archiveLoading = false;
+        }
+    }
+
+    private List<ArchiveGameRow> FilteredArchiveItems
+    {
+        get
+        {
+            IEnumerable<ArchiveGameRow> rows;
+            var fav = FavoriteTeamAbbr;
+
+            if (SportState.IsNhl)
+            {
+                rows = _isUpcomingView
+                    ? _nhlUpcoming.Select(g => new ArchiveGameRow(
+                        g.GameId,
+                        g.AwayTeamAbbreviation,
+                        g.HomeTeamAbbreviation,
+                        null,
+                        null,
+                        GameTimeFormatter.FormatGameDate(g.GameTimeUtc, g.GameDate, Preferences.TimeZoneId),
+                        GameTimeFormatter.FormatTipoff(g.GameTimeUtc, g.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock),
+                        null,
+                        IsUpcoming: true,
+                        HasPbp: false,
+                        EventCount: 0,
+                        ClutchEventCount: 0,
+                        Broadcaster: null,
+                        ArenaLabel: g.ArenaName,
+                        IsFavorite: IsTeamMatch(g.AwayTeamAbbreviation, fav) || IsTeamMatch(g.HomeTeamAbbreviation, fav)))
+                    : _nhlConcluded.Select(g => new ArchiveGameRow(
+                        g.GameId,
+                        g.AwayTeamAbbreviation,
+                        g.HomeTeamAbbreviation,
+                        g.AwayScore,
+                        g.HomeScore,
+                        GameTimeFormatter.FormatGameDate(g.GameTimeUtc, g.GameDate, Preferences.TimeZoneId),
+                        null,
+                        null,
+                        IsUpcoming: false,
+                        HasPbp: _nhlPbpIds.Contains(g.GameId),
+                        EventCount: 0,
+                        ClutchEventCount: 0,
+                        Broadcaster: null,
+                        ArenaLabel: null,
+                        IsFavorite: IsTeamMatch(g.AwayTeamAbbreviation, fav) || IsTeamMatch(g.HomeTeamAbbreviation, fav)));
+            }
+            else
+            {
+                rows = _isUpcomingView
+                    ? _nbaUpcoming.Select(u => new ArchiveGameRow(
+                        u.GameId,
+                        u.AwayTeamAbbreviation,
+                        u.HomeTeamAbbreviation,
+                        null,
+                        null,
+                        GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId),
+                        GameTimeFormatter.FormatTipoff(u.GameTimeUtc, u.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock),
+                        u.Season,
+                        IsUpcoming: true,
+                        HasPbp: false,
+                        EventCount: 0,
+                        ClutchEventCount: 0,
+                        Broadcaster: u.Broadcaster,
+                        ArenaLabel: u.ArenaCity,
+                        IsFavorite: IsTeamMatch(u.AwayTeamAbbreviation, fav) || IsTeamMatch(u.HomeTeamAbbreviation, fav)))
+                    : _nbaConcluded.Select(g => new ArchiveGameRow(
+                        g.GameId,
+                        g.AwayTeamAbbreviation,
+                        g.HomeTeamAbbreviation,
+                        g.AwayScore,
+                        g.HomeScore,
+                        g.GameDate,
+                        null,
+                        g.Season,
+                        IsUpcoming: false,
+                        HasPbp: g.EventCount > 0,
+                        EventCount: g.EventCount,
+                        ClutchEventCount: g.ClutchEventCount,
+                        Broadcaster: null,
+                        ArenaLabel: null,
+                        IsFavorite: IsTeamMatch(g.AwayTeamAbbreviation, fav) || IsTeamMatch(g.HomeTeamAbbreviation, fav)));
+            }
+
+            if (_favOnly)
+                rows = rows.Where(r => r.IsFavorite);
+
+            if (!_isUpcomingView && _pbpOnly)
+                rows = rows.Where(r => r.HasPbp);
+
+            if (!_isUpcomingView && !SportState.IsNhl && !string.Equals(_selectedSeason, "All", StringComparison.OrdinalIgnoreCase))
+                rows = rows.Where(r => string.Equals(r.Season, _selectedSeason, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrWhiteSpace(_teamFilter))
+            {
+                var q = _teamFilter.Trim();
+                rows = rows.Where(r =>
+                    r.AwayTeam.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || r.HomeTeam.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || r.DateLabel.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return rows.ToList();
+        }
+    }
+
+    private async Task SwitchModeAsync(GamesBrowseMode next)
+    {
+        if (_mode == next) return;
+        _mode = next;
+        _archivePageSize = 50;
+
+        if (_mode == GamesBrowseMode.BrowseAll)
+        {
+            if (!_archiveLoaded)
+                await LoadArchiveAsync();
+            SyncArchiveUrl(replace: false);
+        }
+        else
+        {
+            var target = !string.IsNullOrWhiteSpace(_slate?.SelectedDate)
+                ? $"/?date={Uri.EscapeDataString(_slate.SelectedDate)}"
+                : "/";
+            Navigation.NavigateTo(target);
+        }
+    }
+
+    private void SetArchiveView(bool upcoming)
+    {
+        _isUpcomingView = upcoming;
+        _archivePageSize = 50;
+        SyncArchiveUrl(replace: true);
+    }
+
+    private void ToggleFavoriteOnly()
+    {
+        _favOnly = !_favOnly;
+        _archivePageSize = 50;
+        SyncArchiveUrl(replace: true);
+    }
+
+    private void TogglePbpOnly()
+    {
+        _pbpOnly = !_pbpOnly;
+        _archivePageSize = 50;
+        SyncArchiveUrl(replace: true);
+    }
+
+    private void SelectSeason(string season)
+    {
+        _selectedSeason = season;
+        _archivePageSize = 50;
+        SyncArchiveUrl(replace: true);
+    }
+
+    private void OnTeamFilterInput(ChangeEventArgs e)
+    {
+        _teamFilter = e.Value?.ToString() ?? string.Empty;
+        _archivePageSize = 50;
+    }
+
+    private void SyncArchiveUrl(bool replace)
+    {
+        var qs = new List<string> { "mode=all" };
+        if (_isUpcomingView) qs.Add("view=upcoming");
+        if (_favOnly) qs.Add("fav=true");
+        if (!_isUpcomingView && _pbpOnly) qs.Add("pbp=true");
+        if (!_isUpcomingView && !SportState.IsNhl && !string.Equals(_selectedSeason, "All", StringComparison.OrdinalIgnoreCase))
+            qs.Add($"season={Uri.EscapeDataString(_selectedSeason)}");
+        if (!string.IsNullOrWhiteSpace(_teamFilter))
+            qs.Add($"q={Uri.EscapeDataString(_teamFilter.Trim())}");
+
+        var target = $"/?{string.Join("&", qs)}";
+        var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (!string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo(target, replace: replace);
+        }
+    }
+
+    private async Task IngestNowAsync()
+    {
+        _isIngesting = true;
+        _archiveError = null;
+        try
+        {
+            if (SportState.IsNhl)
+            {
+                var res = await NhlIngestion.IngestAsync();
+                if (res.TryGetError(out var err)) { _archiveError = err.Description; return; }
+            }
+            else
+            {
+                var res = await NbaIngestion.IngestAsync();
+                if (res.TryGetError(out var err)) { _archiveError = err.Description; return; }
+            }
+
+            _archiveLoaded = false;
+            await LoadArchiveAsync();
+        }
+        finally
+        {
+            _isIngesting = false;
+        }
     }
 
     private string LocalToday => TimeZoneInfo.ConvertTime(
@@ -354,6 +924,9 @@ else
 
     private string FormatTime(TonightSlateGameItemDto g) =>
         GameTimeFormatter.FormatTipoff(g.GameTimeUtc, g.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock);
+
+    private static bool IsTeamMatch(string abbr, string fav) =>
+        string.Equals(abbr, fav, StringComparison.OrdinalIgnoreCase);
 
     private static CbVariant GetVolatilityVariant(double score) =>
         score >= 65 ? CbVariant.Warning : score >= 45 ? CbVariant.Info : CbVariant.Success;

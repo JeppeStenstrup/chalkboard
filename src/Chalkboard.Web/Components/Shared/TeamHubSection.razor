@@ -113,7 +113,7 @@
                 <div class="cb-hub-subblock">
                     <div class="cb-hub-subblock-head">
                         <span class="cb-hub-eyebrow">Top Performers — Last Game</span>
-                        <a class="cb-hub-lg-link" href="@($"/games/{lg.GameId}")">View Game Breakdown ↗</a>
+                        <a class="cb-hub-lg-link" href="@($"/game/{lg.GameId}?sport=nba")">View Game Breakdown ↗</a>
                     </div>
                     <div class="cb-hub-mini-cards">
                         @foreach (var perf in lg.TopPerformers)
@@ -197,7 +197,7 @@
 
                                 if (g.HasGameDetail)
                                 {
-                                    <a href="@($"/games/{g.GameId}")" class="cb-svg-bar-link">
+                                    <a href="@($"/game/{g.GameId}?sport=nba")" class="cb-svg-bar-link">
                                         <title>@g.Tooltip</title>
                                         <rect x="@x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
                                               y="@y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"

@@ -413,6 +413,221 @@
     margin: 0;
 }
 
+.tonight-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ec-spacing-2, 0.5rem);
+    margin-top: 0.65rem;
+}
+
+/* Segmented Mode Switcher (By Date / Browse All & Concluded / Upcoming) */
+.games-mode-switch {
+    display: inline-flex;
+    padding: 0.2rem;
+    border-radius: var(--ec-radius-full, 9999px);
+    background: var(--ec-bg-subtle, #f1f5f9);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    gap: 0.2rem;
+}
+
+.games-mode-pill {
+    border: none;
+    background: transparent;
+    color: var(--ec-text-secondary, #475569);
+    font-family: var(--ec-font-family);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    font-weight: var(--ec-font-weight-bold, 700);
+    padding: 0.35rem 0.85rem;
+    border-radius: var(--ec-radius-full, 9999px);
+    cursor: pointer;
+    transition: background-color var(--ec-transition), color var(--ec-transition), box-shadow var(--ec-transition);
+}
+
+.games-mode-pill:hover:not(.is-active) {
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.games-mode-pill.is-active {
+    background: var(--ec-bg-surface, #ffffff);
+    color: var(--ec-primary, #4f46e5);
+    box-shadow: var(--ec-shadow-xs);
+}
+
+/* Browse All Toolbar & Filters */
+.archive-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--ec-spacing-3, 0.75rem);
+    margin: var(--ec-spacing-4, 1rem) 0 var(--ec-spacing-4, 1rem);
+}
+
+.archive-toolbar-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ec-spacing-3, 0.75rem);
+}
+
+.archive-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.archive-pill {
+    border: 1px solid var(--ec-border, #cbd5e1);
+    background: var(--ec-bg-surface, #ffffff);
+    color: var(--ec-text-secondary, #475569);
+    font-family: var(--ec-font-family);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    font-weight: var(--ec-font-weight-semibold, 600);
+    padding: 0.32rem 0.72rem;
+    border-radius: var(--ec-radius-full, 9999px);
+    cursor: pointer;
+    transition: background-color var(--ec-transition), border-color var(--ec-transition), color var(--ec-transition);
+}
+
+.archive-pill:hover:not(.is-active) {
+    border-color: var(--ec-primary-border, #c7d2fe);
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.archive-pill.is-active {
+    background: var(--ec-primary, #4f46e5);
+    border-color: var(--ec-primary, #4f46e5);
+    color: #ffffff;
+}
+
+.archive-search-input {
+    height: 34px;
+    min-width: 210px;
+    padding: 0 0.75rem;
+    border-radius: var(--ec-radius-md, 8px);
+    border: 1px solid var(--ec-input-border, #cbd5e1);
+    background: var(--ec-input-bg, #ffffff);
+    color: var(--ec-text-primary, #0f172a);
+    font-family: var(--ec-font-family);
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    box-shadow: var(--ec-shadow-xs);
+}
+
+.archive-search-input:focus {
+    outline: none;
+    border-color: var(--ec-primary, #4f46e5);
+}
+
+.archive-count-bar {
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    font-weight: var(--ec-font-weight-semibold, 600);
+    color: var(--ec-text-muted, #64748b);
+    margin-bottom: var(--ec-spacing-2, 0.5rem);
+}
+
+.archive-game-row {
+    display: flex;
+    align-items: stretch;
+    border-radius: var(--ec-radius-lg, 12px);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    background: var(--ec-bg-surface, #ffffff);
+    box-shadow: var(--ec-shadow-xs);
+    overflow: hidden;
+    transition: transform var(--ec-transition), border-color var(--ec-transition), box-shadow var(--ec-transition);
+}
+
+.archive-game-row:hover {
+    transform: translateY(-1px);
+    border-color: var(--ec-primary-border, #c7d2fe);
+    box-shadow: var(--ec-shadow-sm);
+    background: var(--ec-bg-hover, #f8fafc);
+}
+
+.archive-game-row.is-favorite {
+    border-left: 4px solid var(--ec-warning, #d97706);
+    background: var(--ec-warning-subtle, #fffbeb);
+}
+
+.archive-row-main {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 125px 1fr auto;
+    align-items: center;
+    gap: var(--ec-spacing-4, 1rem);
+    padding: 0.85rem 1.1rem;
+    color: var(--ec-text-primary, #0f172a);
+    text-decoration: none;
+}
+
+.archive-subtime {
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-muted, #64748b);
+    font-variant-numeric: tabular-nums;
+}
+
+.trow-team.is-winner strong,
+.trow-team.is-winner .trow-score {
+    color: var(--ec-primary, #4f46e5);
+}
+
+.archive-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.1rem;
+}
+
+.archive-chip {
+    font-size: 0.7rem;
+    font-weight: var(--ec-font-weight-semibold, 600);
+    padding: 0.1rem 0.48rem;
+    border-radius: var(--ec-radius-sm, 6px);
+    background: var(--ec-bg-subtle, #f1f5f9);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    color: var(--ec-text-secondary, #475569);
+}
+
+.archive-chip.is-pbp {
+    background: var(--ec-primary-subtle, #eef2ff);
+    border-color: var(--ec-primary-border, #c7d2fe);
+    color: var(--ec-primary, #4f46e5);
+}
+
+.archive-chip.is-clutch {
+    background: var(--ec-warning-subtle, #fffbeb);
+    border-color: var(--ec-warning-border, #fde68a);
+    color: var(--ec-warning-text, #b45309);
+}
+
+.archive-row-cta {
+    white-space: nowrap;
+}
+
+.archive-film-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.95rem;
+    border-left: 1px solid var(--ec-border, #e2e8f0);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    font-weight: var(--ec-font-weight-bold, 700);
+    color: var(--ec-primary, #4f46e5);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color var(--ec-transition);
+}
+
+.archive-film-btn:hover {
+    background: var(--ec-primary-subtle, #eef2ff);
+}
+
+.archive-load-more {
+    display: flex;
+    justify-content: center;
+    margin-top: var(--ec-spacing-4, 1rem);
+}
+
 @media (max-width: 820px) {
     .tonight-hero-matchup {
         grid-template-columns: 1fr;
@@ -422,7 +637,8 @@
         text-align: left;
         justify-content: flex-start;
     }
-    .tonight-game-row {
+    .tonight-game-row,
+    .archive-row-main {
         grid-template-columns: 1fr;
     }
     .trow-pred {
