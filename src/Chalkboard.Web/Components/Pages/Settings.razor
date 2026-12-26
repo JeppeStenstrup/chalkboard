@@ -1,4 +1,5 @@
 @page "/settings"
+@using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
@@ -280,6 +281,7 @@ else if (_statusMessage is not null)
     </CbCard>
 
     <!-- NBA Scraper & Ingestion -->
+    <AuthorizeView Roles="@UserRoles.Admin">
     <CbCard>
         <CbCardHeader Title="NBA Data Scraper &amp; Ingestion" />
         <CbCardBody>
@@ -320,6 +322,7 @@ else if (_statusMessage is not null)
             }
         </CbCardBody>
     </CbCard>
+    </AuthorizeView>
     }
     else if (_activeTab == SettingsTab.Nhl)
     {
@@ -414,6 +417,7 @@ else if (_statusMessage is not null)
     </CbCard>
 
     <!-- NHL Scraper & Ingestion -->
+    <AuthorizeView Roles="@UserRoles.Admin">
     <CbCard>
         <CbCardHeader Title="NHL Data Scraper &amp; Ingestion" />
         <CbCardBody>
@@ -454,6 +458,7 @@ else if (_statusMessage is not null)
             }
         </CbCardBody>
     </CbCard>
+    </AuthorizeView>
     }
 </div>
 
