@@ -29,11 +29,22 @@
         </CbBadge>
     </Badges>
     <Actions>
-        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isLoading" OnClick="@LoadAsync">
+        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@(_isLoading || _isBusy)" OnClick="@(() => LoadAsync(clearMessages: true))">
             @(_isLoading ? "Refreshing..." : "Refresh")
         </CbButton>
     </Actions>
 </CbPageHeader>
+
+@if (_activeOperation is not null)
+{
+    <CbCallout Variant="CbVariant.Info" Title="@_activeOperation">
+        <span>Scraper is running. This can take a couple of minutes for a full sync...</span>
+        @if (_liveLogs.Count > 0)
+        {
+            <pre class="cb-admin-log">@string.Join("\n", _liveLogs)</pre>
+        }
+    </CbCallout>
+}
 
 @if (_errorMessage is not null)
 {
@@ -207,15 +218,20 @@ else
     private int? _currentUserId;
     private bool _isLoading;
     private bool _isBusy;
+    private string? _activeOperation;
+    private readonly List<string> _liveLogs = [];
     private string? _statusMessage;
     private string? _errorMessage;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
-    private async Task LoadAsync()
+    private async Task LoadAsync(bool clearMessages = true)
     {
         _isLoading = true;
-        _errorMessage = null;
+        if (clearMessages)
+        {
+            _errorMessage = null;
+        }
         try
         {
             if (AuthStateTask is not null)
@@ -253,10 +269,14 @@ else
             else
                 _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to update user role.";
         }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
         finally
         {
             _isBusy = false;
-            await LoadAsync();
+            await LoadAsync(clearMessages: false);
         }
     }
 
@@ -350,16 +370,31 @@ else
         </CbCard>
     };
 
+    private void AppendLiveLog(string line)
+    {
+        _ = InvokeAsync(() =>
+        {
+            _liveLogs.Add(line);
+            if (_liveLogs.Count > 30)
+                _liveLogs.RemoveAt(0);
+            StateHasChanged();
+        });
+    }
+
     private async Task TriggerNbaAsync(string trigger, IReadOnlyList<string>? jobs, bool force)
     {
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
+        _activeOperation = $"Running NBA {trigger}...";
+        _liveLogs.Clear();
+        StateHasChanged();
         try
         {
             var res = await NbaRunner.RunScraperAndIngestAsync(
                 forceIngest: force,
                 maxGames: 10,
+                onOutputLine: AppendLiveLog,
                 jobs: jobs,
                 delaySeconds: jobs is null ? 1.2 : 0.9,
                 triggerType: trigger);
@@ -369,10 +404,15 @@ else
             else
                 _errorMessage = res.TryGetError(out var err) ? err.Description : "NBA run failed.";
         }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
         finally
         {
             _isBusy = false;
-            await LoadAsync();
+            _activeOperation = null;
+            await LoadAsync(clearMessages: false);
         }
     }
 
@@ -381,11 +421,15 @@ else
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
+        _activeOperation = $"Running NHL {trigger}...";
+        _liveLogs.Clear();
+        StateHasChanged();
         try
         {
             var res = await NhlRunner.RunScraperAndIngestAsync(
                 forceIngest: force,
                 maxGames: 10,
+                onOutputLine: AppendLiveLog,
                 jobs: jobs,
                 delaySeconds: 0.6,
                 triggerType: trigger);
@@ -395,10 +439,15 @@ else
             else
                 _errorMessage = res.TryGetError(out var err) ? err.Description : "NHL run failed.";
         }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
         finally
         {
             _isBusy = false;
-            await LoadAsync();
+            _activeOperation = null;
+            await LoadAsync(clearMessages: false);
         }
     }
 
@@ -412,10 +461,14 @@ else
             await Observability.SetAutoSchedulePausedAsync(sport, pause);
             _statusMessage = $"{sport} auto-scheduler {(pause ? "paused" : "resumed")}.";
         }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
         finally
         {
             _isBusy = false;
-            await LoadAsync();
+            await LoadAsync(clearMessages: false);
         }
     }
 
