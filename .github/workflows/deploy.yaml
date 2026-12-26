@@ -19,99 +19,85 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to Oracle VPS
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, arm64, oracle-vps]
     steps:
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          port: 22
-          envs: POSTGRES_PASSWORD,CHALKBOARD_NBA_PROXY,CHALKBOARD_INGEST_API_KEY,FORCE_REBUILD
-          script: |
-            set -euo pipefail
-            cd ~/Chalkboard
-
-            PREV_COMMIT=$(git rev-parse HEAD 2>/dev/null || echo "")
-
-            echo "=== Pulling latest changes from main ==="
-            git fetch origin main
-            NEW_COMMIT=$(git rev-parse origin/main)
-
-            DEPLOY_WEB=false
-            DEPLOY_WORKER=false
-
-            if [ "${FORCE_REBUILD:-false}" = "true" ] || [ -z "$PREV_COMMIT" ] || [ "$PREV_COMMIT" = "$NEW_COMMIT" ]; then
-              DEPLOY_WEB=true
-              DEPLOY_WORKER=true
-            else
-              CHANGED_FILES=$(git diff --name-only "$PREV_COMMIT" "$NEW_COMMIT")
-
-              if echo "$CHANGED_FILES" | grep -Eq '^(src/Chalkboard\.(Core|Data|Components|ServiceDefaults|Web)/|scraper/|Directory\.Packages\.props$|Chalkboard\.slnx$|deploy/Dockerfile\.web$|deploy/docker-compose\.yml$)'; then
-                DEPLOY_WEB=true
-              fi
-
-              if echo "$CHANGED_FILES" | grep -Eq '^(src/Chalkboard\.(Core|Data|ServiceDefaults|Worker)/|scraper/|Directory\.Packages\.props$|Chalkboard\.slnx$|deploy/Dockerfile\.worker$|deploy/docker-compose\.yml$)'; then
-                DEPLOY_WORKER=true
-              fi
-            fi
-
-            git reset --hard origin/main
-
-            if [ -n "${POSTGRES_PASSWORD:-}" ]; then
-              cat > deploy/.env <<EOF
-            POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-            CHALKBOARD_NBA_PROXY=${CHALKBOARD_NBA_PROXY:-}
-            CHALKBOARD_INGEST_API_KEY=${CHALKBOARD_INGEST_API_KEY:-}
-            EOF
-              chmod 600 deploy/.env
-            fi
-
-            echo "=== Ensuring PostgreSQL is running ==="
-            docker compose -f deploy/docker-compose.yml up -d postgres
-
-            if [ "$DEPLOY_WEB" = "true" ]; then
-              echo "=== [Web] Building & recreating chalkboard-web ==="
-              (
-                docker compose -f deploy/docker-compose.yml build chalkboard-web
-                docker compose -f deploy/docker-compose.yml up -d --no-deps --remove-orphans chalkboard-web
-              ) &
-            fi
-
-            if [ "$DEPLOY_WORKER" = "true" ]; then
-              echo "=== [Worker] Building & recreating chalkboard-worker ==="
-              (
-                docker compose -f deploy/docker-compose.yml build chalkboard-worker
-                docker compose -f deploy/docker-compose.yml up -d --no-deps chalkboard-worker
-              ) &
-            fi
-
-            wait
-
-            if [ "$DEPLOY_WEB" = "true" ]; then
-              echo "=== Waiting for chalkboard-web healthcheck ==="
-              for i in $(seq 1 30); do
-                STATUS=$(docker inspect --format '{{.State.Health.Status}}' chalkboard-web 2>/dev/null || echo "starting")
-                if [ "$STATUS" = "healthy" ]; then
-                  echo "chalkboard-web is healthy!"
-                  break
-                fi
-                if [ "$i" -eq 30 ]; then
-                  echo "chalkboard-web failed healthcheck (status=$STATUS)" >&2
-                  docker compose -f deploy/docker-compose.yml logs --tail=50 chalkboard-web
-                  exit 1
-                fi
-                sleep 2
-              done
-            fi
-
-            docker image prune -f
-
-            echo "=== Container Status ==="
-            docker compose -f deploy/docker-compose.yml ps
+      - name: Pull and redeploy Chalkboard
         env:
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-          CHALKBOARD_NBA_PROXY: ${{ secrets.CHALKBOARD_NBA_PROXY }}
-          CHALKBOARD_INGEST_API_KEY: ${{ secrets.CHALKBOARD_INGEST_API_KEY }}
           FORCE_REBUILD: ${{ inputs.force_rebuild || 'false' }}
+        run: |
+          set -euo pipefail
+          cd ~/Chalkboard
+
+          if [ ! -f deploy/.env ]; then
+            echo "Missing ~/Chalkboard/deploy/.env — create it from deploy/.env.example before deploying." >&2
+            exit 1
+          fi
+
+          PREV_COMMIT=$(git rev-parse HEAD 2>/dev/null || echo "")
+
+          echo "=== Pulling latest changes from main ==="
+          git fetch origin main
+          NEW_COMMIT=$(git rev-parse origin/main)
+
+          DEPLOY_WEB=false
+          DEPLOY_WORKER=false
+
+          if [ "${FORCE_REBUILD:-false}" = "true" ] || [ -z "$PREV_COMMIT" ] || [ "$PREV_COMMIT" = "$NEW_COMMIT" ]; then
+            DEPLOY_WEB=true
+            DEPLOY_WORKER=true
+          else
+            CHANGED_FILES=$(git diff --name-only "$PREV_COMMIT" "$NEW_COMMIT")
+
+            if echo "$CHANGED_FILES" | grep -Eq '^(src/Chalkboard\.(Core|Data|Components|ServiceDefaults|Web)/|scraper/|Directory\.Packages\.props$|Chalkboard\.slnx$|deploy/Dockerfile\.web$|deploy/docker-compose\.yml$)'; then
+              DEPLOY_WEB=true
+            fi
+
+            if echo "$CHANGED_FILES" | grep -Eq '^(src/Chalkboard\.(Core|Data|ServiceDefaults|Worker)/|scraper/|Directory\.Packages\.props$|Chalkboard\.slnx$|deploy/Dockerfile\.worker$|deploy/docker-compose\.yml$)'; then
+              DEPLOY_WORKER=true
+            fi
+          fi
+
+          git reset --hard origin/main
+
+          echo "=== Ensuring PostgreSQL is running ==="
+          docker compose -f deploy/docker-compose.yml up -d postgres
+
+          if [ "$DEPLOY_WEB" = "true" ]; then
+            echo "=== [Web] Building & recreating chalkboard-web ==="
+            (
+              docker compose -f deploy/docker-compose.yml build chalkboard-web
+              docker compose -f deploy/docker-compose.yml up -d --no-deps --remove-orphans chalkboard-web
+            ) &
+          fi
+
+          if [ "$DEPLOY_WORKER" = "true" ]; then
+            echo "=== [Worker] Building & recreating chalkboard-worker ==="
+            (
+              docker compose -f deploy/docker-compose.yml build chalkboard-worker
+              docker compose -f deploy/docker-compose.yml up -d --no-deps chalkboard-worker
+            ) &
+          fi
+
+          wait
+
+          if [ "$DEPLOY_WEB" = "true" ]; then
+            echo "=== Waiting for chalkboard-web healthcheck ==="
+            for i in $(seq 1 30); do
+              STATUS=$(docker inspect --format '{{.State.Health.Status}}' chalkboard-web 2>/dev/null || echo "starting")
+              if [ "$STATUS" = "healthy" ]; then
+                echo "chalkboard-web is healthy!"
+                break
+              fi
+              if [ "$i" -eq 30 ]; then
+                echo "chalkboard-web failed healthcheck (status=$STATUS)" >&2
+                docker compose -f deploy/docker-compose.yml logs --tail=50 chalkboard-web
+                exit 1
+              fi
+              sleep 2
+            done
+          fi
+
+          docker image prune -f
+
+          echo "=== Container Status ==="
+          docker compose -f deploy/docker-compose.yml ps
