@@ -567,9 +567,10 @@ else
         StateHasChanged();
         try
         {
+            var isFullPull = trigger.Contains("Full", StringComparison.OrdinalIgnoreCase);
             var res = await NhlRunner.RunScraperAndIngestAsync(
                 forceIngest: force,
-                maxGames: 10,
+                maxGames: isFullPull ? 80 : 15,
                 onOutputLine: AppendLiveLog,
                 jobs: jobs,
                 delaySeconds: 0.6,

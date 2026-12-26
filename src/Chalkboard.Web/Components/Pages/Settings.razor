@@ -736,7 +736,7 @@ else if (_statusMessage is not null)
         {
             var res = await NhlScraperRunner.RunScraperAndIngestAsync(
                 forceIngest: true,
-                maxGames: 10,
+                maxGames: 80,
                 onOutputLine: line => _ = InvokeAsync(() =>
                 {
                     _nhlScraperLogs.Add(line);
