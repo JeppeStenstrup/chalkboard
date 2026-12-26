@@ -18,7 +18,7 @@ public sealed class GamePrepService(
     {
         var favAbbr = (!string.IsNullOrWhiteSpace(teamAbbreviationOverride)
             ? teamAbbreviationOverride
-            : preferences.DefaultTeamAbbreviation).Trim().ToUpperInvariant();
+            : preferences.DefaultTeamAbbreviation ?? string.Empty).Trim().ToUpperInvariant();
 
         var latestSeason = await ResolveLatestSeasonAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(latestSeason))
@@ -36,6 +36,11 @@ public sealed class GamePrepService(
         var teamMeta = await dbContext.Teams
             .AsNoTracking()
             .ToDictionaryAsync(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(favAbbr))
+        {
+            favAbbr = teamMeta.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).FirstOrDefault() ?? string.Empty;
+        }
 
         var logs = await dbContext.PlayerGameLogs
             .AsNoTracking()

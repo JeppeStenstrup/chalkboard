@@ -24,7 +24,7 @@ public sealed record NhlFunStatBoard(
 
 public sealed record NhlFunStatsReport(
     string Season,
-    string FocusTeam,
+    string? FocusTeam,
     IReadOnlyList<NhlFunStatBoard> TeamCorner,
     IReadOnlyList<NhlFunStatBoard> SeasonClubs,
     IReadOnlyList<NhlFunStatBoard> SingleGameOddities,
@@ -43,40 +43,45 @@ public static class NhlFunStatsEngine
         IReadOnlyList<NhlGoalieSeasonDto> goalies,
         IReadOnlyList<NhlSkaterGameLogDto> skaterLogs,
         IReadOnlyList<NhlGoalieGameLogDto> goalieLogs,
-        string focusTeam,
+        string? focusTeam,
         bool focusTeamOnly)
     {
-        var scopedSkaters = focusTeamOnly
+        var hasFocus = !string.IsNullOrWhiteSpace(focusTeam);
+        var effectiveFocusOnly = hasFocus && focusTeamOnly;
+
+        var scopedSkaters = effectiveFocusOnly
             ? skaters.Where(s => IsFocus(s.TeamAbbreviation, focusTeam)).ToList()
             : skaters.ToList();
-        var scopedGoalies = focusTeamOnly
+        var scopedGoalies = effectiveFocusOnly
             ? goalies.Where(g => IsFocus(g.TeamAbbreviation, focusTeam)).ToList()
             : goalies.ToList();
-        var scopedSkaterLogs = focusTeamOnly
+        var scopedSkaterLogs = effectiveFocusOnly
             ? skaterLogs.Where(l => IsFocus(l.TeamAbbreviation, focusTeam)).ToList()
             : skaterLogs.ToList();
-        var scopedGoalieLogs = focusTeamOnly
+        var scopedGoalieLogs = effectiveFocusOnly
             ? goalieLogs.Where(l => IsFocus(l.TeamAbbreviation, focusTeam)).ToList()
             : goalieLogs.ToList();
 
-        var focusSkaters = skaters.Where(s => IsFocus(s.TeamAbbreviation, focusTeam)).ToList();
-        var focusLogs = skaterLogs.Where(l => IsFocus(l.TeamAbbreviation, focusTeam)).ToList();
-
-        var teamCorner = new List<NhlFunStatBoard>
+        var teamCorner = new List<NhlFunStatBoard>();
+        if (hasFocus)
         {
-            new("nhl_focus_points", $"{focusTeam} Scoring Leaders", "Top point producers on your focus squad.",
-                $"{focusTeam} Corner", "PTS",
-                focusSkaters.OrderByDescending(s => s.Points).ThenByDescending(s => s.Goals).Take(8)
-                    .Select(s => new NhlFunStatRow(s.PlayerId, s.PlayerName, s.TeamAbbreviation, true,
-                        $"{s.Points} PTS", $"{s.Goals}G • {s.Assists}A • {s.Shots} SOG • {(s.PlusMinus >= 0 ? "+" : "")}{s.PlusMinus}",
-                        $"{s.GamesPlayed} GP • {s.AvgToiMinutes:0.0} TOI/G")).ToList()),
-            new("nhl_focus_best_nights", $"{focusTeam} Best Single-Game Performances", "Highest-scoring single nights by focus skaters.",
-                $"{focusTeam} Corner", "Games",
-                focusLogs.OrderByDescending(l => l.Points).ThenByDescending(l => l.Goals).Take(8)
-                    .Select(l => new NhlFunStatRow(l.PlayerId, l.PlayerName, l.TeamAbbreviation, true,
-                        $"{l.Points} PTS", $"{l.Goals}G • {l.Assists}A • {l.Shots} SOG",
-                        $"{(l.IsHome ? "vs" : "@")} {l.OpponentAbbreviation} • {l.GameDate}", l.GameId)).ToList())
-        };
+            var focusSkaters = skaters.Where(s => IsFocus(s.TeamAbbreviation, focusTeam)).ToList();
+            var focusLogs = skaterLogs.Where(l => IsFocus(l.TeamAbbreviation, focusTeam)).ToList();
+            teamCorner.Add(
+                new("nhl_focus_points", $"{focusTeam} Scoring Leaders", "Top point producers on your focus squad.",
+                    $"{focusTeam} Corner", "PTS",
+                    focusSkaters.OrderByDescending(s => s.Points).ThenByDescending(s => s.Goals).Take(8)
+                        .Select(s => new NhlFunStatRow(s.PlayerId, s.PlayerName, s.TeamAbbreviation, true,
+                            $"{s.Points} PTS", $"{s.Goals}G • {s.Assists}A • {s.Shots} SOG • {(s.PlusMinus >= 0 ? "+" : "")}{s.PlusMinus}",
+                            $"{s.GamesPlayed} GP • {s.AvgToiMinutes:0.0} TOI/G")).ToList()));
+            teamCorner.Add(
+                new("nhl_focus_best_nights", $"{focusTeam} Best Single-Game Performances", "Highest-scoring single nights by focus skaters.",
+                    $"{focusTeam} Corner", "Games",
+                    focusLogs.OrderByDescending(l => l.Points).ThenByDescending(l => l.Goals).Take(8)
+                        .Select(l => new NhlFunStatRow(l.PlayerId, l.PlayerName, l.TeamAbbreviation, true,
+                            $"{l.Points} PTS", $"{l.Goals}G • {l.Assists}A • {l.Shots} SOG",
+                            $"{(l.IsHome ? "vs" : "@")} {l.OpponentAbbreviation} • {l.GameDate}", l.GameId)).ToList()));
+        }
 
         var seasonClubs = new List<NhlFunStatBoard>
         {
@@ -152,7 +157,7 @@ public static class NhlFunStatsEngine
         IReadOnlyList<NhlSkaterGameLogDto> skaterLogs,
         IReadOnlyList<NumericStatRule> rules,
         string? teamFilter,
-        string focusTeam)
+        string? focusTeam)
     {
         var rows = new List<NhlFunStatRow>();
         if (mode == "goalies")
@@ -222,7 +227,7 @@ public static class NhlFunStatsEngine
         return sb.ToString();
     }
 
-    private static List<NhlFunStatRow> BuildLast5HotStreaks(List<NhlSkaterGameLogDto> logs, string focusTeam) =>
+    private static List<NhlFunStatRow> BuildLast5HotStreaks(List<NhlSkaterGameLogDto> logs, string? focusTeam) =>
         logs.GroupBy(l => (l.PlayerId, l.PlayerName, l.TeamAbbreviation))
             .Select(g =>
             {
@@ -246,8 +251,8 @@ public static class NhlFunStatsEngine
                 $"{x.Pts} PTS (L{x.Count})", $"{x.Goals}G • {x.Assists}A • {x.Sog} SOG", $"Last {x.Count} games"))
             .ToList();
 
-    private static bool IsFocus(string team, string focus) =>
-        string.Equals(team, focus, StringComparison.OrdinalIgnoreCase);
+    private static bool IsFocus(string team, string? focus) =>
+        !string.IsNullOrWhiteSpace(focus) && string.Equals(team, focus, StringComparison.OrdinalIgnoreCase);
 
     private static bool Matches(double? val, NumericStatRule rule) => val.HasValue && rule.Operator switch
     {

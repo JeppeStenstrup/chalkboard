@@ -39,7 +39,7 @@ else
         else if (_result is not null && _result.MatchingCount > 0)
         {
             <CbBadge Variant="CbVariant.Success">@_result.MatchingCount Players</CbBadge>
-            @if (_result.MatchingKnicksCount > 0)
+            @if (Preferences.HasFavoriteTeam && _result.MatchingKnicksCount > 0)
             {
                 <CbBadge Variant="CbVariant.Warning">@_result.MatchingKnicksCount @Preferences.DefaultTeamAbbreviation</CbBadge>
             }
@@ -52,11 +52,14 @@ else
                       OnClick="@SelectLeagueTeamsViewAsync">
                 All Teams
             </CbButton>
-            <CbButton Variant="@(_topMode == "players" && IsKnicksSelected ? CbVariant.Primary : CbVariant.Default)"
-                      Size="CbSize.Sm"
-                      OnClick="@SelectKnicksAsync">
-                @Preferences.FavoriteTeamNickname (@Preferences.DefaultTeamAbbreviation)
-            </CbButton>
+            @if (Preferences.HasFavoriteTeam)
+            {
+                <CbButton Variant="@(_topMode == "players" && IsKnicksSelected ? CbVariant.Primary : CbVariant.Default)"
+                          Size="CbSize.Sm"
+                          OnClick="@SelectKnicksAsync">
+                    @Preferences.FavoriteTeamNickname (@Preferences.DefaultTeamAbbreviation)
+                </CbButton>
+            }
             <CbButton Variant="@(_topMode == "players" && string.IsNullOrWhiteSpace(_selectedTeam) ? CbVariant.Primary : CbVariant.Default)"
                       Size="CbSize.Sm"
                       OnClick="@SelectAllTeamsAsync">
@@ -584,7 +587,7 @@ else if (_options is not null)
     private bool _isIngesting;
     private string? _errorMessage;
 
-    private bool IsKnicksSelected => string.Equals(_selectedTeam, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+    private bool IsKnicksSelected => Preferences.IsFavoriteTeam(_selectedTeam);
 
     private string CsvExportUrl
     {
@@ -620,23 +623,33 @@ else if (_options is not null)
 
     private IReadOnlyList<CbSummaryItem> TeamSummaryItems => _teamResult is null
         ? []
-        :
-        [
-            new("Teams Shown", _teamResult.MatchingCount.ToString("N0"), $"of {_teamResult.TotalTeams} NBA teams", CbVariant.Primary),
-            new("Avg PPG", _teamResult.LeagueAvgPts.ToString("0.0"), "team scoring avg", CbVariant.Default),
-            new("Avg TS%", $"{_teamResult.LeagueAvgTsPct:0.0}%", "team true shooting", _teamResult.LeagueAvgTsPct >= 58 ? CbVariant.Success : CbVariant.Default),
-            new("Favorite Team", Preferences.DefaultTeamAbbreviation, Preferences.FavoriteTeamFullName, CbVariant.Warning)
-        ];
+        : Preferences.HasFavoriteTeam
+            ? [
+                new("Teams Shown", _teamResult.MatchingCount.ToString("N0"), $"of {_teamResult.TotalTeams} NBA teams", CbVariant.Primary),
+                new("Avg PPG", _teamResult.LeagueAvgPts.ToString("0.0"), "team scoring avg", CbVariant.Default),
+                new("Avg TS%", $"{_teamResult.LeagueAvgTsPct:0.0}%", "team true shooting", _teamResult.LeagueAvgTsPct >= 58 ? CbVariant.Success : CbVariant.Default),
+                new("Favorite Team", Preferences.DefaultTeamAbbreviation!, Preferences.FavoriteTeamFullName, CbVariant.Warning)
+              ]
+            : [
+                new("Teams Shown", _teamResult.MatchingCount.ToString("N0"), $"of {_teamResult.TotalTeams} NBA teams", CbVariant.Primary),
+                new("Avg PPG", _teamResult.LeagueAvgPts.ToString("0.0"), "team scoring avg", CbVariant.Default),
+                new("Avg TS%", $"{_teamResult.LeagueAvgTsPct:0.0}%", "team true shooting", _teamResult.LeagueAvgTsPct >= 58 ? CbVariant.Success : CbVariant.Default)
+              ];
 
     private IReadOnlyList<CbSummaryItem> SummaryItems => _result is null
         ? []
-        :
-        [
-            new("Matching Players", _result.MatchingCount.ToString("N0"), $"of {_result.TotalLeaguePlayers} in league", CbVariant.Primary),
-            new($"{Preferences.FavoriteTeamNickname} Matched", _result.MatchingKnicksCount.ToString("N0"), Preferences.DefaultTeamAbbreviation, _result.MatchingKnicksCount > 0 ? CbVariant.Warning : CbVariant.Default),
-            new("Avg PPG", _result.AveragePts.ToString("0.0"), "filtered cohort", CbVariant.Default),
-            new("Avg TS%", $"{_result.AverageTsPct:0.0}%", "true shooting", _result.AverageTsPct >= 58 ? CbVariant.Success : CbVariant.Default)
-        ];
+        : Preferences.HasFavoriteTeam
+            ? [
+                new("Matching Players", _result.MatchingCount.ToString("N0"), $"of {_result.TotalLeaguePlayers} in league", CbVariant.Primary),
+                new($"{Preferences.FavoriteTeamNickname} Matched", _result.MatchingKnicksCount.ToString("N0"), Preferences.DefaultTeamAbbreviation, _result.MatchingKnicksCount > 0 ? CbVariant.Warning : CbVariant.Default),
+                new("Avg PPG", _result.AveragePts.ToString("0.0"), "filtered cohort", CbVariant.Default),
+                new("Avg TS%", $"{_result.AverageTsPct:0.0}%", "true shooting", _result.AverageTsPct >= 58 ? CbVariant.Success : CbVariant.Default)
+              ]
+            : [
+                new("Matching Players", _result.MatchingCount.ToString("N0"), $"of {_result.TotalLeaguePlayers} in league", CbVariant.Primary),
+                new("Avg PPG", _result.AveragePts.ToString("0.0"), "filtered cohort", CbVariant.Default),
+                new("Avg TS%", $"{_result.AverageTsPct:0.0}%", "true shooting", _result.AverageTsPct >= 58 ? CbVariant.Success : CbVariant.Default)
+              ];
 
     protected override async Task OnInitializedAsync()
     {

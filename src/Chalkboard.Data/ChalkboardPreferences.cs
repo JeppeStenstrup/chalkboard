@@ -6,22 +6,29 @@ namespace Chalkboard.Data;
 public sealed class ChalkboardPreferences
 {
     public const string SectionName = "Chalkboard";
-    public const string InitialDefaultTeamAbbreviation = "NYK";
-    public const string InitialDefaultNhlTeamAbbreviation = "NYR";
 
     public SportKind FavoriteSport { get; set; } = SportKind.Nba;
 
-    // NBA favorites
-    public string DefaultTeamAbbreviation { get; set; } = InitialDefaultTeamAbbreviation;
-    public string FavoriteTeamNickname { get; set; } = "Knicks";
-    public string FavoriteTeamFullName { get; set; } = "New York Knicks";
+    // NBA favorites (null = None)
+    public string? DefaultTeamAbbreviation { get; set; }
+    public string? FavoriteTeamNickname { get; set; }
+    public string? FavoriteTeamFullName { get; set; }
     public IReadOnlySet<int> FavoritePlayerIds { get; set; } = new HashSet<int>();
 
-    // NHL favorites
-    public string DefaultNhlTeamAbbreviation { get; set; } = InitialDefaultNhlTeamAbbreviation;
-    public string FavoriteNhlTeamNickname { get; set; } = "Rangers";
-    public string FavoriteNhlTeamFullName { get; set; } = "New York Rangers";
+    // NHL favorites (null = None)
+    public string? DefaultNhlTeamAbbreviation { get; set; }
+    public string? FavoriteNhlTeamNickname { get; set; }
+    public string? FavoriteNhlTeamFullName { get; set; }
     public IReadOnlySet<int> FavoriteNhlPlayerIds { get; set; } = new HashSet<int>();
+
+    public bool HasFavoriteTeam => !string.IsNullOrWhiteSpace(DefaultTeamAbbreviation);
+    public bool HasFavoriteNhlTeam => !string.IsNullOrWhiteSpace(DefaultNhlTeamAbbreviation);
+
+    public bool IsFavoriteTeam(string? abbr) =>
+        HasFavoriteTeam && string.Equals(abbr, DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+
+    public bool IsFavoriteNhlTeam(string? abbr) =>
+        HasFavoriteNhlTeam && string.Equals(abbr, DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
 
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";
@@ -34,18 +41,18 @@ public sealed class ChalkboardPreferences
 
     public void NotifyChanged() => OnChanged?.Invoke();
 
-    public void ResetToDefaults(string defaultTeamAbbreviation)
+    public void ResetToDefaults(string? defaultTeamAbbreviation = null)
     {
         FavoriteSport = SportKind.Nba;
         DefaultTeamAbbreviation = string.IsNullOrWhiteSpace(defaultTeamAbbreviation)
-            ? InitialDefaultTeamAbbreviation
+            ? null
             : defaultTeamAbbreviation.Trim().ToUpperInvariant();
-        FavoriteTeamNickname = "Knicks";
-        FavoriteTeamFullName = "New York Knicks";
+        FavoriteTeamNickname = DefaultTeamAbbreviation;
+        FavoriteTeamFullName = DefaultTeamAbbreviation;
         FavoritePlayerIds = new HashSet<int>();
-        DefaultNhlTeamAbbreviation = InitialDefaultNhlTeamAbbreviation;
-        FavoriteNhlTeamNickname = "Rangers";
-        FavoriteNhlTeamFullName = "New York Rangers";
+        DefaultNhlTeamAbbreviation = null;
+        FavoriteNhlTeamNickname = null;
+        FavoriteNhlTeamFullName = null;
         FavoriteNhlPlayerIds = new HashSet<int>();
         Use24HourClock = false;
         TimeZoneId = "America/New_York";

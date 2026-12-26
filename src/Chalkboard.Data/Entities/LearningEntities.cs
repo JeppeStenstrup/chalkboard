@@ -79,9 +79,9 @@ public sealed class UserSettingsEntity
     public int Id { get; set; }
     public int? UserId { get; set; }
     public string FavoriteSport { get; set; } = "NBA";
-    public string FavoriteTeamAbbreviation { get; set; } = "NYK";
+    public string FavoriteTeamAbbreviation { get; set; } = string.Empty;
     public string FavoritePlayerIdsJson { get; set; } = "[]";
-    public string FavoriteNhlTeamAbbreviation { get; set; } = "NYR";
+    public string FavoriteNhlTeamAbbreviation { get; set; } = string.Empty;
     public string FavoriteNhlPlayerIdsJson { get; set; } = "[]";
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";

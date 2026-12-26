@@ -9,23 +9,29 @@
 <PageTitle>NHL Fun Stats &amp; Records Lab — Chalkboard</PageTitle>
 
 <CbPageHeader Title="NHL Fun Stats &amp; Records Lab"
-              Subtitle="@($"{Preferences.FavoriteNhlTeamNickname} spotlights, 30+ goal snipers, brick wall goalies, hat tricks, 40+ save robberies, and custom stat queries.")">
+              Subtitle="@(Preferences.HasFavoriteNhlTeam ? $"{Preferences.FavoriteNhlTeamNickname} spotlights, 30+ goal snipers, brick wall goalies, hat tricks, 40+ save robberies, and custom stat queries." : "30+ goal snipers, brick wall goalies, hat tricks, 40+ save robberies, and custom stat queries.")">
     <Badges>
         @if (_report is not null && !string.IsNullOrWhiteSpace(_report.Season))
         {
             <CbBadge Variant="CbVariant.Info">@_report.Season</CbBadge>
         }
-        <CbBadge Variant="CbVariant.Warning">@Preferences.DefaultNhlTeamAbbreviation Focus</CbBadge>
+        @if (Preferences.HasFavoriteNhlTeam)
+        {
+            <CbBadge Variant="CbVariant.Warning">@Preferences.DefaultNhlTeamAbbreviation Focus</CbBadge>
+        }
         <CbBadge Variant="CbVariant.Success">@_skaterLogs.Count.ToString("N0") Game Logs</CbBadge>
     </Badges>
     <Actions>
         <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
-            <CbButton Variant="@(!_focusOnly ? CbVariant.Primary : CbVariant.Default)" Size="CbSize.Sm" OnClick="@(() => SetScope(false))">
-                All NHL (@Preferences.DefaultNhlTeamAbbreviation Highlighted)
-            </CbButton>
-            <CbButton Variant="@(_focusOnly ? CbVariant.Primary : CbVariant.Default)" Size="CbSize.Sm" OnClick="@(() => SetScope(true))">
-                @Preferences.DefaultNhlTeamAbbreviation Only
-            </CbButton>
+            @if (Preferences.HasFavoriteNhlTeam)
+            {
+                <CbButton Variant="@(!_focusOnly ? CbVariant.Primary : CbVariant.Default)" Size="CbSize.Sm" OnClick="@(() => SetScope(false))">
+                    All NHL (@Preferences.DefaultNhlTeamAbbreviation Highlighted)
+                </CbButton>
+                <CbButton Variant="@(_focusOnly ? CbVariant.Primary : CbVariant.Default)" Size="CbSize.Sm" OnClick="@(() => SetScope(true))">
+                    @Preferences.DefaultNhlTeamAbbreviation Only
+                </CbButton>
+            }
             @if (_report is not null)
             {
                 <a class="cb-export-link" href="@DigestUrl" download>Download Digest (.md)</a>
@@ -41,7 +47,7 @@
 else if (_report is not null)
 {
     <div class="nhl-fun-tabs">
-        @foreach (var tab in Tabs)
+        @foreach (var tab in Tabs.Where(t => Preferences.HasFavoriteNhlTeam || t.Key != "focus"))
         {
             var label = tab.Key == "focus" ? $"{Preferences.FavoriteNhlTeamNickname} Corner" : tab.Label;
             <CbButton Variant="@(_activeTab == tab.Key ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _activeTab = tab.Key)">
@@ -241,9 +247,17 @@ else if (_report is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        if (!Preferences.HasFavoriteNhlTeam)
+        {
+            _activeTab = "clubs";
+            _focusOnly = false;
+        }
+
         if (!string.IsNullOrWhiteSpace(TabSlug) && Tabs.Any(t => t.Key == TabSlug.ToLowerInvariant()))
             _activeTab = TabSlug.ToLowerInvariant();
-        if (!string.IsNullOrWhiteSpace(ScopeSlug))
+        if (!Preferences.HasFavoriteNhlTeam && _activeTab == "focus")
+            _activeTab = "clubs";
+        if (!string.IsNullOrWhiteSpace(ScopeSlug) && Preferences.HasFavoriteNhlTeam)
             _focusOnly = !string.Equals(ScopeSlug, "all", StringComparison.OrdinalIgnoreCase);
 
         var res = await NhlStatsService.GetFunStatsDataAsync();

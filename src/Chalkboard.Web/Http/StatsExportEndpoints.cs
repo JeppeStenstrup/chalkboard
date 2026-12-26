@@ -36,11 +36,6 @@ public static class StatsExportEndpoints
         bool? desc,
         CancellationToken ct)
     {
-        if (httpContext.User.Identity?.IsAuthenticated != true)
-        {
-            return Results.Unauthorized();
-        }
-
         if (!httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.AnalyticsPlayers))
         {
             return Results.NotFound();
@@ -165,11 +160,6 @@ public static class StatsExportEndpoints
         bool? focusOnly,
         CancellationToken ct)
     {
-        if (httpContext.User.Identity?.IsAuthenticated != true)
-        {
-            return Results.Unauthorized();
-        }
-
         if (!httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.AnalyticsFunStats))
         {
             return Results.NotFound();
@@ -186,11 +176,12 @@ public static class StatsExportEndpoints
             if (!nhlRes.TryGetValue(out var data))
                 return nhlRes.ToHttpResult();
 
+            var nhlFocusOnly = (focusOnly ?? false) && preferences.HasFavoriteNhlTeam;
             var nhlReport = NhlFunStatsEngine.BuildReport(
                 data.Season, data.Skaters, data.Goalies, data.SkaterLogs, data.GoalieLogs,
-                preferences.DefaultNhlTeamAbbreviation, focusOnly ?? false);
+                preferences.DefaultNhlTeamAbbreviation, nhlFocusOnly);
             var md = NhlFunStatsEngine.FormatMarkdownDigest(nhlReport);
-            var nhlScope = (focusOnly ?? false) ? preferences.DefaultNhlTeamAbbreviation.ToLowerInvariant() : "nhl";
+            var nhlScope = nhlFocusOnly ? preferences.DefaultNhlTeamAbbreviation!.ToLowerInvariant() : "nhl";
             return Results.File(Encoding.UTF8.GetBytes(md), "text/markdown; charset=utf-8", $"chalkboard-nhl-fun-stats-{nhlScope}.md");
         }
 
@@ -206,15 +197,16 @@ public static class StatsExportEndpoints
             return logsRes.ToHttpResult();
         }
 
+        var nbaFocusOnly = (focusOnly ?? false) && preferences.HasFavoriteTeam;
         var report = FunStatsEngine.BuildReport(
             players,
             logs,
             focusTeam: preferences.DefaultTeamAbbreviation,
-            focusTeamOnly: focusOnly ?? false);
+            focusTeamOnly: nbaFocusOnly);
 
         var markdown = FunStatsEngine.FormatMarkdownDigest(report);
         var bytes = Encoding.UTF8.GetBytes(markdown);
-        var scope = (focusOnly ?? false) ? preferences.DefaultTeamAbbreviation.ToLowerInvariant() : "nba";
+        var scope = nbaFocusOnly ? preferences.DefaultTeamAbbreviation!.ToLowerInvariant() : "nba";
         return Results.File(bytes, "text/markdown; charset=utf-8", $"chalkboard-fun-stats-{scope}.md");
     }
 

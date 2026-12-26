@@ -30,7 +30,7 @@
         {
             <CbBadge Variant="CbVariant.Primary">@_slate.SelectedDate</CbBadge>
             <CbBadge Variant="CbVariant.Neutral">@_slate.Games.Count games</CbBadge>
-            @if (_isAuthenticated)
+            @if (!string.IsNullOrWhiteSpace(_slate.FavoriteTeamAbbreviation))
             {
                 <CbBadge Variant="CbVariant.Warning">Favorite: @_slate.FavoriteTeamAbbreviation</CbBadge>
             }
@@ -39,7 +39,7 @@
         {
             <CbBadge Variant="CbVariant.Info">@ArchiveConcludedCount Concluded</CbBadge>
             <CbBadge Variant="CbVariant.Success">@ArchiveUpcomingCount Upcoming</CbBadge>
-            @if (_isAuthenticated)
+            @if (HasFavoriteTeam)
             {
                 <CbBadge Variant="CbVariant.Warning">Favorite: @FavoriteTeamAbbr</CbBadge>
             }
@@ -92,7 +92,7 @@
             </div>
         </div>
 
-        @if (_isAuthenticated)
+        @if (HasFavoriteTeam)
         {
             <div class="tonight-layout-toggle" role="group" aria-label="Game list layout">
                 <CbButton Variant="@(_layout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
@@ -142,7 +142,7 @@
     }
     else
     {
-        var favGame = _isAuthenticated && _layout == TonightSlateLayout.FavoriteSpotlight
+        var favGame = HasFavoriteTeam && _layout == TonightSlateLayout.FavoriteSpotlight
             ? _slate.Games.FirstOrDefault(g => g.InvolvesFavoriteTeam)
             : null;
 
@@ -355,7 +355,7 @@ else
             </div>
 
             <div class="archive-filter-pills">
-                @if (_isAuthenticated)
+                @if (HasFavoriteTeam)
                 {
                     <button type="button"
                             class="archive-pill @(_favOnly ? "is-active" : "")"
@@ -390,7 +390,7 @@ else
         <div class="archive-toolbar-right">
             <input type="search"
                    class="archive-search-input"
-                   placeholder="Filter team (e.g. @FavoriteTeamAbbr)..."
+                   placeholder="@(HasFavoriteTeam ? $"Filter team (e.g. {FavoriteTeamAbbr})..." : "Filter team or date...")"
                    aria-label="Filter games by team"
                    value="@_teamFilter"
                    @oninput="OnTeamFilterInput" />
@@ -594,9 +594,11 @@ else
     private IReadOnlyDictionary<string, int> _nhlPbpCounts = new Dictionary<string, int>();
     private List<string> _seasons = ["All"];
 
-    private string FavoriteTeamAbbr => SportState.IsNhl
+    private string? FavoriteTeamAbbr => SportState.IsNhl
         ? Preferences.DefaultNhlTeamAbbreviation
         : Preferences.DefaultTeamAbbreviation;
+
+    private bool HasFavoriteTeam => !string.IsNullOrWhiteSpace(FavoriteTeamAbbr);
 
     private int ArchiveConcludedCount => SportState.IsNhl ? _nhlConcluded.Count : _nbaConcluded.Count;
     private int ArchiveUpcomingCount => SportState.IsNhl ? _nhlUpcoming.Count : _nbaUpcoming.Count;
@@ -946,8 +948,8 @@ else
     private string FormatTime(TonightSlateGameItemDto g) =>
         GameTimeFormatter.FormatTipoff(g.GameTimeUtc, g.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock);
 
-    private static bool IsTeamMatch(string abbr, string fav) =>
-        string.Equals(abbr, fav, StringComparison.OrdinalIgnoreCase);
+    private static bool IsTeamMatch(string abbr, string? fav) =>
+        !string.IsNullOrWhiteSpace(fav) && string.Equals(abbr, fav, StringComparison.OrdinalIgnoreCase);
 
     private static CbVariant GetVolatilityVariant(double score) =>
         score >= 65 ? CbVariant.Warning : score >= 45 ? CbVariant.Info : CbVariant.Success;

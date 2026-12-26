@@ -1,5 +1,4 @@
 @page "/game-prep"
-@attribute [Authorize]
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
@@ -400,12 +399,15 @@ else
     {
         if (SportState.IsNhl) return;
 
-        _selectedTeamAbbr = Preferences.DefaultTeamAbbreviation;
         var teamsRes = await TeamStatsService.QueryTeamStatsAsync(new TeamStatsQuery());
         if (teamsRes.TryGetValue(out var ts))
         {
             _teamOptions = ts.Teams.OrderBy(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase).ToList();
         }
+
+        _selectedTeamAbbr = Preferences.DefaultTeamAbbreviation
+            ?? _teamOptions.FirstOrDefault()?.Abbreviation
+            ?? string.Empty;
 
         await LoadOverviewAsync();
     }

@@ -19,13 +19,13 @@ public sealed record SettingsPlayerOption(
 
 public sealed record UserSettingsDto(
     SportKind FavoriteSport,
-    string FavoriteTeamAbbreviation,
-    string FavoriteTeamNickname,
-    string FavoriteTeamFullName,
+    string? FavoriteTeamAbbreviation,
+    string? FavoriteTeamNickname,
+    string? FavoriteTeamFullName,
     IReadOnlyList<int> FavoritePlayerIds,
-    string FavoriteNhlTeamAbbreviation,
-    string FavoriteNhlTeamNickname,
-    string FavoriteNhlTeamFullName,
+    string? FavoriteNhlTeamAbbreviation,
+    string? FavoriteNhlTeamNickname,
+    string? FavoriteNhlTeamFullName,
     IReadOnlyList<int> FavoriteNhlPlayerIds,
     bool Use24HourClock,
     string TimeZoneId,
@@ -50,26 +50,26 @@ public sealed class UserSettingsService(
 
         var favSport = SportKindExtensions.ParseOrDefault(entity?.FavoriteSport, preferences.FavoriteSport);
 
-        var abbr = !string.IsNullOrWhiteSpace(entity?.FavoriteTeamAbbreviation)
+        string? abbr = !string.IsNullOrWhiteSpace(entity?.FavoriteTeamAbbreviation)
             ? entity.FavoriteTeamAbbreviation.Trim().ToUpperInvariant()
-            : preferences.DefaultTeamAbbreviation;
+            : null;
         var playerIds = ParsePlayerIds(entity?.FavoritePlayerIdsJson);
-        var team = await dbContext.Teams
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Abbreviation == abbr, cancellationToken);
+        var team = abbr is not null
+            ? await dbContext.Teams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == abbr, cancellationToken)
+            : null;
 
-        var nhlAbbr = !string.IsNullOrWhiteSpace(entity?.FavoriteNhlTeamAbbreviation)
+        string? nhlAbbr = !string.IsNullOrWhiteSpace(entity?.FavoriteNhlTeamAbbreviation)
             ? entity.FavoriteNhlTeamAbbreviation.Trim().ToUpperInvariant()
-            : preferences.DefaultNhlTeamAbbreviation;
+            : null;
         var nhlPlayerIds = ParsePlayerIds(entity?.FavoriteNhlPlayerIdsJson);
-        var nhlTeam = await dbContext.NhlTeams
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Abbreviation == nhlAbbr, cancellationToken);
+        var nhlTeam = nhlAbbr is not null
+            ? await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == nhlAbbr, cancellationToken)
+            : null;
 
-        var nickname = team?.Nickname ?? abbr;
-        var fullName = team?.FullName ?? abbr;
-        var nhlNickname = nhlTeam?.Nickname ?? nhlAbbr;
-        var nhlFullName = nhlTeam?.FullName ?? nhlAbbr;
+        var nickname = abbr is not null ? (team?.Nickname ?? abbr) : null;
+        var fullName = abbr is not null ? (team?.FullName ?? abbr) : null;
+        var nhlNickname = nhlAbbr is not null ? (nhlTeam?.Nickname ?? nhlAbbr) : null;
+        var nhlFullName = nhlAbbr is not null ? (nhlTeam?.FullName ?? nhlAbbr) : null;
         var use24Hour = entity?.Use24HourClock ?? preferences.Use24HourClock;
         var timeZoneId = !string.IsNullOrWhiteSpace(entity?.TimeZoneId)
             ? entity.TimeZoneId.Trim()
@@ -101,7 +101,7 @@ public sealed class UserSettingsService(
 
     public async Task<Result<UserSettingsDto>> SaveSettingsAsync(
         int? userId,
-        string favoriteTeamAbbreviation,
+        string? favoriteTeamAbbreviation,
         IReadOnlyCollection<int> favoritePlayerIds,
         bool? use24HourClock = null,
         string? timeZoneId = null,
@@ -117,32 +117,28 @@ public sealed class UserSettingsService(
                 Error.Unauthorized("Settings.AuthRequired", "Please sign in to save your favorites and preferences."));
         }
 
-        if (string.IsNullOrWhiteSpace(favoriteTeamAbbreviation))
-        {
-            return Result.Failure<UserSettingsDto>(
-                Error.BadRequest("Settings.InvalidTeam", "A favorite team abbreviation is required."));
-        }
-
         var entity = await dbContext.UserSettings
             .FirstOrDefaultAsync(x => x.UserId == userId.Value, cancellationToken);
 
         var resolvedSport = favoriteSport
             ?? SportKindExtensions.ParseOrDefault(entity?.FavoriteSport, preferences.FavoriteSport);
 
-        var abbr = favoriteTeamAbbreviation.Trim().ToUpperInvariant();
-        var team = await dbContext.Teams
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Abbreviation == abbr, cancellationToken);
+        string? abbr = string.IsNullOrWhiteSpace(favoriteTeamAbbreviation)
+            ? null
+            : favoriteTeamAbbreviation.Trim().ToUpperInvariant();
+        var team = abbr is not null
+            ? await dbContext.Teams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == abbr, cancellationToken)
+            : null;
 
-        var nhlAbbr = !string.IsNullOrWhiteSpace(favoriteNhlTeamAbbreviation)
-            ? favoriteNhlTeamAbbreviation.Trim().ToUpperInvariant()
+        string? nhlAbbr = favoriteNhlTeamAbbreviation is not null
+            ? (string.IsNullOrWhiteSpace(favoriteNhlTeamAbbreviation) ? null : favoriteNhlTeamAbbreviation.Trim().ToUpperInvariant())
             : (!string.IsNullOrWhiteSpace(entity?.FavoriteNhlTeamAbbreviation)
                 ? entity.FavoriteNhlTeamAbbreviation.Trim().ToUpperInvariant()
-                : preferences.DefaultNhlTeamAbbreviation);
+                : null);
 
-        var nhlTeam = await dbContext.NhlTeams
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Abbreviation == nhlAbbr, cancellationToken);
+        var nhlTeam = nhlAbbr is not null
+            ? await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == nhlAbbr, cancellationToken)
+            : null;
 
         var normalizedIds = favoritePlayerIds
             .Where(id => id > 0)
@@ -171,9 +167,9 @@ public sealed class UserSettingsService(
             {
                 UserId = userId.Value,
                 FavoriteSport = resolvedSport.ToCode(),
-                FavoriteTeamAbbreviation = abbr,
+                FavoriteTeamAbbreviation = abbr ?? string.Empty,
                 FavoritePlayerIdsJson = idsJson,
-                FavoriteNhlTeamAbbreviation = nhlAbbr,
+                FavoriteNhlTeamAbbreviation = nhlAbbr ?? string.Empty,
                 FavoriteNhlPlayerIdsJson = nhlIdsJson,
                 Use24HourClock = resolved24Hour,
                 TimeZoneId = resolvedTz,
@@ -185,9 +181,9 @@ public sealed class UserSettingsService(
         else
         {
             entity.FavoriteSport = resolvedSport.ToCode();
-            entity.FavoriteTeamAbbreviation = abbr;
+            entity.FavoriteTeamAbbreviation = abbr ?? string.Empty;
             entity.FavoritePlayerIdsJson = idsJson;
-            entity.FavoriteNhlTeamAbbreviation = nhlAbbr;
+            entity.FavoriteNhlTeamAbbreviation = nhlAbbr ?? string.Empty;
             entity.FavoriteNhlPlayerIdsJson = nhlIdsJson;
             entity.Use24HourClock = resolved24Hour;
             entity.TimeZoneId = resolvedTz;
@@ -197,10 +193,10 @@ public sealed class UserSettingsService(
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var nickname = team?.Nickname ?? abbr;
-        var fullName = team?.FullName ?? abbr;
-        var nhlNickname = nhlTeam?.Nickname ?? nhlAbbr;
-        var nhlFullName = nhlTeam?.FullName ?? nhlAbbr;
+        var nickname = abbr is not null ? (team?.Nickname ?? abbr) : null;
+        var fullName = abbr is not null ? (team?.FullName ?? abbr) : null;
+        var nhlNickname = nhlAbbr is not null ? (nhlTeam?.Nickname ?? nhlAbbr) : null;
+        var nhlFullName = nhlAbbr is not null ? (nhlTeam?.FullName ?? nhlAbbr) : null;
 
         ApplyToPreferences(
             userId.Value,
@@ -242,9 +238,9 @@ public sealed class UserSettingsService(
             {
                 UserId = userId,
                 FavoriteSport = sport.ToCode(),
-                FavoriteTeamAbbreviation = preferences.DefaultTeamAbbreviation,
+                FavoriteTeamAbbreviation = preferences.DefaultTeamAbbreviation ?? string.Empty,
                 FavoritePlayerIdsJson = JsonSerializer.Serialize(preferences.FavoritePlayerIds.OrderBy(id => id)),
-                FavoriteNhlTeamAbbreviation = preferences.DefaultNhlTeamAbbreviation,
+                FavoriteNhlTeamAbbreviation = preferences.DefaultNhlTeamAbbreviation ?? string.Empty,
                 FavoriteNhlPlayerIdsJson = JsonSerializer.Serialize(preferences.FavoriteNhlPlayerIds.OrderBy(id => id)),
                 Use24HourClock = preferences.Use24HourClock,
                 TimeZoneId = preferences.TimeZoneId,
@@ -366,13 +362,13 @@ public sealed class UserSettingsService(
     private void ApplyToPreferences(
         int? userId,
         SportKind favoriteSport,
-        string abbr,
-        string nickname,
-        string fullName,
+        string? abbr,
+        string? nickname,
+        string? fullName,
         IReadOnlyList<int> playerIds,
-        string nhlAbbr,
-        string nhlNickname,
-        string nhlFullName,
+        string? nhlAbbr,
+        string? nhlNickname,
+        string? nhlFullName,
         IReadOnlyList<int> nhlPlayerIds,
         bool use24HourClock,
         string timeZoneId,

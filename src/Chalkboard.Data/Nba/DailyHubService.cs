@@ -31,7 +31,7 @@ public sealed class DailyHubService(
     {
         var focusAbbr = (!string.IsNullOrWhiteSpace(teamOverride)
             ? teamOverride
-            : preferences.DefaultTeamAbbreviation).Trim().ToUpperInvariant();
+            : preferences.DefaultTeamAbbreviation ?? string.Empty).Trim().ToUpperInvariant();
 
         var prepResult = await gamePrepService.GetOverviewAsync(focusAbbr, cancellationToken);
         if (!prepResult.TryGetValue(out var prep))

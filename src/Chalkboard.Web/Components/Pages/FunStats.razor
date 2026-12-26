@@ -1,7 +1,6 @@
 @page "/fun-stats"
 @page "/fun-stats/{TabSlug}"
 @page "/fun-stats/{TabSlug}/{ScopeSlug}"
-@attribute [Authorize]
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
@@ -22,13 +21,16 @@ else
 <PageTitle>Fun Stats &amp; Records Lab — Chalkboard</PageTitle>
 
 <CbPageHeader Title="Fun Stats &amp; Records Lab"
-              Subtitle="@($"{Preferences.FavoriteTeamNickname} spotlights, 50/40/90 & all-around clubs, Sombor doubles, cardio games, streaks, and custom stat queries.")">
+              Subtitle="@(Preferences.HasFavoriteTeam ? $"{Preferences.FavoriteTeamNickname} spotlights, 50/40/90 & all-around clubs, Sombor doubles, cardio games, streaks, and custom stat queries." : "50/40/90 & all-around clubs, Sombor doubles, cardio games, streaks, and custom stat queries.")">
     <Badges>
         @if (_report is not null && !string.IsNullOrWhiteSpace(_report.Season))
         {
             <CbBadge Variant="CbVariant.Info">@_report.Season</CbBadge>
         }
-        <CbBadge Variant="CbVariant.Warning">@Preferences.DefaultTeamAbbreviation Focus</CbBadge>
+        @if (Preferences.HasFavoriteTeam)
+        {
+            <CbBadge Variant="CbVariant.Warning">@Preferences.DefaultTeamAbbreviation Focus</CbBadge>
+        }
         @if (_allLogs.Count > 0)
         {
             <CbBadge Variant="CbVariant.Success">@_allLogs.Count.ToString("N0") Game Logs</CbBadge>
@@ -36,16 +38,19 @@ else
     </Badges>
     <Actions>
         <div class="cb-fun-scope cb-no-print">
-            <CbButton Variant="@(!_focusOnly ? CbVariant.Primary : CbVariant.Default)"
-                      Size="CbSize.Sm"
-                      OnClick="@(() => SetScope(false))">
-                All NBA (@Preferences.DefaultTeamAbbreviation Highlighted)
-            </CbButton>
-            <CbButton Variant="@(_focusOnly ? CbVariant.Primary : CbVariant.Default)"
-                      Size="CbSize.Sm"
-                      OnClick="@(() => SetScope(true))">
-                @Preferences.DefaultTeamAbbreviation Only
-            </CbButton>
+            @if (Preferences.HasFavoriteTeam)
+            {
+                <CbButton Variant="@(!_focusOnly ? CbVariant.Primary : CbVariant.Default)"
+                          Size="CbSize.Sm"
+                          OnClick="@(() => SetScope(false))">
+                    All NBA (@Preferences.DefaultTeamAbbreviation Highlighted)
+                </CbButton>
+                <CbButton Variant="@(_focusOnly ? CbVariant.Primary : CbVariant.Default)"
+                          Size="CbSize.Sm"
+                          OnClick="@(() => SetScope(true))">
+                    @Preferences.DefaultTeamAbbreviation Only
+                </CbButton>
+            }
             @if (_report is not null)
             {
                 <a class="cb-export-link" href="@DigestDownloadUrl" download>
@@ -76,7 +81,7 @@ else if (_isLoaded && _allPlayers.Count == 0 && _allLogs.Count == 0)
 else if (_report is not null)
 {
     <div class="cb-fun-tabs cb-no-print" role="tablist">
-        @foreach (var tab in Tabs)
+        @foreach (var tab in Tabs.Where(t => Preferences.HasFavoriteTeam || t.Key != "knicks"))
         {
             var label = tab.Key == "knicks" ? $"{Preferences.FavoriteTeamNickname} Corner" : tab.Label;
             <button type="button"
@@ -402,7 +407,17 @@ else if (_report is not null)
     {
         if (SportState.IsNhl) return;
 
+        if (!Preferences.HasFavoriteTeam)
+        {
+            _activeTab = "clubs";
+            _focusOnly = false;
+        }
+
         ApplyRouteParameters();
+        if (!Preferences.HasFavoriteTeam && _activeTab == "knicks")
+        {
+            _activeTab = "clubs";
+        }
         await LoadDataAsync();
     }
 
@@ -464,8 +479,8 @@ else if (_report is not null)
 
     private void NavigateToCurrentUrl()
     {
-        var url = _focusOnly
-            ? $"/fun-stats/{_activeTab}/{Preferences.DefaultTeamAbbreviation.ToLowerInvariant()}"
+        var url = _focusOnly && Preferences.HasFavoriteTeam
+            ? $"/fun-stats/{_activeTab}/{Preferences.DefaultTeamAbbreviation!.ToLowerInvariant()}"
             : $"/fun-stats/{_activeTab}";
         Navigation.NavigateTo(url);
     }

@@ -18,6 +18,8 @@
     </Badges>
 </CbPageHeader>
 
+@if (_currentUserId is not null)
+{
 <div class="nhl-film-tabs">
     <CbButton Variant="@(_activeTab == "pbp" ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _activeTab = "pbp")">
         Game Play-by-Play
@@ -26,6 +28,7 @@
         Tagged Moments (@_allTagged.Count)
     </CbButton>
 </div>
+}
 
 @if (_activeTab == "pbp")
 {
@@ -175,26 +178,17 @@
                         </CbCardBody>
                     </CbCard>
 
-                    @if (_selectedEvent is not null)
+                    @if (_selectedEvent is not null && _currentUserId is not null)
                     {
                         <CbCard>
                             <CbCardHeader Title="Moment Tagger" />
                             <CbCardBody>
                                 <p style="font-size:0.84rem;margin-top:0;">@_selectedEvent.Event.Description</p>
-                                @if (_currentUserId is null)
-                                {
-                                    <CbCallout Variant="CbVariant.Info" Title="Sign in to save personal tags">
-                                        <a href="/login?returnUrl=%2Ffilm-study">Sign in</a> to save personal NHL film tags.
-                                    </CbCallout>
-                                }
-                                else
-                                {
-                                    <div style="display:flex;flex-direction:column;gap:0.5rem;">
-                                        <input type="text" class="cb-native-input" placeholder="Tag label (e.g. Royal Road Pass, PK Break)..." @bind="_tagLabel" />
-                                        <textarea class="cb-native-textarea" rows="2" placeholder="Study notes..." @bind="_tagNotes"></textarea>
-                                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@SaveTagAsync">Save Moment Tag</CbButton>
-                                    </div>
-                                }
+                                <div style="display:flex;flex-direction:column;gap:0.5rem;">
+                                    <input type="text" class="cb-native-input" placeholder="Tag label (e.g. Royal Road Pass, PK Break)..." @bind="_tagLabel" />
+                                    <textarea class="cb-native-textarea" rows="2" placeholder="Study notes..." @bind="_tagNotes"></textarea>
+                                    <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@SaveTagAsync">Save Moment Tag</CbButton>
+                                </div>
                             </CbCardBody>
                         </CbCard>
                     }

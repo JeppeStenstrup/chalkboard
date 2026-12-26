@@ -1,5 +1,4 @@
 @page "/dna-evolution"
-@attribute [Authorize]
 @using System.Globalization
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
@@ -726,9 +725,9 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _selectedTeam = SportState.IsNhl
+        _selectedTeam = (SportState.IsNhl
             ? Preferences.DefaultNhlTeamAbbreviation
-            : Preferences.DefaultTeamAbbreviation;
+            : Preferences.DefaultTeamAbbreviation) ?? string.Empty;
 
         var shiftsRes = await DnaService.GetBiggestDnaShiftsAsync(SportState.ActiveSport);
         if (shiftsRes.TryGetValue(out var shifts)) _shifts = shifts;

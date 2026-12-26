@@ -1,5 +1,4 @@
 @page "/shots"
-@attribute [Authorize]
 @using Chalkboard.Core.Court
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
@@ -291,8 +290,10 @@ else if (_options is not null)
         if (!_appliedDefaultTeam && _selectedTeamId is null && options.Teams.Count > 0)
         {
             _appliedDefaultTeam = true;
-            var preferredTeam = options.Teams.FirstOrDefault(t =>
-                string.Equals(t.Abbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase));
+            var preferredTeam = Preferences.HasFavoriteTeam
+                ? options.Teams.FirstOrDefault(t =>
+                    string.Equals(t.Abbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+                : null;
 
             if (preferredTeam is not null)
             {

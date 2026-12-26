@@ -29,7 +29,7 @@ public sealed record CustomStatFinderResult(
 
 public sealed record FunStatsReport(
     string Season,
-    string FocusTeam,
+    string? FocusTeam,
     IReadOnlyList<FunStatBoard> KnicksCorner,
     IReadOnlyList<FunStatBoard> SeasonClubs,
     IReadOnlyList<FunStatBoard> SingleGameOddities,
@@ -40,7 +40,7 @@ public static class FunStatsEngine
     public static FunStatsReport BuildReport(
         IReadOnlyList<PlayerSeasonStatDto> allPlayers,
         IReadOnlyList<PlayerGameLogDto> allLogs,
-        string focusTeam = "NYK",
+        string? focusTeam = null,
         bool focusTeamOnly = false,
         int maxRowsPerBoard = 8)
     {
@@ -48,25 +48,30 @@ public static class FunStatsEngine
             ?? allLogs.FirstOrDefault()?.Season
             ?? string.Empty;
 
-        bool IsFocus(string abbr) =>
-            string.Equals(abbr, focusTeam, StringComparison.OrdinalIgnoreCase);
+        var hasFocus = !string.IsNullOrWhiteSpace(focusTeam);
+        var effectiveFocusOnly = hasFocus && focusTeamOnly;
 
-        var scopedPlayers = focusTeamOnly
+        bool IsFocus(string abbr) =>
+            hasFocus && string.Equals(abbr, focusTeam, StringComparison.OrdinalIgnoreCase);
+
+        var scopedPlayers = effectiveFocusOnly
             ? allPlayers.Where(p => IsFocus(p.TeamAbbreviation)).ToList()
             : allPlayers;
 
-        var scopedLogs = focusTeamOnly
+        var scopedLogs = effectiveFocusOnly
             ? allLogs.Where(l => IsFocus(l.TeamAbbreviation)).ToList()
             : allLogs;
 
-        var knicksCorner = BuildKnicksCorner(allPlayers, allLogs, focusTeam, maxRowsPerBoard);
+        var knicksCorner = hasFocus
+            ? BuildKnicksCorner(allPlayers, allLogs, focusTeam!, maxRowsPerBoard)
+            : (IReadOnlyList<FunStatBoard>)[];
         var seasonClubs = BuildSeasonClubs(scopedPlayers, focusTeam, maxRowsPerBoard);
         var singleGameOddities = BuildSingleGameOddities(scopedLogs, focusTeam, maxRowsPerBoard);
         var streaksAndTrends = BuildStreaksAndTrends(scopedPlayers, scopedLogs, focusTeam, maxRowsPerBoard);
 
         return new FunStatsReport(
             Season: season,
-            FocusTeam: focusTeam,
+            FocusTeam: hasFocus ? focusTeam : null,
             KnicksCorner: knicksCorner,
             SeasonClubs: seasonClubs,
             SingleGameOddities: singleGameOddities,
@@ -77,7 +82,7 @@ public static class FunStatsEngine
         IReadOnlyList<PlayerSeasonStatDto> players,
         IReadOnlyList<NumericStatRule> rules,
         string? teamFilter = null,
-        string focusTeam = "NYK",
+        string? focusTeam = null,
         int minGames = 10,
         int maxRows = 25)
     {
@@ -133,7 +138,7 @@ public static class FunStatsEngine
         IReadOnlyList<PlayerGameLogDto> logs,
         IReadOnlyList<NumericStatRule> rules,
         string? teamFilter = null,
-        string focusTeam = "NYK",
+        string? focusTeam = null,
         int maxRows = 25)
     {
         IEnumerable<PlayerGameLogDto> query = logs;
@@ -376,7 +381,7 @@ public static class FunStatsEngine
 
     private static IReadOnlyList<FunStatBoard> BuildSeasonClubs(
         IReadOnlyList<PlayerSeasonStatDto> players,
-        string focusTeam,
+        string? focusTeam,
         int maxRows)
     {
         var boards = new List<FunStatBoard>();
@@ -565,7 +570,7 @@ public static class FunStatsEngine
 
     private static IReadOnlyList<FunStatBoard> BuildSingleGameOddities(
         IReadOnlyList<PlayerGameLogDto> logs,
-        string focusTeam,
+        string? focusTeam,
         int maxRows)
     {
         if (logs.Count == 0)
@@ -769,7 +774,7 @@ public static class FunStatsEngine
     private static IReadOnlyList<FunStatBoard> BuildStreaksAndTrends(
         IReadOnlyList<PlayerSeasonStatDto> players,
         IReadOnlyList<PlayerGameLogDto> logs,
-        string focusTeam,
+        string? focusTeam,
         int maxRows)
     {
         if (logs.Count == 0)

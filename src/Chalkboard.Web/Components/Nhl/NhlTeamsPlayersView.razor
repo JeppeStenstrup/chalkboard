@@ -20,9 +20,12 @@
             <CbButton Variant="@(_mode == "teams" ? CbVariant.Primary : CbVariant.Default)" Size="CbSize.Sm" OnClick="@SelectTeamsModeAsync">
                 All Teams
             </CbButton>
-            <CbButton Variant="@(_mode == "players" && IsFavSelected ? CbVariant.Primary : CbVariant.Default)" Size="CbSize.Sm" OnClick="@(() => OpenTeamHubAsync(Preferences.DefaultNhlTeamAbbreviation))">
-                @FavoriteTeamButtonLabel
-            </CbButton>
+            @if (Preferences.HasFavoriteNhlTeam)
+            {
+                <CbButton Variant="@(_mode == "players" && IsFavSelected ? CbVariant.Primary : CbVariant.Default)" Size="CbSize.Sm" OnClick="@(() => OpenTeamHubAsync(Preferences.DefaultNhlTeamAbbreviation!))">
+                    @FavoriteTeamButtonLabel
+                </CbButton>
+            }
             <CbButton Variant="@(_mode == "players" && string.IsNullOrWhiteSpace(_selectedTeam) ? CbVariant.Primary : CbVariant.Default)" Size="CbSize.Sm" OnClick="@SelectAllPlayersAsync">
                 All Skaters &amp; Goalies
             </CbButton>
@@ -384,24 +387,30 @@ else
     private StatComparisonOperator _newRuleOp = StatComparisonOperator.GreaterThanOrEqual;
     private double _newRuleVal = 20;
 
-    private bool IsFavSelected => string.Equals(_selectedTeam, Preferences.DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
-    private bool IsFavTeam(string abbr) => string.Equals(abbr, Preferences.DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+    private bool IsFavSelected => Preferences.IsFavoriteNhlTeam(_selectedTeam);
+    private bool IsFavTeam(string abbr) => Preferences.IsFavoriteNhlTeam(abbr);
     private string FavoriteTeamButtonLabel =>
         string.IsNullOrWhiteSpace(Preferences.FavoriteNhlTeamNickname)
         || string.Equals(Preferences.FavoriteNhlTeamNickname, Preferences.DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
-            ? Preferences.DefaultNhlTeamAbbreviation
+            ? (Preferences.DefaultNhlTeamAbbreviation ?? string.Empty)
             : $"{Preferences.FavoriteNhlTeamNickname} ({Preferences.DefaultNhlTeamAbbreviation})";
 
     private string CsvExportUrl =>
         $"/api/stats/export.csv?sport=nhl&role={_playerRole}&team={Uri.EscapeDataString(_selectedTeam ?? "")}&search={Uri.EscapeDataString(_playerSearch)}&minGp={_minGp}&minMpg={_minToi}";
 
-    private IReadOnlyList<CbSummaryItem> TeamSummaryItems =>
-    [
-        new("Teams Shown", _teamRows.Count.ToString(), "of 32 NHL teams", CbVariant.Primary),
-        new("Avg GF/G", _teamRows.Count > 0 ? _teamRows.Average(r => r.GoalsForPerGame).ToString("0.00") : "—", "goals per game", CbVariant.Default),
-        new("Avg PP%", _teamRows.Any(r => r.Team.PowerPlayPct.HasValue) ? _teamRows.Where(r => r.Team.PowerPlayPct.HasValue).Average(r => r.Team.PowerPlayPct!.Value).ToString("0.0") + "%" : "—", "power play", CbVariant.Success),
-        new("Favorite", Preferences.DefaultNhlTeamAbbreviation, Preferences.FavoriteNhlTeamFullName, CbVariant.Warning)
-    ];
+    private IReadOnlyList<CbSummaryItem> TeamSummaryItems => Preferences.HasFavoriteNhlTeam
+        ? [
+            new("Teams Shown", _teamRows.Count.ToString(), "of 32 NHL teams", CbVariant.Primary),
+            new("Avg GF/G", _teamRows.Count > 0 ? _teamRows.Average(r => r.GoalsForPerGame).ToString("0.00") : "—", "goals per game", CbVariant.Default),
+            new("Avg PP%", _teamRows.Any(r => r.Team.PowerPlayPct.HasValue) ? _teamRows.Where(r => r.Team.PowerPlayPct.HasValue).Average(r => r.Team.PowerPlayPct!.Value).ToString("0.0") + "%" : "—", "power play", CbVariant.Success),
+            new("Favorite", Preferences.DefaultNhlTeamAbbreviation!, Preferences.FavoriteNhlTeamFullName ?? Preferences.DefaultNhlTeamAbbreviation!, CbVariant.Warning)
+          ]
+        : [
+            new("Teams Shown", _teamRows.Count.ToString(), "of 32 NHL teams", CbVariant.Primary),
+            new("Avg GF/G", _teamRows.Count > 0 ? _teamRows.Average(r => r.GoalsForPerGame).ToString("0.00") : "—", "goals per game", CbVariant.Default),
+            new("Avg PP%", _teamRows.Any(r => r.Team.PowerPlayPct.HasValue) ? _teamRows.Where(r => r.Team.PowerPlayPct.HasValue).Average(r => r.Team.PowerPlayPct!.Value).ToString("0.0") + "%" : "—", "power play", CbVariant.Success),
+            new("Avg PK%", _teamRows.Any(r => r.Team.PenaltyKillPct.HasValue) ? _teamRows.Where(r => r.Team.PenaltyKillPct.HasValue).Average(r => r.Team.PenaltyKillPct!.Value).ToString("0.0") + "%" : "—", "penalty kill", CbVariant.Info)
+          ];
 
     private bool _initialized;
     private string? _lastInitialTeamSlug;

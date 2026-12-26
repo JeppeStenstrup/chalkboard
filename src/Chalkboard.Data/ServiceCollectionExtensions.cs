@@ -55,11 +55,6 @@ public static class ServiceCollectionExtensions
                 out var enableNhl) || enableNhl
         };
 
-        var defaultTeam = configuration[$"{ChalkboardPreferences.SectionName}:DefaultTeamAbbreviation"];
-        var resolvedDefaultTeam = string.IsNullOrWhiteSpace(defaultTeam)
-            ? ChalkboardPreferences.InitialDefaultTeamAbbreviation
-            : defaultTeam.Trim().ToUpperInvariant();
-
         var adminUsername = configuration[$"{AuthOptions.SectionName}:AdminUsername"];
         if (string.IsNullOrWhiteSpace(adminUsername))
             adminUsername = Environment.GetEnvironmentVariable("CHALKBOARD_ADMIN_USERNAME");
@@ -76,10 +71,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(ingestionOptions);
         services.AddSingleton(authOptions);
-        services.AddScoped(_ => new ChalkboardPreferences
-        {
-            DefaultTeamAbbreviation = resolvedDefaultTeam
-        });
+        services.AddScoped(_ => new ChalkboardPreferences());
         services.AddDbContext<ChalkboardDbContext>(options =>
             options.UseNpgsql(connectionString));
         services.AddScoped<AuthService>();
