@@ -19,9 +19,13 @@ from .fetchers import (
     fetch_teams_and_players,
 )
 from .fetchers.nhl import (
+    fetch_nhl_game_logs,
+    fetch_nhl_highlights,
+    fetch_nhl_injuries,
     fetch_nhl_pbp_and_replays,
     fetch_nhl_player_stats,
     fetch_nhl_schedule_and_games,
+    fetch_nhl_team_stats,
     fetch_nhl_teams_and_players,
 )
 from .http_client import RateLimitedRequester
@@ -117,6 +121,42 @@ def _run_nhl_jobs(
 
     if "player_stats" in config.jobs:
         fetch_nhl_player_stats(config, requester, manifest, team_abbrs)
+
+    if "team_stats" in config.jobs:
+        if len(config.jobs) > 1:
+            try:
+                fetch_nhl_team_stats(config, requester, manifest)
+            except Exception as exc:
+                logger.warning("NHL team_stats job failed (%s); continuing.", exc)
+        else:
+            fetch_nhl_team_stats(config, requester, manifest)
+
+    if "game_logs" in config.jobs:
+        if len(config.jobs) > 1:
+            try:
+                fetch_nhl_game_logs(config, requester, manifest)
+            except Exception as exc:
+                logger.warning("NHL game_logs job failed (%s); continuing.", exc)
+        else:
+            fetch_nhl_game_logs(config, requester, manifest)
+
+    if "injuries" in config.jobs:
+        if len(config.jobs) > 1:
+            try:
+                fetch_nhl_injuries(config, requester, manifest)
+            except Exception as exc:
+                logger.warning("NHL injuries job failed (%s); continuing.", exc)
+        else:
+            fetch_nhl_injuries(config, requester, manifest)
+
+    if "highlights" in config.jobs:
+        if len(config.jobs) > 1:
+            try:
+                fetch_nhl_highlights(config, requester, manifest)
+            except Exception as exc:
+                logger.warning("NHL highlights job failed (%s); continuing.", exc)
+        else:
+            fetch_nhl_highlights(config, requester, manifest)
 
     if "pbp" in config.jobs and completed_games:
         fetch_nhl_pbp_and_replays(config, requester, manifest, sync_state, completed_games)

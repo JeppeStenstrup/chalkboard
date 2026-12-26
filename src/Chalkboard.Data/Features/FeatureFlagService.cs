@@ -21,10 +21,13 @@ public sealed class FeatureFlagService(
         {
             if (!byKey.ContainsKey(key))
             {
+                var defaultEnabled = FeatureCatalog.TryGetFeature(key, out var def) && def is not null
+                    ? def.DefaultEnabled
+                    : true;
                 var entity = new FeatureFlagEntity
                 {
                     Key = key,
-                    IsEnabled = true,
+                    IsEnabled = defaultEnabled,
                     UpdatedUtc = now
                 };
                 dbContext.FeatureFlags.Add(entity);

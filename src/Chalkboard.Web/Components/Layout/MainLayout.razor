@@ -24,22 +24,26 @@
             <span class="cb-brand-sub">@(SportState.IsNhl ? "NHL Rink Intelligence" : "NBA Visual Intelligence")</span>
         </div>
 
-        @if (IngestionOptions.EnableNhl)
+        @if (SportState.CanAccessNhl)
         {
             <div class="cb-sport-switch" role="tablist" aria-label="Active sport">
                 <button type="button"
                         role="tab"
                         aria-selected="@SportState.IsNba"
                         class="cb-sport-pill @(SportState.IsNba ? "is-active" : "")"
-                        @onclick="@(() => SwitchSport(SportKind.Nba))">
+                        @onclick="@(() => SwitchSportAsync(SportKind.Nba))">
                     NBA
                 </button>
                 <button type="button"
                         role="tab"
                         aria-selected="@SportState.IsNhl"
                         class="cb-sport-pill @(SportState.IsNhl ? "is-active is-nhl" : "")"
-                        @onclick="@(() => SwitchSport(SportKind.Nhl))">
+                        @onclick="@(() => SwitchSportAsync(SportKind.Nhl))">
                     NHL
+                    @if (_isAdmin && !FeatureFlags.IsNhlEnabledForUsers())
+                    {
+                        <span class="cb-nav-flag-off">OFF</span>
+                    }
                 </button>
             </div>
         }
@@ -59,11 +63,8 @@
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA Evolution & Ledger", requiresAuth: true)
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayers, "/teams/all", SportState.IsNhl ? "Skaters & Goalies" : "Players")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts", requiresAuth: true)
-                @if (SportState.IsNba)
-                {
-                    @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab", requiresAuth: true)
-                    @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", "Play-Type Pairing", requiresAuth: true)
-                }
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab", requiresAuth: true)
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", SportState.IsNhl ? "Strength & Shot Profile" : "Play-Type Pairing", requiresAuth: true)
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsFilmStudy, "/film-study", SportState.IsNhl ? "Film & Goal Replays" : "Film Study", requiresAuth: true)
             </CbNavSection>
         }
@@ -149,6 +150,13 @@
                             <a href="/admin">Manage Feature Flags →</a>
                         </div>
                     }
+                    else if (_isAdmin && SportState.IsNhl && !FeatureFlags.IsNhlEnabledForUsers())
+                    {
+                        <div class="cb-admin-preview-banner">
+                            <span><strong>Admin Preview</strong> — NHL Hockey is currently disabled for normal users.</span>
+                            <a href="/admin">Manage Feature Flags →</a>
+                        </div>
+                    }
                     @Body
                 }
             </div>
@@ -173,6 +181,7 @@
     private bool _preferencesReady;
     private bool _isAuthenticated;
     private bool _isAdmin;
+    private int? _userId;
 
     protected override void OnInitialized()
     {
@@ -183,12 +192,11 @@
 
     protected override async Task OnInitializedAsync()
     {
-        int? userId = null;
         if (AuthStateTask is not null)
         {
             var authState = await AuthStateTask;
             _isAuthenticated = authState.User.Identity?.IsAuthenticated == true;
-            userId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+            _userId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
             _isAdmin = authState.User.IsInRole(UserRoles.Admin);
         }
 
@@ -203,7 +211,9 @@
             HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
         }
 
-        await SettingsService.GetSettingsAsync(userId);
+        var settingsRes = await SettingsService.GetSettingsAsync(_userId);
+        var favSport = settingsRes.TryGetValue(out var settings) ? settings.FavoriteSport : SportKind.Nba;
+        SportState.InitializeForUser(_isAdmin, favSport);
         _preferencesReady = true;
     }
 
@@ -239,10 +249,15 @@
         }
     };
 
-    private void SwitchSport(SportKind sport)
+    private async Task SwitchSportAsync(SportKind sport)
     {
         if (SportState.ActiveSport == sport)
             return;
+
+        if (_userId is > 0)
+        {
+            await SettingsService.SaveActiveSportAsync(_userId.Value, sport);
+        }
 
         SportState.SetSport(sport);
 
@@ -250,7 +265,7 @@
         if (sport == SportKind.Nhl)
         {
             var rel = Navigation.ToBaseRelativePath(Navigation.Uri).ToLowerInvariant();
-            if (rel.StartsWith("playbook") || rel.StartsWith("quizzes") || rel.StartsWith("play-types") || rel.StartsWith("fun-stats"))
+            if (rel.StartsWith("playbook") || rel.StartsWith("quizzes"))
             {
                 Navigation.NavigateTo("/");
             }

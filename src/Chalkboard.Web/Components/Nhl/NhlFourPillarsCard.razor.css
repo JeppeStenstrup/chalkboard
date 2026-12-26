@@ -1,0 +1,13 @@
+.nhl-pillars-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+}
+
+.nhl-pillars-table th,
+.nhl-pillars-table td {
+    padding: 0.35rem 0.25rem;
+    border-bottom: 1px solid var(--ec-border-subtle, #f1f5f9);
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}

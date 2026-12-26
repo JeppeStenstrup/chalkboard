@@ -1,0 +1,66 @@
+.nhl-fun-tabs,
+.nhl-fun-glossary,
+.nhl-finder-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+    margin-bottom: 0.85rem;
+}
+
+.nhl-fun-glossary {
+    font-size: 0.8rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.nhl-boards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 1rem;
+}
+
+.nhl-board-sub {
+    margin: 0 0 0.65rem;
+    font-size: 0.82rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.nhl-board-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.nhl-board-row {
+    display: flex;
+    gap: 0.55rem;
+    align-items: flex-start;
+    padding: 0.45rem 0.55rem;
+    border-radius: 8px;
+    border: 1px solid var(--ec-border-subtle, #f1f5f9);
+}
+
+.nhl-board-row.is-focus {
+    background: rgba(250, 204, 21, 0.08);
+    border-color: rgba(234, 179, 8, 0.4);
+}
+
+.nhl-board-rank {
+    font-weight: 700;
+    color: var(--ec-text-muted, #64748b);
+    width: 20px;
+}
+
+.nhl-board-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.86rem;
+}
+
+.nhl-board-line,
+.nhl-board-ctx {
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+}

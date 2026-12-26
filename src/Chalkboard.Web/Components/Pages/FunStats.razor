@@ -10,6 +10,14 @@
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
+@inject SportState SportState
+
+@if (SportState.IsNhl)
+{
+    <NhlFunStatsView TabSlug="@TabSlug" ScopeSlug="@ScopeSlug" />
+}
+else
+{
 
 <PageTitle>Fun Stats &amp; Records Lab — Chalkboard</PageTitle>
 
@@ -330,6 +338,7 @@ else if (_report is not null)
         </div>
     }
 }
+}
 
 @code {
     [Parameter] public string? TabSlug { get; set; }
@@ -391,13 +400,15 @@ else if (_report is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        if (SportState.IsNhl) return;
+
         ApplyRouteParameters();
         await LoadDataAsync();
     }
 
     protected override void OnParametersSet()
     {
-        if (!_isLoaded)
+        if (SportState.IsNhl || !_isLoaded)
         {
             return;
         }

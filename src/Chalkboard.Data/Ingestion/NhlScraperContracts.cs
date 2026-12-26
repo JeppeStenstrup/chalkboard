@@ -29,7 +29,13 @@ internal sealed record NhlTeamRecord(
     [property: JsonPropertyName("streak_code")] string StreakCode,
     [property: JsonPropertyName("streak_count")] int StreakCount,
     [property: JsonPropertyName("conference_rank")] int ConferenceRank,
-    [property: JsonPropertyName("division_rank")] int DivisionRank);
+    [property: JsonPropertyName("division_rank")] int DivisionRank,
+    [property: JsonPropertyName("home_wins")] int? HomeWins = null,
+    [property: JsonPropertyName("home_losses")] int? HomeLosses = null,
+    [property: JsonPropertyName("home_ot_losses")] int? HomeOtLosses = null,
+    [property: JsonPropertyName("away_wins")] int? AwayWins = null,
+    [property: JsonPropertyName("away_losses")] int? AwayLosses = null,
+    [property: JsonPropertyName("away_ot_losses")] int? AwayOtLosses = null);
 
 internal sealed record NhlPlayersFile(
     [property: JsonPropertyName("season")] string Season,
@@ -209,3 +215,118 @@ internal sealed record NhlReplayRecord(
     [property: JsonPropertyName("away_team_abbreviation")] string AwayTeamAbbreviation,
     [property: JsonPropertyName("frame_count")] int FrameCount,
     [property: JsonPropertyName("frames")] JsonElement Frames);
+
+internal sealed record NhlTeamStatsFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("teams")] List<NhlTeamStatsRecord> Teams);
+
+internal sealed record NhlTeamStatsRecord(
+    [property: JsonPropertyName("abbreviation")] string Abbreviation,
+    [property: JsonPropertyName("home_wins")] int HomeWins,
+    [property: JsonPropertyName("home_losses")] int HomeLosses,
+    [property: JsonPropertyName("home_ot_losses")] int HomeOtLosses,
+    [property: JsonPropertyName("away_wins")] int AwayWins,
+    [property: JsonPropertyName("away_losses")] int AwayLosses,
+    [property: JsonPropertyName("away_ot_losses")] int AwayOtLosses,
+    [property: JsonPropertyName("shots_for_per_game")] double? ShotsForPerGame,
+    [property: JsonPropertyName("shots_against_per_game")] double? ShotsAgainstPerGame,
+    [property: JsonPropertyName("power_play_pct")] double? PowerPlayPct,
+    [property: JsonPropertyName("penalty_kill_pct")] double? PenaltyKillPct,
+    [property: JsonPropertyName("faceoff_win_pct")] double? FaceoffWinPct);
+
+internal sealed record NhlTeamGameLogsFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("logs")] List<NhlTeamGameLogRecord> Logs);
+
+internal sealed record NhlTeamGameLogRecord(
+    [property: JsonPropertyName("game_id")] string GameId,
+    [property: JsonPropertyName("game_date")] string GameDate,
+    [property: JsonPropertyName("team_abbreviation")] string TeamAbbreviation,
+    [property: JsonPropertyName("opponent_abbreviation")] string OpponentAbbreviation,
+    [property: JsonPropertyName("is_home")] bool IsHome,
+    [property: JsonPropertyName("goals_for")] int GoalsFor,
+    [property: JsonPropertyName("goals_against")] int GoalsAgainst,
+    [property: JsonPropertyName("shots_for")] int ShotsFor,
+    [property: JsonPropertyName("shots_against")] int ShotsAgainst,
+    [property: JsonPropertyName("pp_goals")] int PpGoals,
+    [property: JsonPropertyName("pp_opportunities")] int PpOpportunities,
+    [property: JsonPropertyName("pk_goals_against")] int PkGoalsAgainst,
+    [property: JsonPropertyName("pk_times_shorthanded")] int PkTimesShorthanded,
+    [property: JsonPropertyName("faceoff_win_pct")] double? FaceoffWinPct,
+    [property: JsonPropertyName("won")] bool Won,
+    [property: JsonPropertyName("ot_loss")] bool OtLoss);
+
+internal sealed record NhlSkaterGameLogsFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("logs")] List<NhlSkaterGameLogRecord> Logs);
+
+internal sealed record NhlSkaterGameLogRecord(
+    [property: JsonPropertyName("game_id")] string GameId,
+    [property: JsonPropertyName("game_date")] string GameDate,
+    [property: JsonPropertyName("player_id")] int PlayerId,
+    [property: JsonPropertyName("player_name")] string PlayerName,
+    [property: JsonPropertyName("team_abbreviation")] string TeamAbbreviation,
+    [property: JsonPropertyName("opponent_abbreviation")] string OpponentAbbreviation,
+    [property: JsonPropertyName("is_home")] bool IsHome,
+    [property: JsonPropertyName("position")] string Position,
+    [property: JsonPropertyName("goals")] int Goals,
+    [property: JsonPropertyName("assists")] int Assists,
+    [property: JsonPropertyName("points")] int Points,
+    [property: JsonPropertyName("plus_minus")] int PlusMinus,
+    [property: JsonPropertyName("penalty_minutes")] int PenaltyMinutes,
+    [property: JsonPropertyName("power_play_goals")] int PowerPlayGoals,
+    [property: JsonPropertyName("shorthanded_goals")] int ShorthandedGoals,
+    [property: JsonPropertyName("game_winning_goals")] int GameWinningGoals,
+    [property: JsonPropertyName("shots")] int Shots,
+    [property: JsonPropertyName("toi_seconds")] int ToiSeconds,
+    [property: JsonPropertyName("shifts")] int Shifts,
+    [property: JsonPropertyName("faceoff_win_pct")] double? FaceoffWinPct,
+    [property: JsonPropertyName("hits")] int Hits,
+    [property: JsonPropertyName("blocked_shots")] int BlockedShots);
+
+internal sealed record NhlGoalieGameLogsFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("logs")] List<NhlGoalieGameLogRecord> Logs);
+
+internal sealed record NhlGoalieGameLogRecord(
+    [property: JsonPropertyName("game_id")] string GameId,
+    [property: JsonPropertyName("game_date")] string GameDate,
+    [property: JsonPropertyName("player_id")] int PlayerId,
+    [property: JsonPropertyName("player_name")] string PlayerName,
+    [property: JsonPropertyName("team_abbreviation")] string TeamAbbreviation,
+    [property: JsonPropertyName("opponent_abbreviation")] string OpponentAbbreviation,
+    [property: JsonPropertyName("is_home")] bool IsHome,
+    [property: JsonPropertyName("decision")] string Decision,
+    [property: JsonPropertyName("shots_against")] int ShotsAgainst,
+    [property: JsonPropertyName("saves")] int Saves,
+    [property: JsonPropertyName("goals_against")] int GoalsAgainst,
+    [property: JsonPropertyName("save_pct")] double? SavePct,
+    [property: JsonPropertyName("shutout")] bool Shutout,
+    [property: JsonPropertyName("toi_seconds")] int ToiSeconds);
+
+internal sealed record NhlInjuriesFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("injuries")] List<NhlInjuryRecord> Injuries);
+
+internal sealed record NhlInjuryRecord(
+    [property: JsonPropertyName("injury_id")] string InjuryId,
+    [property: JsonPropertyName("team_abbreviation")] string TeamAbbreviation,
+    [property: JsonPropertyName("team_name")] string TeamName,
+    [property: JsonPropertyName("player_name")] string PlayerName,
+    [property: JsonPropertyName("position")] string? Position,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("injury_type")] string? InjuryType,
+    [property: JsonPropertyName("return_date")] string? ReturnDate,
+    [property: JsonPropertyName("short_comment")] string? ShortComment,
+    [property: JsonPropertyName("updated_utc")] string? UpdatedUtc);
+
+internal sealed record NhlHighlightsFile(
+    [property: JsonPropertyName("season")] string Season,
+    [property: JsonPropertyName("highlights")] List<NhlHighlightRecord> Highlights);
+
+internal sealed record NhlHighlightRecord(
+    [property: JsonPropertyName("url")] string Url,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("away_team_abbreviation")] string AwayTeamAbbreviation,
+    [property: JsonPropertyName("home_team_abbreviation")] string HomeTeamAbbreviation,
+    [property: JsonPropertyName("game_date")] string GameDate);

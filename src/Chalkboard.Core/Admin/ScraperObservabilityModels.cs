@@ -46,6 +46,8 @@ public sealed record DatabaseHealthCountsDto(
     int NbaTeamDnaStats,
     int NhlTeams,
     int NhlGames,
+    int NhlPlayerGameLogs,
+    int NhlShots,
     int NhlGoalReplays,
     int PredictionSnapshots);
 
@@ -67,7 +69,9 @@ public static class DynamicSchedulePlanner
     public static readonly IReadOnlyList<string> NbaPartialJobs = ["schedule", "pbp", "player_stats", "injuries", "highlights"];
     public static readonly IReadOnlyList<string> NbaInjuryJobs = ["injuries", "schedule"];
     public static readonly IReadOnlyList<string> NbaHighlightJobs = ["highlights"];
-    public static readonly IReadOnlyList<string> NhlPartialJobs = ["schedule", "pbp"];
+    public static readonly IReadOnlyList<string> NhlPartialJobs = ["schedule", "pbp", "player_stats", "team_stats", "injuries", "highlights"];
+    public static readonly IReadOnlyList<string> NhlInjuryJobs = ["injuries", "schedule"];
+    public static readonly IReadOnlyList<string> NhlHighlightJobs = ["highlights"];
 
     /// <summary>
     /// Computes upcoming scrape waves for a sport given scheduled/active game start times (UTC).
@@ -108,21 +112,18 @@ public static class DynamicSchedulePlanner
             return waves;
         }
 
-        // 1. Pre-game injury refresh (NBA only: 90 min before first tip-off)
+        // 1. Pre-game injury refresh (90 min before first tip-off / puck-drop)
         var firstStart = relevantStarts[0];
-        if (isNba)
+        var preGameUtc = firstStart.AddMinutes(-90);
+        if (preGameUtc > nowUtc.AddMinutes(-10))
         {
-            var preGameUtc = firstStart.AddMinutes(-90);
-            if (preGameUtc > nowUtc.AddMinutes(-10))
-            {
-                waves.Add(new PlannedScrapeWaveDto(
-                    ScheduledUtc: preGameUtc < nowUtc ? nowUtc : preGameUtc,
-                    TriggerType: "PreGameInjuries",
-                    Label: $"Pre-Game Injuries ({relevantStarts.Count} games)",
-                    Jobs: NbaInjuryJobs,
-                    GameCount: relevantStarts.Count,
-                    UsesProxy: false));
-            }
+            waves.Add(new PlannedScrapeWaveDto(
+                ScheduledUtc: preGameUtc < nowUtc ? nowUtc : preGameUtc,
+                TriggerType: "PreGameInjuries",
+                Label: $"Pre-Game Injuries ({relevantStarts.Count} games)",
+                Jobs: isNba ? NbaInjuryJobs : NhlInjuryJobs,
+                GameCount: relevantStarts.Count,
+                UsesProxy: false));
         }
 
         // 2. Coalesced post-game partial waves (estimate ready = start + 2h45m, cluster within 40 min)

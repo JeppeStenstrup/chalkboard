@@ -1,0 +1,127 @@
+@using Chalkboard.Core.Nhl
+
+@if (Blueprint is not null)
+{
+    <div class="nhl-bp-stack">
+        <CbCard>
+            <CbCardHeader Title="Matchup Blueprint — Rink Danger Zones">
+                <Actions>
+                    @if (!string.IsNullOrWhiteSpace(Blueprint.SpatialPredictionSummary))
+                    {
+                        <CbBadge Variant="CbVariant.Info">@Blueprint.SpatialPredictionSummary</CbBadge>
+                    }
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="nhl-bp-grid">
+                    @RenderClashCol(Blueprint.FavoriteAttackClash)
+                    @RenderClashCol(Blueprint.OpponentAttackClash)
+                </div>
+            </CbCardBody>
+        </CbCard>
+
+        @if (Blueprint.PeriodWave is not null || Blueprint.FavoriteInjuryRipples.Count > 0 || Blueprint.OpponentInjuryRipples.Count > 0)
+        {
+            <div class="nhl-bp-grid">
+                @if (Blueprint.PeriodWave is not null)
+                {
+                    <CbCard>
+                        <CbCardHeader Title="Period-Wave Goal Differential">
+                            <Actions>
+                                <CbBadge Variant="CbVariant.Neutral">@Blueprint.PeriodWave.Summary</CbBadge>
+                            </Actions>
+                        </CbCardHeader>
+                        <CbCardBody>
+                            <table class="nhl-bp-table">
+                                <thead>
+                                    <tr>
+                                        <th>Period</th>
+                                        <th class="num">@Blueprint.PeriodWave.FavoriteTeam</th>
+                                        <th class="num">@Blueprint.PeriodWave.OpponentTeam</th>
+                                        <th class="num">Net Edge</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var p in Blueprint.PeriodWave.Periods)
+                                    {
+                                        <tr>
+                                            <td><strong>@p.Label</strong></td>
+                                            <td class="num">@(p.FavGoalDiff >= 0 ? "+" : "")@p.FavGoalDiff.ToString("0.00")</td>
+                                            <td class="num">@(p.OppGoalDiff >= 0 ? "+" : "")@p.OppGoalDiff.ToString("0.00")</td>
+                                            <td class="num"><strong>@(p.NetEdge >= 0 ? "+" : "")@p.NetEdge.ToString("0.00")</strong></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </CbCardBody>
+                    </CbCard>
+                }
+
+                @if (Blueprint.FavoriteInjuryRipples.Count > 0 || Blueprint.OpponentInjuryRipples.Count > 0)
+                {
+                    <CbCard>
+                        <CbCardHeader Title="Injury Ripple (With vs. Without)" />
+                        <CbCardBody>
+                            @foreach (var r in Blueprint.FavoriteInjuryRipples.Concat(Blueprint.OpponentInjuryRipples))
+                            {
+                                <div class="nhl-bp-ripple-row">
+                                    <div>
+                                        <strong>@r.PlayerName</strong>
+                                        <CbBadge Variant="CbVariant.Warning">@r.Status</CbBadge>
+                                    </div>
+                                    <span class="nhl-bp-muted">@r.ImpactSummary</span>
+                                </div>
+                            }
+                        </CbCardBody>
+                    </CbCard>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public NhlMatchupBlueprintDto? Blueprint { get; set; }
+
+    private static RenderFragment RenderClashCol(NhlRinkClashDto? clash) => __builder =>
+    {
+        <div class="nhl-bp-col">
+            @if (clash is null)
+            {
+                <p class="nhl-bp-muted">Not enough spatial shot data yet for zone clash.</p>
+            }
+            else
+            {
+                <div class="nhl-bp-title">
+                    <strong>@clash.AttackingTeam Offense vs @clash.DefendingTeam Defense</strong>
+                    <CbBadge Variant="@(clash.ExpectedGoalsEdgePer100Shots >= 0 ? CbVariant.Success : CbVariant.Warning)">
+                        @(clash.ExpectedGoalsEdgePer100Shots >= 0 ? "+" : "")@clash.ExpectedGoalsEdgePer100Shots.ToString("0.0") vs lg
+                    </CbBadge>
+                </div>
+                <table class="nhl-bp-table">
+                    <thead>
+                        <tr>
+                            <th>Zone</th>
+                            <th class="num">Freq</th>
+                            <th class="num">Off SH%</th>
+                            <th class="num">Def SH%</th>
+                            <th class="num">Proj</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var z in clash.Zones)
+                        {
+                            <tr>
+                                <td>@z.ZoneLabel</td>
+                                <td class="num">@z.OffFreqPct.ToString("0.0")%</td>
+                                <td class="num">@z.OffGoalPct.ToString("0.0")%</td>
+                                <td class="num">@z.DefGoalPctAllowed.ToString("0.0")%</td>
+                                <td class="num"><strong>@z.ProjectedGoalPct.ToString("0.0")%</strong></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    };
+}

@@ -1,0 +1,33 @@
+.nhl-aw-lists {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    margin-top: 0.75rem;
+}
+
+.nhl-aw-sub {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ec-text-muted, #64748b);
+    margin-bottom: 0.25rem;
+}
+
+.nhl-aw-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.25rem 0;
+    border-bottom: 1px solid var(--ec-border-subtle, #f1f5f9);
+    font-size: 0.82rem;
+}
+
+.nhl-aw-row small {
+    color: var(--ec-text-muted, #64748b);
+}
+
+.nhl-aw-empty {
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.85rem;
+}

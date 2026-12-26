@@ -139,11 +139,13 @@ public static class TeamDnaEngine
         var gfRanks = Rank(leagueInputs, x => x.GoalsForPerGame, higherIsBetter: true);
         var sfRanks = Rank(leagueInputs, x => x.ShotsForPerGame, higherIsBetter: true);
         var slotOffRanks = Rank(leagueInputs, x => x.SlotShotSharePct, higherIsBetter: true);
-        var ppRanks = Rank(leagueInputs, x => x.PowerPlayGoalsPerGame, higherIsBetter: true);
+        var shPctRanks = Rank(leagueInputs, x => x.ShootingPct ?? (x.ShotsForPerGame > 0 ? x.GoalsForPerGame / x.ShotsForPerGame * 100.0 : 10.0), higherIsBetter: true);
+        var ppRanks = Rank(leagueInputs, x => x.PowerPlayPct ?? (x.PowerPlayGoalsPerGame * 30.0), higherIsBetter: true);
 
         var gaRanks = Rank(leagueInputs, x => x.GoalsAgainstPerGame, higherIsBetter: false);
         var saRanks = Rank(leagueInputs, x => x.ShotsAgainstPerGame, higherIsBetter: false);
         var slotDefRanks = Rank(leagueInputs, x => x.OppSlotShotSharePct, higherIsBetter: false);
+        var pkRanks = Rank(leagueInputs, x => x.PenaltyKillPct ?? 80.0, higherIsBetter: true);
         var svRanks = Rank(leagueInputs, x => x.TeamSavePct, higherIsBetter: true);
 
         foreach (var team in leagueInputs)
@@ -156,22 +158,38 @@ public static class TeamDnaEngine
             if (team.IsBackToBack)
                 notes.Add("B2B fatigue: likely backup goalie (−.010 SV%) and heavier shot volume allowed (+2.2 SA/G)");
 
-            var activeSv = Math.Max(0.840, team.TeamSavePct + b2bSvDelta);
+            var outGoalie = team.Injuries.Any(i => i.IsGoalie && i.MissProbability >= 0.5);
+            var injSkaterImpact = team.Injuries.Where(i => !i.IsGoalie).Sum(i => i.ImpactPoints * i.MissProbability);
+            var injGfDelta = Math.Round(-Math.Min(0.45, injSkaterImpact * 0.14), 2);
+            var injSvDelta = outGoalie ? -0.012 : 0.0;
+            if (outGoalie)
+                notes.Add("Starting goalie injury impact (−.012 SV%)");
+            if (injSkaterImpact >= 0.8)
+                notes.Add($"Skater injuries reduce scoring depth ({injGfDelta:0.00} GF/G)");
+
+            var activeGf = Math.Max(1.8, team.GoalsForPerGame + injGfDelta);
+            var activeSv = Math.Max(0.840, team.TeamSavePct + b2bSvDelta + injSvDelta);
             var activeSa = team.ShotsAgainstPerGame + b2bSaDelta;
+            var baseShPct = team.ShootingPct ?? (team.ShotsForPerGame > 0 ? Math.Round(team.GoalsForPerGame / team.ShotsForPerGame * 100.0, 1) : 10.0);
+            var basePpPct = team.PowerPlayPct ?? Math.Round(Math.Clamp(team.PowerPlayGoalsPerGame * 30.0, 10.0, 35.0), 1);
+            var basePkPct = team.PenaltyKillPct ?? 80.0;
 
             var axes = new List<TeamDnaAxisDto>
             {
-                MakeAxis("goal_gen", "Goal Generation", "Offense", team.GoalsForPerGame, team.GoalsForPerGame, "g", gfRanks[abbr], n, true),
+                MakeAxis("goal_gen", "Goal Generation", "Offense", team.GoalsForPerGame, activeGf, "g", gfRanks[abbr], n, true,
+                    Math.Abs(injGfDelta) >= 0.05 ? "Injuries" : null),
                 MakeAxis("shot_vol", "Shot Volume (SF/G)", "Offense", team.ShotsForPerGame, team.ShotsForPerGame, "pts", sfRanks[abbr], n, true),
                 MakeAxis("slot_off", "Slot Creation", "Offense", team.SlotShotSharePct, team.SlotShotSharePct, "%", slotOffRanks[abbr], n, true),
-                MakeAxis("pp_threat", "Power-Play Threat", "SpecialTeams", team.PowerPlayGoalsPerGame, team.PowerPlayGoalsPerGame, "g", ppRanks[abbr], n, true),
+                MakeAxis("finishing", "Finishing (SH%)", "Offense", baseShPct, baseShPct, "%", shPctRanks[abbr], n, true),
+                MakeAxis("pp_threat", "Power Play (PP%)", "SpecialTeams", basePpPct, basePpPct, "%", ppRanks[abbr], n, true),
 
                 MakeAxis("goal_supp", "Goal Suppression (GA/G)", "Defense", team.GoalsAgainstPerGame, team.GoalsAgainstPerGame, "g", gaRanks[abbr], n, false),
                 MakeAxis("shot_supp", "Shot Suppression (SA/G)", "Defense", team.ShotsAgainstPerGame, activeSa, "pts", saRanks[abbr], n, false,
                     team.IsBackToBack ? "B2B legs" : null),
                 MakeAxis("slot_def", "Slot Wall (Opp Slot%)", "Defense", team.OppSlotShotSharePct, team.OppSlotShotSharePct, "%", slotDefRanks[abbr], n, false),
+                MakeAxis("pk_unit", "Penalty Kill (PK%)", "SpecialTeams", basePkPct, basePkPct, "%", pkRanks[abbr], n, true),
                 MakeAxis("goaltending", "Goaltending (SV%)", "Goaltending", team.TeamSavePct, activeSv, "sv%", svRanks[abbr], n, true,
-                    team.IsBackToBack ? "Backup likely" : null),
+                    outGoalie ? "Goalie injury" : team.IsBackToBack ? "Backup likely" : null),
             };
 
             var totalEventTempo = team.GoalsForPerGame + team.GoalsAgainstPerGame;
@@ -360,6 +378,16 @@ public static class TeamDnaEngine
             awayRaw.TeamAbbreviation, homeRaw.TeamAbbreviation, attackIsHome: true, weight: 0.22,
             detailTemplate: "{0} averages {1} SF/G (#{2}) against {3}'s #{4} shot suppression ({5} SA/G).");
 
+        AddClash(clashes, ref dnaHomeDelta, "nhl_st_away", "Power Play vs Penalty Kill", "SpecialTeams",
+            awayDna, "pp_threat", homeDna, "pk_unit",
+            awayRaw.TeamAbbreviation, homeRaw.TeamAbbreviation, attackIsHome: false, weight: 0.20,
+            detailTemplate: "{0} converts at {1} PP% (#{2}) against {3}'s #{4} penalty kill ({5} PK%).");
+
+        AddClash(clashes, ref dnaHomeDelta, "nhl_st_home", "Power Play vs Penalty Kill", "SpecialTeams",
+            homeDna, "pp_threat", awayDna, "pk_unit",
+            awayRaw.TeamAbbreviation, homeRaw.TeamAbbreviation, attackIsHome: true, weight: 0.20,
+            detailTemplate: "{0} converts at {1} PP% (#{2}) against {3}'s #{4} penalty kill ({5} PK%).");
+
         var homeSv = Axis(homeDna, "goaltending");
         var awaySv = Axis(awayDna, "goaltending");
         if (homeSv is not null && awaySv is not null && homeSv.ActiveValue.HasValue && awaySv.ActiveValue.HasValue)
@@ -389,7 +417,10 @@ public static class TeamDnaEngine
         var formDelta = Math.Round(Math.Clamp((homeRaw.Last10GoalDiff - awayRaw.Last10GoalDiff) * 0.22, -0.7, 0.7), 2);
         var homeIceDelta = 0.28;
         var restDelta = Math.Round(ComputeRestDelta(homeRaw.IsBackToBack, awayRaw.IsBackToBack, homeRaw.RestDays, awayRaw.RestDays, 0.35, homeRaw.TeamAbbreviation, awayRaw.TeamAbbreviation, out var restSummary), 2);
-        var macroMargin = Math.Round(seasonDelta + formDelta + homeIceDelta + restDelta, 2);
+        var homeInjPen = Math.Min(0.45, homeRaw.Injuries.Sum(i => i.ImpactPoints * i.MissProbability) * 0.10);
+        var awayInjPen = Math.Min(0.45, awayRaw.Injuries.Sum(i => i.ImpactPoints * i.MissProbability) * 0.10);
+        var injDelta = Math.Round(awayInjPen - homeInjPen, 2);
+        var macroMargin = Math.Round(seasonDelta + formDelta + homeIceDelta + restDelta + injDelta, 2);
         var totalMargin = Math.Round(macroMargin + dnaHomeDelta, 2);
 
         var combinedVol = Math.Round((awayDna.VolatilityScore + homeDna.VolatilityScore) * 0.5, 0);
@@ -402,6 +433,7 @@ public static class TeamDnaEngine
             new("Recent Form (L10)", formDelta, $"{homeRaw.TeamAbbreviation} {homeRaw.Last10Wins}-{homeRaw.Last10Losses} vs {awayRaw.TeamAbbreviation} {awayRaw.Last10Wins}-{awayRaw.Last10Losses}"),
             new("Home Ice", homeIceDelta, $"{homeRaw.TeamAbbreviation} at home (+0.28g)"),
             new("Rest & B2B", restDelta, restSummary),
+            new("Injury Impact", injDelta, $"{homeRaw.TeamAbbreviation} −{homeInjPen:0.00}g ({homeRaw.Injuries.Count}) vs {awayRaw.TeamAbbreviation} −{awayInjPen:0.00}g ({awayRaw.Injuries.Count})"),
             new("Matchup DNA Clash", dnaHomeDelta, dnaHomeDelta >= 0.10 ? $"Style/goalie edge to {homeRaw.TeamAbbreviation}" : dnaHomeDelta <= -0.10 ? $"Style/goalie edge to {awayRaw.TeamAbbreviation}" : "Even style matchup")
         };
 

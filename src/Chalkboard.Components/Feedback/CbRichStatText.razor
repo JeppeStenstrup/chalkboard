@@ -1,11 +1,12 @@
 @namespace Chalkboard.Components
 @using Chalkboard.Core.Nba
+@using Chalkboard.Core.Nhl
 
-@foreach (var seg in BasketballGlossary.Tokenize(Text))
+@foreach (var seg in (Hockey ? HockeyGlossary.Tokenize(Text) : BasketballGlossary.Tokenize(Text)))
 {
     if (!string.IsNullOrWhiteSpace(seg.Description))
     {
-        <CbAbbr Term="@seg.Text" Description="@seg.Description" />
+        <CbAbbr Term="@seg.Text" Description="@seg.Description" Hockey="@Hockey" />
     }
     else
     {

@@ -1,0 +1,42 @@
+@using Chalkboard.Core.Nhl
+
+<section class="nhl-gdna-panel" aria-label="NHL Game DNA Storyboard">
+    <NhlScoreFlowRiverCard River="@GameDna.ScoreFlow"
+                           AwayTeam="@GameDna.AwayTeam"
+                           HomeTeam="@GameDna.HomeTeam"
+                           AwayScore="@GameDna.AwayScore"
+                           HomeScore="@GameDna.HomeScore" />
+
+    <div class="nhl-gdna-split">
+        <NhlShiftGanttCard Shifts="@GameDna.ShiftGantt"
+                           AwayTeam="@GameDna.AwayTeam"
+                           HomeTeam="@GameDna.HomeTeam"
+                           ForcedShowHome="false" />
+
+        <NhlShiftGanttCard Shifts="@GameDna.ShiftGantt"
+                           AwayTeam="@GameDna.AwayTeam"
+                           HomeTeam="@GameDna.HomeTeam"
+                           ForcedShowHome="true" />
+    </div>
+
+    <div class="nhl-gdna-split">
+        <NhlFourPillarsCard FourPillars="@GameDna.FourPillars" />
+        <NhlProcessLuckCard ProcessLuck="@GameDna.ProcessLuck" />
+    </div>
+
+    <div class="nhl-gdna-split">
+        <NhlAssistWebCard AssistWeb="@GameDna.AssistWeb"
+                          AwayTeam="@GameDna.AwayTeam"
+                          HomeTeam="@GameDna.HomeTeam"
+                          ForcedShowHome="false" />
+
+        <NhlAssistWebCard AssistWeb="@GameDna.AssistWeb"
+                          AwayTeam="@GameDna.AwayTeam"
+                          HomeTeam="@GameDna.HomeTeam"
+                          ForcedShowHome="true" />
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public NhlGameDnaDto GameDna { get; set; } = default!;
+}

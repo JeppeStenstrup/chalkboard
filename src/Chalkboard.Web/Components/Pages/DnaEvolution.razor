@@ -170,19 +170,16 @@ else
                                     <h4 class="evo-panel-title">DNA Shape (League Percentiles)</h4>
                                     <p class="evo-panel-sub">Outer edge = #1 in league · Dashed = Early, Solid = Now</p>
                                 </div>
-                                @if (!SportState.IsNhl)
-                                {
-                                    <div class="evo-pill-group" role="group" aria-label="Radar axis group">
-                                        @foreach (var mode in new[] { ("core", "Core 8"), ("offense", "Offense"), ("defense", "Defense") })
-                                        {
-                                            <button type="button"
-                                                    class="evo-pill-btn @(_radarFilter == mode.Item1 ? "is-active" : "")"
-                                                    @onclick="@(() => _radarFilter = mode.Item1)">
-                                                @mode.Item2
-                                            </button>
-                                        }
-                                    </div>
-                                }
+                                <div class="evo-pill-group" role="group" aria-label="Radar axis group">
+                                    @foreach (var mode in new[] { ("core", "Core 8"), ("offense", "Offense"), ("defense", "Defense") })
+                                    {
+                                        <button type="button"
+                                                class="evo-pill-btn @(_radarFilter == mode.Item1 ? "is-active" : "")"
+                                                @onclick="@(() => _radarFilter = mode.Item1)">
+                                            @mode.Item2
+                                        </button>
+                                    }
+                                </div>
                             </div>
 
                             @if (radarAxes.Count >= 3)
@@ -696,6 +693,12 @@ else
         "pace", "paint_wall", "rim_deter", "perim_chase"
     ];
 
+    private static readonly string[] CoreNhlRadarKeys =
+    [
+        "goal_gen", "shot_vol", "slot_off", "pp_threat",
+        "goal_supp", "shot_supp", "pk_unit", "goaltending"
+    ];
+
     private static readonly string[] LineColors =
     [
         "#4f46e5", "#059669", "#d97706", "#e11d48", "#0284c7", "#7c3aed"
@@ -883,15 +886,17 @@ else
     private List<AxisComparisonRow> GetRadarAxes(TeamDnaEvolutionPointDto first, TeamDnaEvolutionPointDto latest)
     {
         var rows = GetComparisonRows(first, latest);
-        if (SportState.IsNhl)
-            return rows;
+        var coreKeys = SportState.IsNhl ? CoreNhlRadarKeys : CoreNbaRadarKeys;
 
         return _radarFilter switch
         {
             "offense" => rows.Where(r => string.Equals(r.Category, "Offense", StringComparison.OrdinalIgnoreCase)
-                                      || string.Equals(r.Category, "Tempo", StringComparison.OrdinalIgnoreCase)).ToList(),
-            "defense" => rows.Where(r => string.Equals(r.Category, "Defense", StringComparison.OrdinalIgnoreCase)).ToList(),
-            _ => rows.Where(r => CoreNbaRadarKeys.Contains(r.Key)).ToList()
+                                      || string.Equals(r.Category, "Tempo", StringComparison.OrdinalIgnoreCase)
+                                      || (SportState.IsNhl && string.Equals(r.Key, "pp_threat", StringComparison.OrdinalIgnoreCase))).ToList(),
+            "defense" => rows.Where(r => string.Equals(r.Category, "Defense", StringComparison.OrdinalIgnoreCase)
+                                      || string.Equals(r.Category, "Goaltending", StringComparison.OrdinalIgnoreCase)
+                                      || (SportState.IsNhl && string.Equals(r.Key, "pk_unit", StringComparison.OrdinalIgnoreCase))).ToList(),
+            _ => rows.Where(r => coreKeys.Contains(r.Key)).ToList()
         };
     }
 
@@ -928,10 +933,12 @@ else
         "goal_gen" => "Goals For",
         "shot_vol" => "Shots For",
         "slot_off" => "Slot Off.",
-        "pp_threat" => "PP Threat",
+        "finishing" => "Shooting %",
+        "pp_threat" => "Power Play",
         "goal_supp" => "Goals Agst",
         "shot_supp" => "Shots Agst",
         "slot_def" => "Slot Wall",
+        "pk_unit" => "Penalty Kill",
         "goaltending" => "Save %",
         _ => fallback
     };

@@ -1,0 +1,75 @@
+.nhl-gantt-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.nhl-gantt-row {
+    display: grid;
+    grid-template-columns: 145px 46px 1fr;
+    gap: 0.45rem;
+    align-items: center;
+    font-size: 0.78rem;
+}
+
+.nhl-gantt-name {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.nhl-gantt-toi {
+    font-variant-numeric: tabular-nums;
+    color: var(--ec-text-muted, #64748b);
+    text-align: right;
+}
+
+.nhl-gantt-track {
+    position: relative;
+    height: 14px;
+    background: var(--ec-surface-subtle, #f1f5f9);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.nhl-gantt-bar {
+    position: absolute;
+    top: 2px;
+    height: 10px;
+    border-radius: 2px;
+    opacity: 0.85;
+}
+
+.nhl-gantt-bar.is-away {
+    background: #ea580c;
+}
+
+.nhl-gantt-bar.is-home {
+    background: #0284c7;
+}
+
+.nhl-gantt-pin {
+    position: absolute;
+    top: 1px;
+    width: 4px;
+    height: 12px;
+    border-radius: 2px;
+}
+
+.nhl-gantt-pin.is-goal {
+    background: #facc15;
+    border: 1px solid #0f172a;
+}
+
+.nhl-gantt-pin.is-pen {
+    background: #dc2626;
+}
+
+.nhl-gantt-empty {
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.85rem;
+}

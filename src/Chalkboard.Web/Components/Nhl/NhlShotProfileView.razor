@@ -1,0 +1,160 @@
+@using Chalkboard.Core.Nhl
+@using Chalkboard.Data
+@using Chalkboard.Data.Nhl
+@inject NhlStatsService NhlStatsService
+@inject ChalkboardPreferences Preferences
+
+<PageTitle>NHL Strength &amp; Shot Profile — Chalkboard</PageTitle>
+
+<CbPageHeader Title="NHL Strength &amp; Shot-Profile Explorer"
+              Subtitle="Analyze 5v5, Power Play, Shorthanded, Empty-Net, shot types, and danger-zone xG efficiency.">
+    <Badges>
+        @if (_breakdown is not null)
+        {
+            <CbBadge Variant="CbVariant.Info">@_breakdown.TotalAttempts.ToString("N0") Attempts</CbBadge>
+            <CbBadge Variant="CbVariant.Success">@_breakdown.TotalGoals Goals</CbBadge>
+            <CbBadge Variant="CbVariant.Warning">@_breakdown.TotalExpectedGoals.ToString("0.00") xG</CbBadge>
+        }
+    </Badges>
+</CbPageHeader>
+
+@if (_entities.Count == 0)
+{
+    <CbEmptyState Title="No NHL shot profile data yet" Description="Run ./scraper/run-nhl and ingest data/nhl/ in Settings." />
+}
+else
+{
+    <section class="cb-stats-filters cb-no-print">
+        <div class="cb-stats-filter-row">
+            <label class="cb-filter-field cb-filter-grow" style="max-width:360px;">
+                <span>Team / Skater</span>
+                <select class="cb-native-select" value="@_selectedKey" @onchange="OnEntityChangedAsync">
+                    @foreach (var e in _entities)
+                    {
+                        <option value="@e.Key">@e.DisplayName (@e.EntityType)</option>
+                    }
+                </select>
+            </label>
+        </div>
+    </section>
+
+    @if (_breakdown is not null)
+    {
+        <div class="nhl-sp-grid">
+            <CbCard>
+                <CbCardHeader Title="Strength State Breakdown (5v5 / PP / SH / EN)" />
+                <CbCardBody>
+                    <table class="nhl-sp-table">
+                        <thead>
+                            <tr>
+                                <th>Strength</th>
+                                <th class="num">Att</th>
+                                <th class="num">Freq</th>
+                                <th class="num">G / SOG</th>
+                                <th class="num">SH%</th>
+                                <th class="num">xG</th>
+                                <th class="num">xSH%</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in _breakdown.StrengthSplits)
+                            {
+                                <tr>
+                                    <td><strong>@s.Label</strong></td>
+                                    <td class="num">@s.Attempts</td>
+                                    <td class="num">@s.FrequencyPct.ToString("0.0")%</td>
+                                    <td class="num">@s.Goals / @s.ShotsOnGoal</td>
+                                    <td class="num"><strong>@s.ShootingPct.ToString("0.0")%</strong></td>
+                                    <td class="num">@s.ExpectedGoals.ToString("0.00")</td>
+                                    <td class="num">@s.ExpectedShPct.ToString("0.0")%</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </CbCardBody>
+            </CbCard>
+
+            <CbCard>
+                <CbCardHeader Title="Shot Type Profile" />
+                <CbCardBody>
+                    @foreach (var st in _breakdown.ShotTypeSplits)
+                    {
+                        <div class="nhl-sp-row">
+                            <div class="nhl-sp-row-top">
+                                <strong>@st.ShotType</strong>
+                                <span>@st.FrequencyPct.ToString("0.0")% freq • @st.Goals G / @st.ShotsOnGoal SOG (@st.ShootingPct.ToString("0.0")%) • @st.ExpectedGoals.ToString("0.00") xG</span>
+                            </div>
+                            <div class="nhl-sp-track">
+                                <div class="nhl-sp-fill" style="width:@($"{Math.Clamp(st.FrequencyPct * 1.8, 4, 100):0.#}%")"></div>
+                            </div>
+                        </div>
+                    }
+                </CbCardBody>
+            </CbCard>
+
+            <CbCard>
+                <CbCardHeader Title="Danger Zone Efficiency" />
+                <CbCardBody>
+                    <table class="nhl-sp-table">
+                        <thead>
+                            <tr>
+                                <th>Zone</th>
+                                <th class="num">Att</th>
+                                <th class="num">Goals</th>
+                                <th class="num">Goal%</th>
+                                <th class="num">xGoal%</th>
+                                <th class="num">Diff</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var z in _breakdown.ZoneSplits)
+                            {
+                                <tr>
+                                    <td><strong>@z.ZoneLabel</strong></td>
+                                    <td class="num">@z.Attempts</td>
+                                    <td class="num">@z.Goals</td>
+                                    <td class="num">@z.ActualPct.ToString("0.0")%</td>
+                                    <td class="num">@z.ExpectedPct.ToString("0.0")%</td>
+                                    <td class="num @(z.DeltaPct >= 0 ? "pos" : "neg")">@(z.DeltaPct >= 0 ? "+" : "")@z.DeltaPct.ToString("0.0")%</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </CbCardBody>
+            </CbCard>
+        </div>
+    }
+}
+
+@code {
+    private IReadOnlyList<NhlShotProfileEntityOption> _entities = [];
+    private string? _selectedKey;
+    private NhlShotProfileBreakdownDto? _breakdown;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var res = await NhlStatsService.GetShotProfileEntitiesAsync();
+        if (!res.TryGetValue(out var entities)) return;
+        _entities = entities;
+        if (entities.Count > 0)
+        {
+            var initial = entities.FirstOrDefault(e => e.EntityType == "Team" && string.Equals(e.TeamAbbreviation, Preferences.DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+                ?? entities[0];
+            _selectedKey = initial.Key;
+            await LoadBreakdownAsync(initial);
+        }
+    }
+
+    private async Task OnEntityChangedAsync(ChangeEventArgs e)
+    {
+        _selectedKey = e.Value?.ToString();
+        var match = _entities.FirstOrDefault(x => x.Key == _selectedKey);
+        if (match is not null) await LoadBreakdownAsync(match);
+    }
+
+    private async Task LoadBreakdownAsync(NhlShotProfileEntityOption entity)
+    {
+        var res = await NhlStatsService.GetShotProfileBreakdownAsync(entity);
+        _breakdown = res.TryGetValue(out var b) ? b : null;
+    }
+}

@@ -398,6 +398,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (SportState.IsNhl) return;
+
         _selectedTeamAbbr = Preferences.DefaultTeamAbbreviation;
         var teamsRes = await TeamStatsService.QueryTeamStatsAsync(new TeamStatsQuery());
         if (teamsRes.TryGetValue(out var ts))

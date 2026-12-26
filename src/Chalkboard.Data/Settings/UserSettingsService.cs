@@ -224,6 +224,46 @@ public sealed class UserSettingsService(
             TonightSlateLayout: resolvedLayout));
     }
 
+    public async Task<Result> SaveActiveSportAsync(
+        int userId,
+        SportKind sport,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId <= 0)
+            return Result.Failure(Error.Unauthorized("Settings.AuthRequired", "Sign in required."));
+
+        var now = DateTime.UtcNow;
+        var entity = await dbContext.UserSettings
+            .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+
+        if (entity is null)
+        {
+            dbContext.UserSettings.Add(new UserSettingsEntity
+            {
+                UserId = userId,
+                FavoriteSport = sport.ToCode(),
+                FavoriteTeamAbbreviation = preferences.DefaultTeamAbbreviation,
+                FavoritePlayerIdsJson = JsonSerializer.Serialize(preferences.FavoritePlayerIds.OrderBy(id => id)),
+                FavoriteNhlTeamAbbreviation = preferences.DefaultNhlTeamAbbreviation,
+                FavoriteNhlPlayerIdsJson = JsonSerializer.Serialize(preferences.FavoriteNhlPlayerIds.OrderBy(id => id)),
+                Use24HourClock = preferences.Use24HourClock,
+                TimeZoneId = preferences.TimeZoneId,
+                TonightSlateLayout = preferences.TonightSlateLayout.ToStorageString(),
+                UpdatedUtc = now
+            });
+        }
+        else
+        {
+            entity.FavoriteSport = sport.ToCode();
+            entity.UpdatedUtc = now;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        preferences.FavoriteSport = sport;
+        preferences.NotifyChanged();
+        return Result.Success();
+    }
+
     public async Task<Result<IReadOnlyList<SettingsTeamOption>>> GetTeamOptionsAsync(
         CancellationToken cancellationToken = default)
     {

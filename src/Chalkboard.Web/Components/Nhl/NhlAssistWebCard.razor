@@ -1,0 +1,90 @@
+@using Chalkboard.Core.Court
+@using Chalkboard.Core.Nhl
+
+@{
+    var team = SingleTeamMode || !ForcedShowHome ? AwayTeam : HomeTeam;
+    var duos = SingleTeamMode || !ForcedShowHome ? AssistWeb.AwayDuos : AssistWeb.HomeDuos;
+    var feeders = SingleTeamMode || !ForcedShowHome ? AssistWeb.AwayFeeders : AssistWeb.HomeFeeders;
+    var finishers = SingleTeamMode || !ForcedShowHome ? AssistWeb.AwayFinishers : AssistWeb.HomeFinishers;
+    var teamGoals = AssistWeb.Goals.Where(g => string.Equals(g.TeamAbbreviation, team, StringComparison.OrdinalIgnoreCase)).ToList();
+}
+
+<CbCard>
+    <CbCardHeader Title="@(CustomTitle ?? $"{team} Rink Assist-Web")">
+        <Actions>
+            <CbBadge Variant="CbVariant.Info">@teamGoals.Count Goals</CbBadge>
+        </Actions>
+    </CbCardHeader>
+    <CbCardBody>
+        @if (teamGoals.Count == 0 && duos.Count == 0)
+        {
+            <p class="nhl-aw-empty">No goal-scoring chemistry data recorded for @team.</p>
+        }
+        else
+        {
+            @if (teamGoals.Count > 0)
+            {
+                <HockeyRink HalfRink="true" DarkMode="true" AriaLabel="@($"{team} Goal Map")">
+                    @foreach (var g in teamGoals)
+                    {
+                        var (gx, gy) = NhlRinkGeometry.ToHalfRinkSvg(g.XCoord, g.YCoord);
+                        <circle cx="@NhlRinkGeometry.Fmt(gx)" cy="@NhlRinkGeometry.Fmt(gy)" r="5.5" fill="#facc15" stroke="#0f172a" stroke-width="1.4">
+                            <title>@g.ScorerName (@g.StrengthLabel, @g.ShotType) — @NhlSituationFormatter.FormatPeriod(g.Period) @g.TimeInPeriod @(!string.IsNullOrWhiteSpace(g.Assist1Name) ? $"• A: {g.Assist1Name}" : "")</title>
+                        </circle>
+                    }
+                </HockeyRink>
+            }
+
+            <div class="nhl-aw-lists">
+                @if (duos.Count > 0)
+                {
+                    <div>
+                        <div class="nhl-aw-sub">Top Scoring Duos</div>
+                        @foreach (var d in duos)
+                        {
+                            <div class="nhl-aw-row">
+                                <span>@d.PasserName → <strong>@d.ScorerName</strong></span>
+                                <CbBadge Variant="CbVariant.Success">@d.AssistsCount A (@d.PrimaryCount A1)</CbBadge>
+                            </div>
+                        }
+                    </div>
+                }
+                @if (feeders.Count > 0)
+                {
+                    <div>
+                        <div class="nhl-aw-sub">Top Playmakers</div>
+                        @foreach (var f in feeders)
+                        {
+                            <div class="nhl-aw-row">
+                                <span><strong>@f.PlayerName</strong> <small>@f.TopTargetsSummary</small></span>
+                                <span>@f.TotalAssists A</span>
+                            </div>
+                        }
+                    </div>
+                }
+                @if (finishers.Count > 0)
+                {
+                    <div>
+                        <div class="nhl-aw-sub">Top Finishers</div>
+                        @foreach (var f in finishers)
+                        {
+                            <div class="nhl-aw-row">
+                                <span><strong>@f.PlayerName</strong> <small>@f.TopFeedersSummary</small></span>
+                                <span>@f.Goals G</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </CbCardBody>
+</CbCard>
+
+@code {
+    [Parameter, EditorRequired] public NhlAssistWebDto AssistWeb { get; set; } = default!;
+    [Parameter, EditorRequired] public string AwayTeam { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string HomeTeam { get; set; } = string.Empty;
+    [Parameter] public bool ForcedShowHome { get; set; }
+    [Parameter] public bool SingleTeamMode { get; set; }
+    [Parameter] public string? CustomTitle { get; set; }
+}

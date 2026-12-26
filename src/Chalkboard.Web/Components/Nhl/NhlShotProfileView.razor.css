@@ -1,0 +1,62 @@
+.nhl-sp-bar {
+    margin-bottom: 1rem;
+}
+
+.nhl-sp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    max-width: 340px;
+}
+
+.nhl-sp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 1rem;
+}
+
+.nhl-sp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.83rem;
+}
+
+.nhl-sp-table th,
+.nhl-sp-table td {
+    padding: 0.35rem 0.25rem;
+    border-bottom: 1px solid var(--ec-border-subtle, #f1f5f9);
+    text-align: left;
+}
+
+.nhl-sp-table .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.nhl-sp-row {
+    margin-bottom: 0.65rem;
+}
+
+.nhl-sp-row-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    margin-bottom: 0.2rem;
+}
+
+.nhl-sp-track {
+    height: 7px;
+    background: var(--ec-surface-subtle, #f1f5f9);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.nhl-sp-fill {
+    height: 100%;
+    background: #0284c7;
+}
+
+.pos { color: #16a34a; }
+.neg { color: #dc2626; }

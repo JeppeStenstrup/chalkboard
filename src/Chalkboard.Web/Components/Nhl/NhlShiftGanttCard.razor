@@ -1,0 +1,64 @@
+@using System.Globalization
+@using Chalkboard.Core.Nhl
+
+@{
+    var rows = ForcedShowHome ? Shifts.HomeRows : Shifts.AwayRows;
+    var team = ForcedShowHome ? HomeTeam : AwayTeam;
+    var totalSec = Math.Max(3600.0, Shifts.TotalGameSeconds);
+}
+
+<CbCard>
+    <CbCardHeader Title="@($"{team} Shift Gantt")">
+        <Actions>
+            <CbBadge Variant="CbVariant.Neutral">@rows.Count players</CbBadge>
+        </Actions>
+    </CbCardHeader>
+    <CbCardBody>
+        @if (rows.Count == 0)
+        {
+            <p class="nhl-gantt-empty">No shift chart data available for @team.</p>
+        }
+        else
+        {
+            <div class="nhl-gantt-list">
+                @foreach (var r in rows)
+                {
+                    <div class="nhl-gantt-row">
+                        <span class="nhl-gantt-name" title="@r.DisplayName">
+                            @if (r.IsGoalie)
+                            {
+                                <CbBadge Variant="CbVariant.Warning">G</CbBadge>
+                            }
+                            <span>@r.DisplayName</span>
+                        </span>
+                        <span class="nhl-gantt-toi">@r.TotalToiMinutes.ToString("0.0")m</span>
+                        <div class="nhl-gantt-track">
+                            @foreach (var sh in r.Shifts)
+                            {
+                                var left = Math.Clamp(sh.StartElapsedSec / totalSec * 100.0, 0, 99.5);
+                                var width = Math.Clamp((sh.EndElapsedSec - sh.StartElapsedSec) / totalSec * 100.0, 0.5, 100 - left);
+                                <span class="nhl-gantt-bar @(ForcedShowHome ? "is-home" : "is-away")"
+                                      style="left:@(left.ToString("0.##", CultureInfo.InvariantCulture))%;width:@(width.ToString("0.##", CultureInfo.InvariantCulture))%;"
+                                      title="P@sh.Period @sh.StartClock–@sh.EndClock (@(sh.DurationSeconds)s)"></span>
+                            }
+                            @foreach (var pin in r.EventPins)
+                            {
+                                var px = Math.Clamp(pin.ElapsedSeconds / totalSec * 100.0, 0, 99.5);
+                                <span class="nhl-gantt-pin @(pin.Kind == "goal" ? "is-goal" : "is-pen")"
+                                      style="left:@(px.ToString("0.##", CultureInfo.InvariantCulture))%;"
+                                      title="@pin.Label"></span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </CbCardBody>
+</CbCard>
+
+@code {
+    [Parameter, EditorRequired] public NhlShiftGanttDto Shifts { get; set; } = default!;
+    [Parameter, EditorRequired] public string AwayTeam { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string HomeTeam { get; set; } = string.Empty;
+    [Parameter] public bool ForcedShowHome { get; set; }
+}

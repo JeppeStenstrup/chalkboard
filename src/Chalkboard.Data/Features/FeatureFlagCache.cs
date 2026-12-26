@@ -14,7 +14,9 @@ public sealed class FeatureFlagCache
     {
         foreach (var key in FeatureCatalog.AllKeys)
         {
-            _flags[key] = true;
+            _flags[key] = FeatureCatalog.TryGetFeature(key, out var def) && def is not null
+                ? def.DefaultEnabled
+                : true;
         }
     }
 
@@ -26,7 +28,10 @@ public sealed class FeatureFlagCache
     {
         foreach (var key in FeatureCatalog.AllKeys)
         {
-            _flags[key] = values.TryGetValue(key, out var enabled) ? enabled : true;
+            var fallback = FeatureCatalog.TryGetFeature(key, out var def) && def is not null
+                ? def.DefaultEnabled
+                : true;
+            _flags[key] = values.TryGetValue(key, out var enabled) ? enabled : fallback;
         }
 
         IsInitialized = true;
@@ -53,6 +58,8 @@ public sealed class FeatureFlagCache
 
         return IsGroupEnabled(def.GroupKey) && IsRawEnabled(def.Key);
     }
+
+    public bool IsNhlEnabledForUsers() => IsFeatureEnabled(FeatureKeys.SportNhl);
 
     public bool IsGroupVisibleToUsers(string groupKey, bool isNba)
     {

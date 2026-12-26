@@ -591,7 +591,7 @@ else
     private IReadOnlyList<UpcomingGameDto> _nbaUpcoming = [];
     private IReadOnlyList<NhlGameEntity> _nhlConcluded = [];
     private IReadOnlyList<NhlGameEntity> _nhlUpcoming = [];
-    private IReadOnlySet<string> _nhlPbpIds = new HashSet<string>();
+    private IReadOnlyDictionary<string, int> _nhlPbpCounts = new Dictionary<string, int>();
     private List<string> _seasons = ["All"];
 
     private string FavoriteTeamAbbr => SportState.IsNhl
@@ -666,12 +666,12 @@ else
         {
             if (SportState.IsNhl)
             {
-                var res = await NhlService.GetGamesListAsync();
+                var res = await NhlService.GetGamesListWithCountsAsync();
                 if (res.TryGetValue(out var data))
                 {
                     _nhlConcluded = data.Concluded;
                     _nhlUpcoming = data.Upcoming;
-                    _nhlPbpIds = data.PbpGameIds;
+                    _nhlPbpCounts = data.PbpEventCounts;
                 }
                 else
                 {
@@ -740,13 +740,13 @@ else
                         g.HomeScore,
                         GameTimeFormatter.FormatGameDate(g.GameTimeUtc, g.GameDate, Preferences.TimeZoneId),
                         null,
-                        null,
+                        g.Season,
                         IsUpcoming: false,
-                        HasPbp: _nhlPbpIds.Contains(g.GameId),
-                        EventCount: 0,
+                        HasPbp: _nhlPbpCounts.TryGetValue(g.GameId, out var evCnt) && evCnt > 0,
+                        EventCount: evCnt,
                         ClutchEventCount: 0,
-                        Broadcaster: null,
-                        ArenaLabel: null,
+                        Broadcaster: g.Broadcaster,
+                        ArenaLabel: g.ArenaName,
                         IsFavorite: IsTeamMatch(g.AwayTeamAbbreviation, fav) || IsTeamMatch(g.HomeTeamAbbreviation, fav)));
             }
             else

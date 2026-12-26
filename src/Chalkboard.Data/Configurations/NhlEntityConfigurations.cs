@@ -53,6 +53,8 @@ internal sealed class NhlGameConfiguration : IEntityTypeConfiguration<NhlGameEnt
         builder.Property(x => x.ArenaName).HasMaxLength(120);
         builder.Property(x => x.Broadcaster).HasMaxLength(64);
         builder.Property(x => x.LastPeriodType).HasMaxLength(16);
+        builder.Property(x => x.HighlightVideoUrl).HasMaxLength(256);
+        builder.Property(x => x.HighlightVideoTitle).HasMaxLength(200);
         builder.HasIndex(x => new { x.Season, x.GameStatus, x.GameDate });
     }
 }
@@ -166,5 +168,78 @@ internal sealed class NhlGoalieSeasonStatConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.HeadshotUrl).HasMaxLength(300);
         builder.HasIndex(x => new { x.Season, x.SeasonType, x.PlayerId }).IsUnique();
         builder.HasIndex(x => new { x.Season, x.TeamAbbreviation });
+    }
+}
+
+internal sealed class NhlTeamGameLogConfiguration : IEntityTypeConfiguration<NhlTeamGameLogEntity>
+{
+    public void Configure(EntityTypeBuilder<NhlTeamGameLogEntity> builder)
+    {
+        builder.ToTable("NhlTeamGameLogs");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameId).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameDate).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.OpponentAbbreviation).HasMaxLength(8).IsRequired();
+        builder.HasIndex(x => new { x.GameId, x.TeamAbbreviation }).IsUnique();
+        builder.HasIndex(x => new { x.Season, x.TeamAbbreviation, x.GameDate });
+    }
+}
+
+internal sealed class NhlSkaterGameLogConfiguration : IEntityTypeConfiguration<NhlSkaterGameLogEntity>
+{
+    public void Configure(EntityTypeBuilder<NhlSkaterGameLogEntity> builder)
+    {
+        builder.ToTable("NhlSkaterGameLogs");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameId).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameDate).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.PlayerName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.OpponentAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.Position).HasMaxLength(8).IsRequired();
+        builder.HasIndex(x => new { x.GameId, x.PlayerId }).IsUnique();
+        builder.HasIndex(x => new { x.Season, x.TeamAbbreviation, x.GameDate });
+        builder.HasIndex(x => new { x.Season, x.PlayerId });
+    }
+}
+
+internal sealed class NhlGoalieGameLogConfiguration : IEntityTypeConfiguration<NhlGoalieGameLogEntity>
+{
+    public void Configure(EntityTypeBuilder<NhlGoalieGameLogEntity> builder)
+    {
+        builder.ToTable("NhlGoalieGameLogs");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Season).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameId).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.GameDate).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.PlayerName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.OpponentAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.Decision).HasMaxLength(8).IsRequired();
+        builder.HasIndex(x => new { x.GameId, x.PlayerId }).IsUnique();
+        builder.HasIndex(x => new { x.Season, x.TeamAbbreviation, x.GameDate });
+    }
+}
+
+internal sealed class NhlPlayerInjuryConfiguration : IEntityTypeConfiguration<NhlPlayerInjuryEntity>
+{
+    public void Configure(EntityTypeBuilder<NhlPlayerInjuryEntity> builder)
+    {
+        builder.ToTable("NhlPlayerInjuries");
+        builder.HasKey(x => x.InjuryId);
+        builder.Property(x => x.InjuryId).HasMaxLength(128);
+        builder.Property(x => x.TeamAbbreviation).HasMaxLength(8).IsRequired();
+        builder.Property(x => x.TeamName).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.PlayerName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.Position).HasMaxLength(16);
+        builder.Property(x => x.Status).HasMaxLength(40).IsRequired();
+        builder.Property(x => x.InjuryType).HasMaxLength(120);
+        builder.Property(x => x.ReturnDate).HasMaxLength(32);
+        builder.Property(x => x.ShortComment).HasMaxLength(600);
+        builder.Property(x => x.UpdatedUtc).HasMaxLength(48);
+        builder.HasIndex(x => x.TeamAbbreviation);
     }
 }

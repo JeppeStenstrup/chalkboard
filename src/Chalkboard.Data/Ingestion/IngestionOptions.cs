@@ -11,5 +11,5 @@ public sealed class IngestionOptions
     public string? IngestApiKey { get; set; }
     public bool IngestOnStartup { get; set; }
     public bool EnableAutoScheduler { get; set; } = true;
-    public bool EnableNhl { get; set; } = false;
+    public bool EnableNhl { get; set; } = true;
 }

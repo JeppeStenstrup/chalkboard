@@ -22,14 +22,14 @@
 <PageTitle>Settings &amp; Favorites — Chalkboard</PageTitle>
 
 <CbPageHeader Title="Settings &amp; Favorites"
-              Subtitle="@(IngestionOptions.EnableNhl ? "Choose your default sport (NBA or NHL), favorite teams and players, timezone, and run data scrapers." : "Choose your favorite NBA team and players, timezone, and display preferences.")">
+              Subtitle="@(SportState.CanAccessNhl ? "Choose your default sport (NBA or NHL), favorite teams and players, timezone, and run data scrapers." : "Choose your favorite NBA team and players, timezone, and display preferences.")">
     <Badges>
-        @if (IngestionOptions.EnableNhl)
+        @if (SportState.CanAccessNhl)
         {
             <CbBadge Variant="CbVariant.Primary">Default Sport: @Preferences.FavoriteSport.DisplayName()</CbBadge>
         }
         <CbBadge Variant="CbVariant.Warning">NBA: @Preferences.DefaultTeamAbbreviation</CbBadge>
-        @if (IngestionOptions.EnableNhl)
+        @if (SportState.CanAccessNhl)
         {
             <CbBadge Variant="CbVariant.Info">NHL: @Preferences.DefaultNhlTeamAbbreviation</CbBadge>
         }
@@ -75,7 +75,7 @@ else if (_statusMessage is not null)
         NBA
         <span class="cb-settings-tab-meta">@_selectedTeam</span>
     </button>
-    @if (IngestionOptions.EnableNhl)
+    @if (SportState.CanAccessNhl)
     {
         <button type="button"
                 role="tab"
@@ -93,9 +93,9 @@ else if (_statusMessage is not null)
     {
     <!-- Default / Favorite Sport -->
     <CbCard>
-        <CbCardHeader Title="@(IngestionOptions.EnableNhl ? "Favorite Sport" : "Display & Games Layout")" />
+        <CbCardHeader Title="@(SportState.CanAccessNhl ? "Favorite Sport" : "Display & Games Layout")" />
         <CbCardBody>
-            @if (IngestionOptions.EnableNhl)
+            @if (SportState.CanAccessNhl)
             {
                 <p class="cb-settings-desc">
                     Choose which sport opens by default when you launch Chalkboard. You can still switch between NBA and NHL anytime from the header or sidebar.
@@ -153,7 +153,7 @@ else if (_statusMessage is not null)
         <CbCardHeader Title="Clock &amp; Timezone" />
         <CbCardBody>
             <p class="cb-settings-desc">
-                @(IngestionOptions.EnableNhl
+                @(SportState.CanAccessNhl
                     ? "Choose your preferred clock format and timezone. Upcoming NBA tip-offs and NHL puck-drops convert automatically to your local time."
                     : "Choose your preferred clock format and timezone. Upcoming NBA tip-offs convert automatically to your local time.")
             </p>
@@ -504,6 +504,7 @@ else if (_statusMessage is not null)
     private readonly List<string> _nhlScraperLogs = [];
 
     private int? _currentUserId;
+    private bool _isAdmin;
     private string? _statusMessage;
     private string? _errorMessage;
 
@@ -543,20 +544,23 @@ else if (_statusMessage is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+            _isAdmin = authState.User.IsInRole(UserRoles.Admin);
+        }
+
+        SportState.InitializeForUser(_isAdmin, Preferences.FavoriteSport);
+
         if (!string.IsNullOrWhiteSpace(TabQuery))
         {
             _activeTab = TabQuery.Trim().ToLowerInvariant() switch
             {
                 "nba" => SettingsTab.Nba,
-                "nhl" when IngestionOptions.EnableNhl => SettingsTab.Nhl,
+                "nhl" when SportState.CanAccessNhl => SettingsTab.Nhl,
                 _ => SettingsTab.General
             };
-        }
-
-        if (AuthStateTask is not null)
-        {
-            var authState = await AuthStateTask;
-            _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
         }
 
         await LoadOptionsAsync();
@@ -583,7 +587,7 @@ else if (_statusMessage is not null)
     {
         if ((await SettingsService.GetTeamOptionsAsync()).TryGetValue(out var teams)) _teams = teams;
         if ((await SettingsService.GetPlayerOptionsAsync()).TryGetValue(out var players)) _players = players;
-        if (IngestionOptions.EnableNhl)
+        if (SportState.CanAccessNhl)
         {
             if ((await SettingsService.GetNhlTeamOptionsAsync()).TryGetValue(out var nhlTeams)) _nhlTeams = nhlTeams;
             if ((await SettingsService.GetNhlPlayerOptionsAsync()).TryGetValue(out var nhlPlayers)) _nhlPlayers = nhlPlayers;
@@ -615,7 +619,7 @@ else if (_statusMessage is not null)
                 _selectedPlayerIds,
                 use24HourClock: _use24HourClock,
                 timeZoneId: _selectedTimeZoneId,
-                favoriteSport: IngestionOptions.EnableNhl ? _favoriteSport : SportKind.Nba,
+                favoriteSport: SportState.CanAccessNhl ? _favoriteSport : SportKind.Nba,
                 favoriteNhlTeamAbbreviation: _selectedNhlTeam,
                 favoriteNhlPlayerIds: _selectedNhlPlayerIds,
                 tonightSlateLayout: _tonightSlateLayout);
@@ -627,7 +631,7 @@ else if (_statusMessage is not null)
             }
 
             SportState.SetSport(saved.FavoriteSport);
-            _statusMessage = IngestionOptions.EnableNhl
+            _statusMessage = SportState.CanAccessNhl
                 ? $"Saved! Default sport: {saved.FavoriteSport.DisplayName()} • NBA: {saved.FavoriteTeamAbbreviation} • NHL: {saved.FavoriteNhlTeamAbbreviation}."
                 : $"Saved! Favorite NBA team: {saved.FavoriteTeamAbbreviation}.";
         }

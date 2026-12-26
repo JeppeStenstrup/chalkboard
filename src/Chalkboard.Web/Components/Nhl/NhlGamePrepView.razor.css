@@ -1,0 +1,224 @@
+.nhl-prep-page,
+.nhl-assess,
+.nhl-slate-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.nhl-pulse-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+}
+
+.nhl-pulse-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.nhl-pulse-link {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: inherit;
+    text-decoration: none;
+}
+
+.nhl-pulse-sub {
+    font-size: 0.84rem;
+    color: var(--ec-text-muted, #64748b);
+    margin-top: 0.25rem;
+}
+
+.nhl-window-tabs {
+    display: flex;
+    gap: 0.35rem;
+}
+
+.nhl-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 0.65rem;
+}
+
+.nhl-stat-tile {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.nhl-stat-tile span,
+.nhl-stat-tile small {
+    font-size: 0.73rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.nhl-stat-tile strong {
+    font-size: 1.05rem;
+}
+
+.nhl-leaders-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.55rem;
+    margin-top: 0.75rem;
+}
+
+.nhl-leader-card {
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--ec-border-subtle, #f1f5f9);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-size: 0.82rem;
+}
+
+.nhl-h2h-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+    font-size: 0.84rem;
+}
+
+.nhl-h2h-chip {
+    padding: 0.2rem 0.45rem;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 6px;
+    font-size: 0.76rem;
+    text-decoration: none;
+    color: inherit;
+}
+
+.nhl-compare-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 0.75rem;
+}
+
+.nhl-tbox {
+    padding: 0.75rem;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.nhl-tbox-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.9rem;
+}
+
+.nhl-tbox-head a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.nhl-tbox-meta {
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.nhl-wl-strip {
+    display: flex;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+}
+
+.nhl-wl-dot {
+    padding: 0.15rem 0.38rem;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #fff;
+    text-decoration: none;
+}
+
+.nhl-wl-dot.is-w { background: #16a34a; }
+.nhl-wl-dot.is-otl { background: #f59e0b; }
+.nhl-wl-dot.is-l { background: #dc2626; }
+
+.nhl-inj-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.nhl-pred-box {
+    padding: 0.75rem;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 10px;
+}
+
+.nhl-pred-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.nhl-factors {
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+}
+
+.nhl-factor-row {
+    display: grid;
+    grid-template-columns: 140px 1fr 60px;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    align-items: center;
+}
+
+.nhl-factor-row small {
+    color: var(--ec-text-muted, #64748b);
+}
+
+.nhl-factor-row strong {
+    text-align: right;
+}
+
+.nhl-slate-card {
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.nhl-slate-row {
+    width: 100%;
+    background: none;
+    border: none;
+    padding: 0.65rem 0.85rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+    font-size: 0.85rem;
+}
+
+.nhl-slate-body {
+    padding: 0.75rem 0.85rem;
+    border-top: 1px solid var(--ec-border, #e2e8f0);
+}
+
+.nhl-prep-muted {
+    color: var(--ec-text-muted, #64748b);
+}
+
+.pos { color: #16a34a; }
+.neg { color: #dc2626; }

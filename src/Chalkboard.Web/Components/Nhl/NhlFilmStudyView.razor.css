@@ -1,0 +1,99 @@
+.nhl-film-tabs,
+.nhl-games-strip,
+.nhl-film-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-bottom: 0.85rem;
+    align-items: center;
+}
+
+.nhl-game-pill {
+    display: flex;
+    flex-direction: column;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.8rem;
+    text-align: left;
+}
+
+.nhl-game-pill.is-active {
+    border-color: #0284c7;
+    background: rgba(2, 132, 199, 0.1);
+}
+
+.nhl-film-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 1rem;
+    align-items: start;
+}
+
+.nhl-film-side {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.nhl-pbp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.nhl-pbp-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 78px 46px 46px 1fr 48px;
+    gap: 0.45rem;
+    align-items: center;
+    padding: 0.4rem 0.55rem;
+    border: 1px solid var(--ec-border-subtle, #f1f5f9);
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.8rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.nhl-pbp-row.is-goal {
+    border-color: #eab308;
+    background: rgba(250, 204, 21, 0.1);
+}
+
+.nhl-pbp-row.is-selected {
+    border-color: #0284c7;
+    background: rgba(2, 132, 199, 0.1);
+}
+
+.nhl-pbp-clk {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.nhl-pbp-desc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    align-items: center;
+}
+
+.nhl-film-muted {
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.84rem;
+}
+
+@media (max-width: 960px) {
+    .nhl-film-grid {
+        grid-template-columns: 1fr;
+    }
+}

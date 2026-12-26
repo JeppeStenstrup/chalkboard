@@ -270,6 +270,35 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
             (concluded, upcoming, new HashSet<string>(pbpIds, StringComparer.OrdinalIgnoreCase)));
     }
 
+    public async Task<Result<(IReadOnlyList<NhlGameEntity> Concluded, IReadOnlyList<NhlGameEntity> Upcoming, IReadOnlyDictionary<string, int> PbpEventCounts)>>
+        GetGamesListWithCountsAsync(CancellationToken ct = default)
+    {
+        var concluded = await dbContext.NhlGames
+            .AsNoTracking()
+            .Where(g => g.GameStatus == 3)
+            .OrderByDescending(g => g.GameDate)
+            .ThenByDescending(g => g.GameId)
+            .Take(200)
+            .ToListAsync(ct);
+
+        var upcoming = await dbContext.NhlGames
+            .AsNoTracking()
+            .Where(g => g.GameStatus != 3)
+            .OrderBy(g => g.GameDate)
+            .ThenBy(g => g.GameTimeUtc)
+            .Take(100)
+            .ToListAsync(ct);
+
+        var counts = await dbContext.NhlPlayByPlayEvents
+            .AsNoTracking()
+            .GroupBy(e => e.GameId)
+            .Select(g => new { GameId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.GameId, x => x.Count, StringComparer.OrdinalIgnoreCase, ct);
+
+        return Result.Success<(IReadOnlyList<NhlGameEntity>, IReadOnlyList<NhlGameEntity>, IReadOnlyDictionary<string, int>)>(
+            (concluded, upcoming, counts));
+    }
+
     public async Task<Result<NhlGameDetailDto>> GetGameDetailAsync(string gameId, CancellationToken ct = default)
     {
         var game = await dbContext.NhlGames.AsNoTracking().FirstOrDefaultAsync(g => g.GameId == gameId, ct);
@@ -363,6 +392,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
         int? playerId = null,
         string? shotType = null,
         bool? goalsOnly = null,
+        string? strength = null,
+        string? dangerZone = null,
         CancellationToken ct = default)
     {
         var q = dbContext.NhlShots.AsNoTracking().AsQueryable();
@@ -382,7 +413,15 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
         if (goalsOnly == true)
             q = q.Where(s => s.IsGoal);
 
-        var shots = await q.OrderByDescending(s => s.GameDate).ThenByDescending(s => s.EventId).Take(1200).ToListAsync(ct);
+        var rawShots = await q.OrderByDescending(s => s.GameDate).ThenByDescending(s => s.EventId).Take(1600).ToListAsync(ct);
+
+        IEnumerable<NhlShotEntity> filtered = rawShots;
+        if (!string.IsNullOrWhiteSpace(strength))
+            filtered = filtered.Where(s => string.Equals(NhlSituationFormatter.FormatStrength(s.SituationCode), strength, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(dangerZone))
+            filtered = filtered.Where(s => string.Equals(NhlRinkGeometry.ClassifyDangerZone(s.XCoord, s.YCoord), dangerZone, StringComparison.OrdinalIgnoreCase));
+
+        var shots = filtered.Take(1200).ToList();
 
         var goals = shots.Count(s => s.IsGoal);
         var sog = shots.Count(s => s.EventType is "goal" or "shot-on-goal");
