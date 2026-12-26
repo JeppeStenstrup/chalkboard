@@ -71,7 +71,16 @@ def run_once(config: ScraperConfig) -> None:
             if "schedule" in config.jobs:
                 fetch_schedule(config, requester, manifest)
             if "injuries" in config.jobs:
-                fetch_injuries(config, requester, manifest)
+                if len(config.jobs) > 1:
+                    try:
+                        fetch_injuries(config, requester, manifest)
+                    except Exception as exc:
+                        logger.warning(
+                            "Injuries job failed (%s); continuing with remaining NBA datasets.",
+                            exc,
+                        )
+                else:
+                    fetch_injuries(config, requester, manifest)
     finally:
         # Always persist whatever progress completed so partial runs are resumable.
         sync_state.save(state_path)
