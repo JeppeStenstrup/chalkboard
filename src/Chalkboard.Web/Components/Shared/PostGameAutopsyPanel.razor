@@ -4,7 +4,7 @@
 {
     <div class="autopsy-shell">
         <CbCard>
-            <CbCardHeader Title="Post-Game Autopsy — Pre-Game Prediction vs. Reality">
+            <CbCardHeader Title="Game Recap — Projection vs. Result">
                 <Actions>
                     @if (Autopsy.WasUpset)
                     {
@@ -12,11 +12,11 @@
                     }
                     else if (Autopsy.PredictionCorrect)
                     {
-                        <CbBadge Variant="CbVariant.Success">Script Held</CbBadge>
+                        <CbBadge Variant="CbVariant.Success">Projected</CbBadge>
                     }
                     else
                     {
-                        <CbBadge Variant="CbVariant.Info">Toss-Up Flip</CbBadge>
+                        <CbBadge Variant="CbVariant.Info">Toss-Up</CbBadge>
                     }
                     @if (Autopsy.HadPreGameSnapshot && Autopsy.SnapshotCapturedUtc.HasValue)
                     {
