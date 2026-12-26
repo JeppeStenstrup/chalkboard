@@ -1,5 +1,6 @@
 ﻿@inherits LayoutComponentBase
 @implements IDisposable
+@using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Web.State
@@ -74,9 +75,27 @@
     </TopbarLeft>
 
     <TopbarRight>
-        <CbButton Href="/" Variant="CbVariant.Primary" Size="CbSize.Sm">
-            Tonight's Slate
-        </CbButton>
+        <div class="cb-topbar-actions">
+            <CbButton Href="/" Variant="CbVariant.Primary" Size="CbSize.Sm">
+                Tonight's Slate
+            </CbButton>
+            <AuthorizeView>
+                <Authorized>
+                    <span class="cb-auth-user">@context.User.Identity?.Name</span>
+                    @if (context.User.IsInRole(UserRoles.Admin))
+                    {
+                        <CbBadge Variant="CbVariant.Warning">Admin</CbBadge>
+                    }
+                    <form method="post" action="/auth/logout" class="cb-auth-logout-form">
+                        <button type="submit" class="cb-auth-signout">Sign Out</button>
+                    </form>
+                </Authorized>
+                <NotAuthorized>
+                    <CbButton Href="/login" Variant="CbVariant.Neutral" Size="CbSize.Sm">Sign In</CbButton>
+                    <CbButton Href="/register" Variant="CbVariant.Neutral" Size="CbSize.Sm">Register</CbButton>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
     </TopbarRight>
 
     <ChildContent>

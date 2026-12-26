@@ -1,0 +1,72 @@
+@page "/register"
+@using Chalkboard.Web.Http
+
+<PageTitle>Create Account — Chalkboard</PageTitle>
+
+<div class="cb-auth-shell">
+    <CbCard>
+        <CbCardHeader Title="Create Chalkboard Account" />
+        <CbCardBody>
+            @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <CbCallout Variant="CbVariant.Danger" Title="Registration failed">
+                    @ErrorMessage
+                </CbCallout>
+            }
+
+            <form method="post" action="/auth/register" class="cb-auth-form">
+                <input type="hidden" name="returnUrl" value="@AuthEndpoints.GetSafeReturnUrl(ReturnUrl)" />
+
+                <label class="cb-auth-field">
+                    <span>Username</span>
+                    <input type="text"
+                           name="username"
+                           class="cb-auth-input"
+                           autocomplete="username"
+                           required
+                           minlength="3"
+                           maxlength="32"
+                           placeholder="3–32 chars (letters, numbers, . - _)" />
+                </label>
+
+                <label class="cb-auth-field">
+                    <span>Password</span>
+                    <input type="password"
+                           name="password"
+                           class="cb-auth-input"
+                           autocomplete="new-password"
+                           required
+                           minlength="8"
+                           maxlength="128"
+                           placeholder="At least 8 characters" />
+                </label>
+
+                <label class="cb-auth-field">
+                    <span>Confirm Password</span>
+                    <input type="password"
+                           name="confirmPassword"
+                           class="cb-auth-input"
+                           autocomplete="new-password"
+                           required
+                           minlength="8"
+                           maxlength="128" />
+                </label>
+
+                <button type="submit" class="cb-auth-submit">Create Account</button>
+            </form>
+
+            <p class="cb-auth-footer">
+                Already have an account?
+                <a href="/login?returnUrl=@Uri.EscapeDataString(AuthEndpoints.GetSafeReturnUrl(ReturnUrl))">Sign in</a>
+            </p>
+        </CbCardBody>
+    </CbCard>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorMessage { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+}
