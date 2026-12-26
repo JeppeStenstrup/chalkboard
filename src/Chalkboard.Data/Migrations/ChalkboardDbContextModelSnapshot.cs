@@ -16,7 +16,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226140706_InitialPostgres";
+    public override string LastMigrationId => "20261226153639_AddUserAccountsAndPerUserSettings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2345,10 +2345,54 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Teams");
             });
 
+        modelBuilder.Entity("Chalkboard.Data.Entities.UserAccountEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTime>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("NormalizedUsername")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<string>("PasswordHash")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("User");
+
+                b.Property<string>("Username")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NormalizedUsername")
+                    .IsUnique();
+
+                b.ToTable("UserAccounts");
+            });
+
         modelBuilder.Entity("Chalkboard.Data.Entities.UserSettingsEntity", b =>
             {
-                b.Property<int>("Id")
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
                     .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
                 b.Property<string>("FavoriteNhlPlayerIdsJson")
                     .IsRequired()
@@ -2403,7 +2447,13 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasDefaultValue(false);
 
+                b.Property<int?>("UserId")
+                    .HasColumnType("integer");
+
                 b.HasKey("Id");
+
+                b.HasIndex("UserId")
+                    .IsUnique();
 
                 b.ToTable("UserSettings");
             });
@@ -2451,6 +2501,16 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("PlayDefinition");
             });
 
+        modelBuilder.Entity("Chalkboard.Data.Entities.UserSettingsEntity", b =>
+            {
+                b.HasOne("Chalkboard.Data.Entities.UserAccountEntity", "User")
+                    .WithOne("Settings")
+                    .HasForeignKey("Chalkboard.Data.Entities.UserSettingsEntity", "UserId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.Navigation("User");
+            });
+
         modelBuilder.Entity("Chalkboard.Data.Entities.GameEntity", b =>
             {
                 b.Navigation("Events");
@@ -2461,6 +2521,11 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Mastery");
 
                 b.Navigation("QuizAttempts");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.UserAccountEntity", b =>
+            {
+                b.Navigation("Settings");
             });
 #pragma warning restore 612, 618
     }

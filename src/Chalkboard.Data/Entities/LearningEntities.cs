@@ -69,7 +69,8 @@ public sealed class IngestedFileEntity
 
 public sealed class UserSettingsEntity
 {
-    public int Id { get; set; } = 1;
+    public int Id { get; set; }
+    public int? UserId { get; set; }
     public string FavoriteSport { get; set; } = "NBA";
     public string FavoriteTeamAbbreviation { get; set; } = "NYK";
     public string FavoritePlayerIdsJson { get; set; } = "[]";
@@ -79,4 +80,6 @@ public sealed class UserSettingsEntity
     public string TimeZoneId { get; set; } = "America/New_York";
     public string TonightSlateLayout { get; set; } = "FavoriteSpotlight";
     public DateTime UpdatedUtc { get; set; }
+
+    public UserAccountEntity? User { get; set; }
 }

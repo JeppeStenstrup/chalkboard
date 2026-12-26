@@ -241,7 +241,7 @@ internal sealed class UserSettingsConfiguration : IEntityTypeConfiguration<UserS
     {
         builder.ToTable("UserSettings");
         builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Id).ValueGeneratedOnAdd();
         builder.Property(x => x.FavoriteSport).HasMaxLength(8).IsRequired().HasDefaultValue("NBA");
         builder.Property(x => x.FavoriteTeamAbbreviation).HasMaxLength(8).IsRequired();
         builder.Property(x => x.FavoritePlayerIdsJson).HasMaxLength(4000).IsRequired();
@@ -250,6 +250,13 @@ internal sealed class UserSettingsConfiguration : IEntityTypeConfiguration<UserS
         builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired().HasDefaultValue("America/New_York");
         builder.Property(x => x.Use24HourClock).HasDefaultValue(false);
         builder.Property(x => x.TonightSlateLayout).HasMaxLength(32).IsRequired().HasDefaultValue("FavoriteSpotlight");
+
+        builder.HasOne(x => x.User)
+            .WithOne(u => u.Settings)
+            .HasForeignKey<UserSettingsEntity>(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => x.UserId).IsUnique();
     }
 }
 

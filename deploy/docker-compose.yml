@@ -32,6 +32,9 @@ services:
       Chalkboard__NbaProxyUrl: "${CHALKBOARD_NBA_PROXY:-}"
       Chalkboard__IngestApiKey: "${CHALKBOARD_INGEST_API_KEY:-}"
       Chalkboard__EnableAutoScheduler: "true"
+      Chalkboard__EnableNhl: "false"
+      Chalkboard__AdminUsername: "${CHALKBOARD_ADMIN_USERNAME:-}"
+      Chalkboard__DataProtectionKeysDir: "/data/dpkeys"
     networks:
       - default
       - web
@@ -58,6 +61,7 @@ services:
       ConnectionStrings__Chalkboard: "Host=postgres;Port=5432;Database=chalkboard;Username=chalkboard;Password=${POSTGRES_PASSWORD}"
       Chalkboard__NbaProxyUrl: "${CHALKBOARD_NBA_PROXY:-}"
       Chalkboard__EnableAutoScheduler: "true"
+      Chalkboard__EnableNhl: "false"
     volumes:
       - chalkboard-data:/data
     extra_hosts:
