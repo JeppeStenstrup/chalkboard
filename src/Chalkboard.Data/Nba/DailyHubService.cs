@@ -58,7 +58,7 @@ public sealed class DailyHubService(
         GameOverviewResult? lastNightGame = null;
         if (latestFocusGame is not null)
         {
-            var ovRes = await gameOverviewService.GetGameOverviewAsync(latestFocusGame.GameId, cancellationToken);
+            var ovRes = await gameOverviewService.GetGameOverviewAsync(latestFocusGame.GameId, preferences.UserId, cancellationToken);
             if (ovRes.TryGetValue(out var ov))
             {
                 lastNightGame = ov;

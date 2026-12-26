@@ -2,6 +2,7 @@ using Chalkboard.Core.Infrastructure;
 using Chalkboard.Data.Admin;
 using Chalkboard.Data.Auth;
 using Chalkboard.Data.Dna;
+using Chalkboard.Data.Features;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Data.Nba;
 using Chalkboard.Data.Nhl;
@@ -82,6 +83,8 @@ public static class ServiceCollectionExtensions
         services.AddDbContext<ChalkboardDbContext>(options =>
             options.UseNpgsql(connectionString));
         services.AddScoped<AuthService>();
+        services.AddSingleton<FeatureFlagCache>();
+        services.AddScoped<FeatureFlagService>();
         services.AddScoped<ScraperObservabilityService>();
         services.AddScoped<NbaDataIngestionService>();
         services.AddScoped<NbaScraperRunnerService>();
@@ -135,5 +138,8 @@ public static class ServiceCollectionExtensions
 
         var authService = scope.ServiceProvider.GetRequiredService<AuthService>();
         await authService.EnsureBootstrapAdminAsync(cancellationToken);
+
+        var featureFlags = scope.ServiceProvider.GetRequiredService<FeatureFlagService>();
+        await featureFlags.EnsureSeededAndWarmCacheAsync(cancellationToken);
     }
 }

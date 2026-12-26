@@ -16,7 +16,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226153639_AddUserAccountsAndPerUserSettings";
+    public override string LastMigrationId => "20261226170522_AddPerUserStudyAndFeatureFlags";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,29 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.FeatureFlagEntity", b =>
+            {
+                b.Property<string>("Key")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<bool>("IsEnabled")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(true);
+
+                b.Property<string>("UpdatedByUsername")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<DateTime>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Key");
+
+                b.ToTable("FeatureFlags");
+            });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.GameEntity", b =>
             {
@@ -1265,8 +1288,11 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Chalkboard.Data.Entities.PlayMasteryEntity", b =>
             {
-                b.Property<int>("PlayDefinitionId")
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
                     .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
                 b.Property<int>("CorrectAttempts")
                     .HasColumnType("integer");
@@ -1283,15 +1309,28 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("NextReviewUtc")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<int>("PlayDefinitionId")
+                    .HasColumnType("integer");
+
                 b.Property<int>("Streak")
                     .HasColumnType("integer");
 
                 b.Property<int>("TotalAttempts")
                     .HasColumnType("integer");
 
-                b.HasKey("PlayDefinitionId");
+                b.Property<int>("UserId")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
 
                 b.HasIndex("NextReviewUtc");
+
+                b.HasIndex("PlayDefinitionId");
+
+                b.HasIndex("UserId", "NextReviewUtc");
+
+                b.HasIndex("UserId", "PlayDefinitionId")
+                    .IsUnique();
 
                 b.ToTable("PlayMasteries");
             });
@@ -1913,11 +1952,16 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(80)
                     .HasColumnType("character varying(80)");
 
+                b.Property<int?>("UserId")
+                    .HasColumnType("integer");
+
                 b.HasKey("Id");
 
                 b.HasIndex("PlayDefinitionId");
 
                 b.HasIndex("GameId", "ActionNumber");
+
+                b.HasIndex("UserId", "GameId", "ActionNumber");
 
                 b.ToTable("PossessionTags");
             });
@@ -1957,9 +2001,14 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(120)
                     .HasColumnType("character varying(120)");
 
+                b.Property<int?>("UserId")
+                    .HasColumnType("integer");
+
                 b.HasKey("Id");
 
                 b.HasIndex("PlayDefinitionId", "AttemptedUtc");
+
+                b.HasIndex("UserId", "PlayDefinitionId", "AttemptedUtc");
 
                 b.ToTable("QuizAttempts");
             });
@@ -2472,12 +2521,20 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Chalkboard.Data.Entities.PlayMasteryEntity", b =>
             {
                 b.HasOne("Chalkboard.Data.Entities.PlayDefinitionEntity", "PlayDefinition")
-                    .WithOne("Mastery")
-                    .HasForeignKey("Chalkboard.Data.Entities.PlayMasteryEntity", "PlayDefinitionId")
+                    .WithMany("Masteries")
+                    .HasForeignKey("PlayDefinitionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Chalkboard.Data.Entities.UserAccountEntity", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
                 b.Navigation("PlayDefinition");
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.PossessionTagEntity", b =>
@@ -2487,7 +2544,14 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("PlayDefinitionId")
                     .OnDelete(DeleteBehavior.SetNull);
 
+                b.HasOne("Chalkboard.Data.Entities.UserAccountEntity", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
                 b.Navigation("PlayDefinition");
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.QuizAttemptEntity", b =>
@@ -2498,7 +2562,14 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
+                b.HasOne("Chalkboard.Data.Entities.UserAccountEntity", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
                 b.Navigation("PlayDefinition");
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.UserSettingsEntity", b =>
@@ -2518,7 +2589,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Chalkboard.Data.Entities.PlayDefinitionEntity", b =>
             {
-                b.Navigation("Mastery");
+                b.Navigation("Masteries");
 
                 b.Navigation("QuizAttempts");
             });

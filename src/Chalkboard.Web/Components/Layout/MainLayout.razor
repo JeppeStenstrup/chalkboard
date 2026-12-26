@@ -2,14 +2,19 @@
 @implements IDisposable
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
+@using Chalkboard.Core.Features
 @using Chalkboard.Data
+@using Chalkboard.Data.Features
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Settings
 @using Chalkboard.Web.Http
 @using Chalkboard.Web.State
+@using Microsoft.AspNetCore.Http
 @inject SportState SportState
 @inject IngestionOptions IngestionOptions
 @inject UserSettingsService SettingsService
+@inject FeatureFlagCache FeatureFlags
+@inject FeatureFlagService FeatureFlagService
 @inject NavigationManager Navigation
 
 <CbShell>
@@ -39,29 +44,35 @@
             </div>
         }
 
-        <CbNavSection Title="Daily">
-            <CbNavItem Href="/" Match="NavLinkMatch.All">Games</CbNavItem>
-            <CbNavItem Href="/game-prep">Game Prep</CbNavItem>
-        </CbNavSection>
-
-        <CbNavSection Title="Analytics">
-            <CbNavItem Href="/teams" Match="NavLinkMatch.All">Teams</CbNavItem>
-            <CbNavItem Href="/dna-evolution">DNA Evolution &amp; Ledger</CbNavItem>
-            <CbNavItem Href="/teams/all">@(SportState.IsNhl ? "Skaters & Goalies" : "Players")</CbNavItem>
-            <CbNavItem Href="/shots">@(SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts")</CbNavItem>
-            @if (SportState.IsNba)
-            {
-                <CbNavItem Href="/fun-stats">Fun Stats Lab</CbNavItem>
-                <CbNavItem Href="/play-types">Play-Type Pairing</CbNavItem>
-            }
-            <CbNavItem Href="/film-study">@(SportState.IsNhl ? "Film & Goal Replays" : "Film Study")</CbNavItem>
-        </CbNavSection>
-
-        @if (SportState.IsNba)
+        @if (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupDaily, SportState.IsNba))
         {
-            <CbNavSection Title="Study">
-                <CbNavItem Href="/playbook">Playbook Sandbox</CbNavItem>
-                <CbNavItem Href="/quizzes">Play Quizzes</CbNavItem>
+            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupDaily, "Daily")">
+                @RenderFeatureNavItem(FeatureKeys.DailyGames, "/", "Games", NavLinkMatch.All)
+                @RenderFeatureNavItem(FeatureKeys.DailyGamePrep, "/game-prep", "Game Prep")
+            </CbNavSection>
+        }
+
+        @if (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupAnalytics, SportState.IsNba))
+        {
+            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupAnalytics, "Analytics")">
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsTeams, "/teams", "Teams", NavLinkMatch.All)
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA Evolution & Ledger")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayers, "/teams/all", SportState.IsNhl ? "Skaters & Goalies" : "Players")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts")
+                @if (SportState.IsNba)
+                {
+                    @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab")
+                    @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", "Play-Type Pairing")
+                }
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsFilmStudy, "/film-study", SportState.IsNhl ? "Film & Goal Replays" : "Film Study")
+            </CbNavSection>
+        }
+
+        @if (SportState.IsNba && (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupStudy, SportState.IsNba)))
+        {
+            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupStudy, "Study")">
+                @RenderFeatureNavItem(FeatureKeys.StudyPlaybook, "/playbook", "Playbook Sandbox")
+                @RenderFeatureNavItem(FeatureKeys.StudyQuizzes, "/quizzes", "Play Quizzes")
             </CbNavSection>
         }
 
@@ -81,9 +92,12 @@
 
     <TopbarRight>
         <div class="cb-topbar-actions">
-            <CbButton Href="/" Variant="CbVariant.Primary" Size="CbSize.Sm">
-                Games
-            </CbButton>
+            @if (_isAdmin || FeatureFlags.IsFeatureEnabled(FeatureKeys.DailyGames))
+            {
+                <CbButton Href="/" Variant="CbVariant.Primary" Size="CbSize.Sm">
+                    Games
+                </CbButton>
+            }
             <AuthorizeView>
                 <Authorized>
                     <span class="cb-auth-user">@context.User.Identity?.Name</span>
@@ -106,8 +120,27 @@
     <ChildContent>
         @if (_preferencesReady)
         {
+            var currentRel = Navigation.ToBaseRelativePath(Navigation.Uri);
+            var routeEnabled = FeatureFlags.IsPathEnabled(currentRel);
+
             <div class="cb-main-content" @key="SportState.ActiveSport">
-                @Body
+                @if (!routeEnabled && !_isAdmin)
+                {
+                    <PageTitle>Not Found — Chalkboard</PageTitle>
+                    <Chalkboard.Web.Components.Pages.NotFound />
+                }
+                else
+                {
+                    @if (!routeEnabled && _isAdmin)
+                    {
+                        var disabledLabel = FeatureFlags.GetDisabledLabelForPath(currentRel) ?? "This feature";
+                        <div class="cb-admin-preview-banner">
+                            <span><strong>Admin Preview</strong> — @disabledLabel is currently disabled for normal users.</span>
+                            <a href="/admin">Manage Feature Flags →</a>
+                        </div>
+                    }
+                    @Body
+                }
             </div>
         }
         <CbToastContainer />
@@ -124,11 +157,17 @@
     [CascadingParameter]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
     private bool _preferencesReady;
+    private bool _isAdmin;
 
     protected override void OnInitialized()
     {
         SportState.OnChanged += HandleSportChanged;
+        FeatureFlags.OnChanged += HandleFeatureFlagsChanged;
+        Navigation.LocationChanged += HandleLocationChanged;
     }
 
     protected override async Task OnInitializedAsync()
@@ -138,10 +177,51 @@
         {
             var authState = await AuthStateTask;
             userId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+            _isAdmin = authState.User.IsInRole(UserRoles.Admin);
         }
+
+        if (!FeatureFlags.IsInitialized)
+        {
+            await FeatureFlagService.EnsureSeededAndWarmCacheAsync();
+        }
+
+        var currentRel = Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (!_isAdmin && !FeatureFlags.IsPathEnabled(currentRel) && HttpContext is not null && !HttpContext.Response.HasStarted)
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+        }
+
         await SettingsService.GetSettingsAsync(userId);
         _preferencesReady = true;
     }
+
+    private string GetGroupTitle(string groupKey, string label) =>
+        _isAdmin && !FeatureFlags.IsGroupEnabled(groupKey)
+            ? $"{label} · OFF"
+            : label;
+
+    private RenderFragment RenderFeatureNavItem(
+        string featureKey,
+        string href,
+        string label,
+        NavLinkMatch match = NavLinkMatch.Prefix) => __builder =>
+    {
+        var enabled = FeatureFlags.IsFeatureEnabled(featureKey);
+        if (!enabled && !_isAdmin)
+            return;
+
+        if (enabled)
+        {
+            <CbNavItem Href="@href" Match="@match">@label</CbNavItem>
+        }
+        else
+        {
+            <CbNavItem Href="@href" Match="@match">
+                <ChildContent>@label</ChildContent>
+                <TrailingContent><span class="cb-nav-flag-off">OFF</span></TrailingContent>
+            </CbNavItem>
+        }
+    };
 
     private void SwitchSport(SportKind sport)
     {
@@ -162,9 +242,14 @@
     }
 
     private void HandleSportChanged() => _ = InvokeAsync(StateHasChanged);
+    private void HandleFeatureFlagsChanged() => _ = InvokeAsync(StateHasChanged);
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        _ = InvokeAsync(StateHasChanged);
 
     public void Dispose()
     {
         SportState.OnChanged -= HandleSportChanged;
+        FeatureFlags.OnChanged -= HandleFeatureFlagsChanged;
+        Navigation.LocationChanged -= HandleLocationChanged;
     }
 }

@@ -11,6 +11,7 @@
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
 @using Chalkboard.Data.Nhl
+@using Chalkboard.Web.Http
 @using Chalkboard.Web.State
 @inject TeamDnaService DnaService
 @inject MatchupBlueprintService BlueprintService
@@ -766,6 +767,9 @@ else if (HasHeroData)
 }
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     [Parameter] public string GameId { get; set; } = string.Empty;
 
     [SupplyParameterFromQuery(Name = "sport")]
@@ -938,9 +942,16 @@ else if (HasHeroData)
 
         if (_activeSport == SportKind.Nba)
         {
+            int? currentUserId = null;
+            if (AuthStateTask is not null)
+            {
+                var authState = await AuthStateTask;
+                currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+            }
+
             if (_detail is null || _detail.IsCompleted)
             {
-                var ovRes = await GameOverviewService.GetGameOverviewAsync(GameId);
+                var ovRes = await GameOverviewService.GetGameOverviewAsync(GameId, currentUserId);
                 if (ovRes.TryGetValue(out var ov)) _nbaOverview = ov;
             }
 

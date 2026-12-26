@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.Text;
+using Chalkboard.Core.Auth;
+using Chalkboard.Core.Features;
 using Chalkboard.Core.Nba;
 using Chalkboard.Data;
+using Chalkboard.Data.Features;
 using Chalkboard.Data.Nba;
 using Chalkboard.Data.Settings;
 
@@ -18,6 +21,7 @@ public static class StatsExportEndpoints
 
     private static async Task<IResult> ExportPlayerStatsCsvAsync(
         HttpContext httpContext,
+        FeatureFlagCache featureFlags,
         PlayerStatsService statsService,
         string? team,
         string? search,
@@ -27,6 +31,10 @@ public static class StatsExportEndpoints
         bool? desc,
         CancellationToken ct)
     {
+        if (!httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.AnalyticsPlayers))
+        {
+            return Results.NotFound();
+        }
         var rules = ParseRules(httpContext.Request.Query["rule"]);
 
         var result = await statsService.QuerySeasonStatsAsync(
@@ -93,12 +101,17 @@ public static class StatsExportEndpoints
 
     private static async Task<IResult> ExportFunStatsDigestAsync(
         HttpContext httpContext,
+        FeatureFlagCache featureFlags,
         PlayerStatsService statsService,
         UserSettingsService settingsService,
         ChalkboardPreferences preferences,
         bool? focusOnly,
         CancellationToken ct)
     {
+        if (!httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.AnalyticsFunStats))
+        {
+            return Results.NotFound();
+        }
         int? userId = AuthEndpoints.TryGetUserId(httpContext.User, out var id) ? id : null;
         await settingsService.GetSettingsAsync(userId, ct);
 

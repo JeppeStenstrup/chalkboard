@@ -4,6 +4,7 @@
 @using Chalkboard.Core.Quizzes
 @using Chalkboard.Data.Playbook
 @using Chalkboard.Data.Quizzes
+@using Chalkboard.Web.Http
 @inject PlaybookService PlaybookService
 @inject QuizProgressService QuizProgressService
 @inject NavigationManager Navigation
@@ -14,13 +15,22 @@
               Subtitle="Test your recognition on animated actions, live passing reads, and pick-and-roll defensive coverages.">
     <Badges>
         <CbBadge Variant="CbVariant.Info">@GetModeDisplayName(_activeMode)</CbBadge>
+        @if (_dashboard is not null)
+        {
+            <CbBadge Variant="CbVariant.Primary">Studied @_dashboard.StudiedPlays/@_dashboard.TotalPlays</CbBadge>
+            <CbBadge Variant="CbVariant.Warning">Due: @_dashboard.DueForReviewCount</CbBadge>
+            @if (_dashboard.TotalAttempts > 0)
+            {
+                <CbBadge Variant="CbVariant.Success">@_dashboard.OverallAccuracyPct.ToString("0.#")% Overall</CbBadge>
+            }
+        }
         @if (_isDueReviewSession)
         {
             <CbBadge Variant="CbVariant.Warning">Due Review Queue (@_dueQueue.Count left)</CbBadge>
         }
         @if (_answeredCount > 0)
         {
-            <CbBadge Variant="CbVariant.Success">@_correctCount / @_answeredCount Correct</CbBadge>
+            <CbBadge Variant="CbVariant.Success">@_correctCount / @_answeredCount Session</CbBadge>
         }
     </Badges>
     <Actions>
@@ -29,6 +39,17 @@
         </CbButton>
     </Actions>
 </CbPageHeader>
+
+@if (_currentUserId is null)
+{
+    <div style="margin-bottom: 1rem;">
+        <CbCallout Variant="CbVariant.Info" Title="Sign in to track personal progress">
+            You can practice questions freely, but spaced-repetition mastery and streaks are only saved when signed in.
+            <a href="/login?returnUrl=%2Fquizzes">Sign in</a> or
+            <a href="/register?returnUrl=%2Fquizzes">create an account</a>.
+        </CbCallout>
+    </div>
+}
 
 <div class="cb-mode-bar" role="tablist" aria-label="Quiz mode">
     <button type="button"
@@ -178,6 +199,9 @@ else
 }
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     [Parameter] public string? Mode { get; set; }
 
     [SupplyParameterFromQuery(Name = "play")]
@@ -186,6 +210,8 @@ else
     [SupplyParameterFromQuery(Name = "review")]
     public string? ReviewMode { get; set; }
 
+    private int? _currentUserId;
+    private LearningDashboardSummary? _dashboard;
     private IReadOnlyList<PlaybookPlay> _allPlays = [];
     private Queue<string> _dueQueue = new();
     private bool _isDueReviewSession;
@@ -214,23 +240,38 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+        }
+
         var result = await PlaybookService.GetAllPlaysAsync();
         if (!result.TryGetValue(out var plays))
         {
             _errorMessage = result.TryGetError(out var error)
                 ? error.Description
-                : "Failed to load plays from SQLite.";
+                : "Failed to load plays from PostgreSQL.";
             return;
         }
 
         _allPlays = plays;
         _activeMode = NormalizeMode(Mode);
 
+        if (_currentUserId is > 0)
+        {
+            var dashRes = await QuizProgressService.GetDashboardAsync(_currentUserId);
+            if (dashRes.TryGetValue(out var dash))
+            {
+                _dashboard = dash;
+            }
+        }
+
         PlaybookPlay? initialTarget = null;
-        if (string.Equals(ReviewMode, "due", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(ReviewMode, "due", StringComparison.OrdinalIgnoreCase) && _currentUserId is > 0)
         {
             _isDueReviewSession = true;
-            var dueResult = await QuizProgressService.GetDueReviewSlugsAsync();
+            var dueResult = await QuizProgressService.GetDueReviewSlugsAsync(_currentUserId);
             if (dueResult.TryGetValue(out var dueSlugs) && dueSlugs.Count > 0)
             {
                 _dueQueue = new Queue<string>(dueSlugs);
@@ -359,18 +400,28 @@ else
             _animationKey++;
         }
 
-        var elapsedMs = (int)Math.Clamp((DateTime.UtcNow - _questionStartedUtc).TotalMilliseconds, 0, 600_000);
-        var recordResult = await QuizProgressService.RecordAttemptAsync(
-            playSlug: _currentQuestion.Play.Slug,
-            quizMode: _currentQuestion.Mode,
-            isCorrect: _isCorrect,
-            selectedAnswer: value,
-            correctAnswer: _currentQuestion.CorrectValue,
-            responseTimeMs: elapsedMs);
-
-        if (recordResult.TryGetValue(out var mastery))
+        if (_currentUserId is > 0)
         {
-            _lastMastery = mastery;
+            var elapsedMs = (int)Math.Clamp((DateTime.UtcNow - _questionStartedUtc).TotalMilliseconds, 0, 600_000);
+            var recordResult = await QuizProgressService.RecordAttemptAsync(
+                userId: _currentUserId,
+                playSlug: _currentQuestion.Play.Slug,
+                quizMode: _currentQuestion.Mode,
+                isCorrect: _isCorrect,
+                selectedAnswer: value,
+                correctAnswer: _currentQuestion.CorrectValue,
+                responseTimeMs: elapsedMs);
+
+            if (recordResult.TryGetValue(out var mastery))
+            {
+                _lastMastery = mastery;
+            }
+
+            var dashRes = await QuizProgressService.GetDashboardAsync(_currentUserId);
+            if (dashRes.TryGetValue(out var dash))
+            {
+                _dashboard = dash;
+            }
         }
     }
 

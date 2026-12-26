@@ -8,6 +8,7 @@
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
 @using Chalkboard.Data.Playbook
+@using Chalkboard.Web.Http
 @inject FilmStudyService FilmStudyService
 @inject PlaybookService PlaybookService
 @inject NbaDataIngestionService IngestionService
@@ -388,6 +389,15 @@ else if (_activeTab == "pbp")
                                     </CbCallout>
                                 }
 
+                                @if (_currentUserId is null)
+                                {
+                                    <CbCallout Variant="CbVariant.Info" Title="Sign in to save personal film tags">
+                                        Possession tags and study notes are personal to your account.
+                                        <a href="/login?returnUrl=%2Ffilm-study">Sign in</a> or
+                                        <a href="/register?returnUrl=%2Ffilm-study">create an account</a> to save tags.
+                                    </CbCallout>
+                                }
+
                                 <div class="cb-tag-form">
                                     <label class="cb-film-field">
                                         <span>Playbook Action</span>
@@ -416,7 +426,7 @@ else if (_activeTab == "pbp")
                                                   @bind="_notesInput"></textarea>
                                     </label>
 
-                                    <CbButton Variant="CbVariant.Primary" Disabled="@_isSavingTag" OnClick="@SaveTagAsync">
+                                    <CbButton Variant="CbVariant.Primary" Disabled="@(_isSavingTag || _currentUserId is null)" OnClick="@SaveTagAsync">
                                         @(_isSavingTag ? "Saving..." : "Save Possession Tag")
                                     </CbButton>
                                 </div>
@@ -486,7 +496,15 @@ else
     </div>
 
     <div style="margin-top: 1rem;">
-        @if (_allTaggedLog.Count == 0)
+        @if (_currentUserId is null)
+        {
+            <CbCallout Variant="CbVariant.Info" Title="Sign in to view your tagged possessions">
+                Film study tags and notes are private to each account.
+                <a href="/login?returnUrl=%2Ffilm-study">Sign in</a> or
+                <a href="/register?returnUrl=%2Ffilm-study">create an account</a>.
+            </CbCallout>
+        }
+        else if (_allTaggedLog.Count == 0)
         {
             <CbEmptyState Title="No tagged possessions yet"
                           Description="Switch to Game Play-by-Play, click any possession, and save a Playbook tag + note to build your film study log." />
@@ -536,6 +554,9 @@ else
 }
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     [Parameter] public string? GameIdSlug { get; set; }
     [Parameter] public int? ActionSlug { get; set; }
     [SupplyParameterFromQuery(Name = "mode")] public string? ModeQuery { get; set; }
@@ -543,6 +564,7 @@ else
     [SupplyParameterFromQuery(Name = "period")] public int? PeriodQuery { get; set; }
     [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
 
+    private int? _currentUserId;
     private string _activeTab = "pbp";
     private bool _isInitialized;
     private IReadOnlyList<FilmGameSummary>? _games;
@@ -685,6 +707,12 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+        }
+
         ApplyQueryParameters();
         await LoadInitialDataAsync();
         _isInitialized = true;
@@ -766,7 +794,7 @@ else
             _playsBySlug = allPlays.ToDictionary(p => p.Slug, StringComparer.OrdinalIgnoreCase);
         }
 
-        var gamesResult = await FilmStudyService.GetGamesAsync();
+        var gamesResult = await FilmStudyService.GetGamesAsync(_currentUserId);
         if (!gamesResult.TryGetValue(out var games))
         {
             _errorMessage = gamesResult.TryGetError(out var err) ? err.Description : "Failed to load games.";
@@ -792,7 +820,7 @@ else
 
     private async Task LoadTimelineAsync(string gameId, int? preserveActionNumber = null)
     {
-        var result = await FilmStudyService.GetGameTimelineAsync(gameId);
+        var result = await FilmStudyService.GetGameTimelineAsync(gameId, _currentUserId);
         if (!result.TryGetValue(out var timeline))
         {
             _errorMessage = result.TryGetError(out var err) ? err.Description : "Failed to load play-by-play.";
@@ -949,6 +977,7 @@ else
         try
         {
             var result = await FilmStudyService.AddPossessionTagAsync(
+                userId: _currentUserId,
                 gameId: _selectedEvent.GameId,
                 actionNumber: _selectedEvent.ActionNumber,
                 playDefinitionId: _selectedPlayId,
@@ -964,7 +993,7 @@ else
             _tagLabelInput = string.Empty;
             _notesInput = string.Empty;
             _selectedPlayId = null;
-            _tagStatusMessage = "Possession tagged and saved to SQLite.";
+            _tagStatusMessage = "Possession tagged and saved to your account.";
 
             await LoadTimelineAsync(_selectedEvent.GameId, _selectedEvent.ActionNumber);
             await SearchLogAsync();
@@ -977,7 +1006,7 @@ else
 
     private async Task DeleteTagAsync(long tagId)
     {
-        var result = await FilmStudyService.DeletePossessionTagAsync(tagId);
+        var result = await FilmStudyService.DeletePossessionTagAsync(_currentUserId, tagId);
         if (result.TryGetError(out var err))
         {
             _errorMessage = err.Description;
@@ -1007,7 +1036,7 @@ else
 
     private async Task SearchLogAsync()
     {
-        var result = await FilmStudyService.SearchTaggedPossessionsAsync(_logSearch, _logPlayFilterId);
+        var result = await FilmStudyService.SearchTaggedPossessionsAsync(_currentUserId, _logSearch, _logPlayFilterId);
         if (result.TryGetValue(out var tags))
         {
             _allTaggedLog = tags;
