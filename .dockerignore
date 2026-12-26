@@ -1,0 +1,9 @@
+.git
+**/bin
+**/obj
+chalkboard.db*
+data/
+scraper/.venv
+scraper/build
+scraper/*.egg-info
+**/.DS_Store

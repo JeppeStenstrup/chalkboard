@@ -11,7 +11,9 @@ COPY src/Chalkboard.Web/Chalkboard.Web.csproj src/Chalkboard.Web/
 RUN dotnet restore src/Chalkboard.Web/Chalkboard.Web.csproj
 
 COPY src/ src/
-RUN dotnet publish src/Chalkboard.Web/Chalkboard.Web.csproj -c Release -o /app/publish --no-restore
+RUN dotnet publish src/Chalkboard.Web/Chalkboard.Web.csproj -c Release -o /app/publish \
+    && test -f /app/publish/wwwroot/_framework/blazor.web.js \
+    && grep -q "blazor.web" /app/publish/Chalkboard.Web.staticwebassets.endpoints.json
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
