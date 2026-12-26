@@ -208,18 +208,18 @@ public static class TeamDnaEngine
         var clashes = new List<StyleClashItemDto>();
         double dnaHomeDelta = 0.0;
 
-        // 1. 3PT Volume vs Perimeter Chase (classic NYK vs UTA trap!)
-        AddClash(clashes, ref dnaHomeDelta, "three_clash_away", "3PT Barrage vs Perimeter Chase", "Perimeter",
+        // 1. 3PT Volume vs Perimeter Defense (classic NYK vs UTA trap!)
+        AddClash(clashes, ref dnaHomeDelta, "three_clash_away", "3PT Volume vs Perimeter Defense", "Perimeter",
             awayDna, "three_vol", homeDna, "perim_chase",
             awayTeam: awayRaw.TeamAbbreviation, homeTeam: homeRaw.TeamAbbreviation,
             attackIsHome: false, weight: 1.4,
-            detailTemplate: "{0} fires {1} 3PA rate (#{2}) against {3}'s #{4} perimeter chase ({5} opp 3PA).");
+            detailTemplate: "{0} fires {1} 3PA rate (#{2}) against {3}'s #{4} perimeter defense ({5} opp 3PA).");
 
-        AddClash(clashes, ref dnaHomeDelta, "three_clash_home", "3PT Barrage vs Perimeter Chase", "Perimeter",
+        AddClash(clashes, ref dnaHomeDelta, "three_clash_home", "3PT Volume vs Perimeter Defense", "Perimeter",
             homeDna, "three_vol", awayDna, "perim_chase",
             awayTeam: awayRaw.TeamAbbreviation, homeTeam: homeRaw.TeamAbbreviation,
             attackIsHome: true, weight: 1.4,
-            detailTemplate: "{0} fires {1} 3PA rate (#{2}) against {3}'s #{4} perimeter chase ({5} opp 3PA).");
+            detailTemplate: "{0} fires {1} 3PA rate (#{2}) against {3}'s #{4} perimeter defense ({5} opp 3PA).");
 
         // 2. Rim Attack vs Paint Wall & Rim Deterrence
         AddClash(clashes, ref dnaHomeDelta, "rim_clash_away", "Rim Pressure vs Paint Defense", "Paint",
@@ -328,10 +328,7 @@ public static class TeamDnaEngine
             DnaClashHomeDelta: dnaHomeDelta,
             Factors: factors);
 
-        var alerts = clashes
-            .OrderByDescending(c => Math.Abs(c.ImpactScore))
-            .Take(4)
-            .ToList();
+        var alerts = BuildLookOutForAlerts(clashes, awayRaw.TeamAbbreviation, homeRaw.TeamAbbreviation);
 
         var awayKeys = BuildNbaKeys(awayRaw, homeRaw, awayDna, homeDna);
         var homeKeys = BuildNbaKeys(homeRaw, awayRaw, homeDna, awayDna);
@@ -348,12 +345,12 @@ public static class TeamDnaEngine
         var clashes = new List<StyleClashItemDto>();
         double dnaHomeDelta = 0.0;
 
-        AddClash(clashes, ref dnaHomeDelta, "nhl_slot_away", "Slot Creation vs Slot Wall", "Slot",
+        AddClash(clashes, ref dnaHomeDelta, "nhl_slot_away", "Slot Creation vs Slot Defense", "Slot",
             awayDna, "slot_off", homeDna, "slot_def",
             awayRaw.TeamAbbreviation, homeRaw.TeamAbbreviation, attackIsHome: false, weight: 0.28,
             detailTemplate: "{0} generates {1} of shots from the slot (#{2}) vs {3}'s #{4} slot defense ({5} allowed).");
 
-        AddClash(clashes, ref dnaHomeDelta, "nhl_slot_home", "Slot Creation vs Slot Wall", "Slot",
+        AddClash(clashes, ref dnaHomeDelta, "nhl_slot_home", "Slot Creation vs Slot Defense", "Slot",
             homeDna, "slot_off", awayDna, "slot_def",
             awayRaw.TeamAbbreviation, homeRaw.TeamAbbreviation, attackIsHome: true, weight: 0.28,
             detailTemplate: "{0} generates {1} of shots from the slot (#{2}) vs {3}'s #{4} slot defense ({5} allowed).");
@@ -422,7 +419,7 @@ public static class TeamDnaEngine
             DnaClashHomeDelta: dnaHomeDelta,
             Factors: factors);
 
-        var alerts = clashes.OrderByDescending(c => Math.Abs(c.ImpactScore)).Take(4).ToList();
+        var alerts = BuildLookOutForAlerts(clashes, awayRaw.TeamAbbreviation, homeRaw.TeamAbbreviation);
         var awayKeys = BuildNhlKeys(awayRaw, homeRaw);
         var homeKeys = BuildNhlKeys(homeRaw, awayRaw);
 
@@ -663,6 +660,68 @@ public static class TeamDnaEngine
             HomeStatBacking: attackIsHome
                 ? $"{homeTeam}: {atk.Label} {atk.FormattedActive} (#{atk.LeagueRank})"
                 : $"{homeTeam}: {def.Label} {def.FormattedActive} (#{def.LeagueRank})"));
+    }
+
+    private static List<StyleClashItemDto> BuildLookOutForAlerts(
+        IReadOnlyList<StyleClashItemDto> clashes,
+        string awayTeam,
+        string homeTeam)
+    {
+        var merged = new List<StyleClashItemDto>();
+
+        foreach (var group in clashes.GroupBy(c => (c.Category, c.Title)))
+        {
+            var ordered = group
+                .OrderByDescending(c => Math.Abs(c.ImpactScore))
+                .ToList();
+
+            if (ordered.Count == 1)
+            {
+                merged.Add(ordered[0]);
+                continue;
+            }
+
+            var primary = ordered[0];
+            var secondary = ordered[1];
+            var isTwoWay = !string.Equals(primary.AdvantageTeam, secondary.AdvantageTeam, StringComparison.OrdinalIgnoreCase);
+
+            var title = isTwoWay ? $"Two-Way {primary.Title}" : primary.Title;
+            var advantageTeam = isTwoWay ? "Both" : primary.AdvantageTeam;
+            var severity = ordered.Any(c => c.Severity == "High")
+                ? "High"
+                : ordered.Any(c => c.Severity == "Watch")
+                    ? "Watch"
+                    : "Balanced";
+
+            merged.Add(new StyleClashItemDto(
+                Key: $"{primary.Category.ToLowerInvariant()}_clash_combined",
+                Title: title,
+                Category: primary.Category,
+                AdvantageTeam: advantageTeam,
+                ImpactScore: Math.Round(ordered.Max(c => Math.Abs(c.ImpactScore)), 2),
+                Severity: severity,
+                Detail: $"{primary.Detail} {secondary.Detail}",
+                AwayStatBacking: MergeStatBacking(primary.AwayStatBacking, secondary.AwayStatBacking, awayTeam),
+                HomeStatBacking: MergeStatBacking(primary.HomeStatBacking, secondary.HomeStatBacking, homeTeam)));
+        }
+
+        return merged
+            .OrderByDescending(c => Math.Abs(c.ImpactScore))
+            .Take(4)
+            .ToList();
+    }
+
+    private static string MergeStatBacking(string first, string second, string teamAbbreviation)
+    {
+        if (string.Equals(first, second, StringComparison.Ordinal))
+            return first;
+
+        var prefix = $"{teamAbbreviation}: ";
+        var secondBody = second.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? second[prefix.Length..]
+            : second;
+
+        return $"{first} • {secondBody}";
     }
 
     private static List<TeamArchetypeBadgeDto> BuildNbaArchetypes(
