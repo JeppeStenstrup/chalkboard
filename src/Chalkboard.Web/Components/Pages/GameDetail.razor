@@ -16,7 +16,7 @@
 @inject SportState SportState
 @inject IngestionOptions IngestionOptions
 
-<PageTitle>@(_detail is not null ? $"{_detail.AwayTeam} @ {_detail.HomeTeam} — Chalkboard" : "Game War Room — Chalkboard")</PageTitle>
+<PageTitle>@(_detail is not null ? $"{_detail.AwayTeam} @ {_detail.HomeTeam} — Chalkboard" : "Matchup — Chalkboard")</PageTitle>
 
 <div class="gdetail-back-bar">
     <a class="gdetail-back-link" href="@ResolveBackUrl()">
@@ -27,7 +27,7 @@
         <div class="gdetail-mode-badges">
             <CbBadge Variant="CbVariant.Primary">@_detail.Sport.DisplayName()</CbBadge>
             <CbBadge Variant="@(_detail.IsCompleted ? CbVariant.Success : _detail.IsLive ? CbVariant.Danger : CbVariant.Info)">
-                @(_detail.IsCompleted ? "Post-Game Autopsy" : _detail.IsLive ? "Live Game" : "Pre-Game War Room")
+                @(_detail.IsCompleted ? "Game Recap" : _detail.IsLive ? "Live Game" : "Game Preview")
             </CbBadge>
         </div>
     }

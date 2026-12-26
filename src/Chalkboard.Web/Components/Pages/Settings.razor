@@ -92,7 +92,7 @@ else if (_statusMessage is not null)
     {
     <!-- Default / Favorite Sport -->
     <CbCard>
-        <CbCardHeader Title="@(IngestionOptions.EnableNhl ? "Favorite Sport" : "Display & Slate Layout")" />
+        <CbCardHeader Title="@(IngestionOptions.EnableNhl ? "Favorite Sport" : "Display & Games Layout")" />
         <CbCardBody>
             @if (IngestionOptions.EnableNhl)
             {
@@ -119,22 +119,22 @@ else if (_statusMessage is not null)
             else
             {
                 <p class="cb-settings-desc">
-                    Choose how Tonight's Slate is organized on the home page.
+                    Choose how games are organized on the home page.
                 </p>
             }
 
             <div class="cb-settings-field">
-                <span>Tonight's Slate Layout</span>
+                <span>Games Layout</span>
                 <div class="cb-settings-actions">
                     <CbButton Variant="@(_tonightSlateLayout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
                               Size="CbSize.Sm"
                               OnClick="@(() => _tonightSlateLayout = TonightSlateLayout.FavoriteSpotlight)">
-                        Favorite Spotlight + Slate
+                        Favorite First
                     </CbButton>
                     <CbButton Variant="@(_tonightSlateLayout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
                               Size="CbSize.Sm"
                               OnClick="@(() => _tonightSlateLayout = TonightSlateLayout.ChronologicalList)">
-                        Chronological List (Favorite Marked)
+                        By Start Time (Favorite Marked)
                     </CbButton>
                 </div>
             </div>

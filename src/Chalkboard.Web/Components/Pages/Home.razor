@@ -12,10 +12,10 @@
 @inject SportState SportState
 @inject NavigationManager Navigation
 
-<PageTitle>Tonight's Slate — Chalkboard (@SportState.ActiveSport.DisplayName())</PageTitle>
+<PageTitle>Games — Chalkboard (@SportState.ActiveSport.DisplayName())</PageTitle>
 
-<CbPageHeader Title="@($"{SportState.ActiveSport.DisplayName()} — Tonight's Slate")"
-              Subtitle="Data-backed Team DNA, injury & B2B-adjusted predictions, style-clash alerts, and next-day autopsies.">
+<CbPageHeader Title="@($"{SportState.ActiveSport.DisplayName()} Games")"
+              Subtitle="Team profiles, injury-adjusted projections, key matchups, and post-game recaps.">
     <Badges>
         @if (_slate is not null)
         {
@@ -29,14 +29,14 @@
 <div class="tonight-toolbar">
     <div class="tonight-date-controls">
         <div class="tonight-date-label">
-            <span>Slate Date</span>
+            <span>Date</span>
             <div class="tonight-date-row">
                 <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(-1))">
                     Prev
                 </CbButton>
                 <input type="date"
                        class="cb-native-date"
-                       aria-label="Slate Date"
+                       aria-label="Date"
                        value="@(_slate?.SelectedDate ?? LocalToday)"
                        @onchange="OnDateChanged" />
                 <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(1))">
@@ -51,27 +51,27 @@
         </div>
     </div>
 
-    <div class="tonight-layout-toggle" role="group" aria-label="Slate layout mode">
+    <div class="tonight-layout-toggle" role="group" aria-label="Game list layout">
         <CbButton Variant="@(_layout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
                   Size="CbSize.Sm"
                   OnClick="@(() => _layout = TonightSlateLayout.FavoriteSpotlight)">
-            Favorite Spotlight + Slate
+            Favorite First
         </CbButton>
         <CbButton Variant="@(_layout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
                   Size="CbSize.Sm"
                   OnClick="@(() => _layout = TonightSlateLayout.ChronologicalList)">
-            Chronological List
+            By Start Time
         </CbButton>
     </div>
 </div>
 
 @if (_loading)
 {
-    <CbCard><CbCardBody><p class="tonight-muted">Computing Team DNA &amp; matchup clashes for tonight's slate...</p></CbCardBody></CbCard>
+    <CbCard><CbCardBody><p class="tonight-muted">Loading games and matchup projections...</p></CbCardBody></CbCard>
 }
 else if (_error is not null)
 {
-    <CbCallout Variant="CbVariant.Danger" Title="Unable to load Tonight's Slate">@_error</CbCallout>
+    <CbCallout Variant="CbVariant.Danger" Title="Unable to load games">@_error</CbCallout>
 }
 else if (_slate is null || _slate.Games.Count == 0)
 {
@@ -87,7 +87,7 @@ else if (_slate is null || _slate.Games.Count == 0)
         {
             <div style="margin-top: 0.65rem;">
                 <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@(() => NavigateToDate(nextActiveDate))">
-                    Jump to next slate (@nextActiveDate)
+                    Jump to next game day (@nextActiveDate)
                 </CbButton>
             </div>
         }
@@ -107,7 +107,7 @@ else
     {
         var pred = favGame.Clash.Prediction;
         <section class="tonight-spotlight">
-            <div class="tonight-section-label">Favorite Team Spotlight — @_slate.FavoriteTeamAbbreviation</div>
+            <div class="tonight-section-label">Your Team — @_slate.FavoriteTeamAbbreviation</div>
             <a class="tonight-hero-card" href="@BuildGameUrl(favGame.GameId)">
                 <div class="tonight-hero-top">
                     <div class="tonight-hero-time">
@@ -133,10 +133,10 @@ else
                         @if (favGame.Autopsy is not null)
                         {
                             <CbBadge Variant="@(favGame.Autopsy.WasUpset ? CbVariant.Warning : favGame.Autopsy.PredictionCorrect ? CbVariant.Success : CbVariant.Info)">
-                                @(favGame.Autopsy.WasUpset ? "Upset" : favGame.Autopsy.PredictionCorrect ? "Script Held" : "Toss-Up Flip")
+                                @(favGame.Autopsy.WasUpset ? "Upset" : favGame.Autopsy.PredictionCorrect ? "Projected" : "Toss-Up")
                             </CbBadge>
                         }
-                        <span class="tonight-open-cta">@(favGame.IsCompleted ? "Open Autopsy →" : "Open War Room →")</span>
+                        <span class="tonight-open-cta">@(favGame.IsCompleted ? "View Recap →" : "View Matchup →")</span>
                     </div>
                 </div>
 
@@ -201,7 +201,7 @@ else
 
     <section class="tonight-list-section">
         <div class="tonight-section-label">
-            @(favGame is not null ? "Rest of Tonight's Slate (Ordered by Start Time)" : "All Games (Ordered by Start Time)")
+            @(favGame is not null ? "Other Games" : "All Games")
         </div>
 
         <div class="tonight-slate-list">
@@ -275,7 +275,7 @@ else
                         @if (g.Autopsy is not null)
                         {
                             <div class="trow-verdict @(g.Autopsy.WasUpset ? "upset" : g.Autopsy.PredictionCorrect ? "held" : "flip")">
-                                @(g.Autopsy.WasUpset ? "Upset" : g.Autopsy.PredictionCorrect ? "Held" : "Flip")
+                                @(g.Autopsy.WasUpset ? "Upset" : g.Autopsy.PredictionCorrect ? "Projected" : "Toss-Up")
                             </div>
                         }
                     </div>
@@ -312,7 +312,7 @@ else
         }
         else
         {
-            _error = res.TryGetError(out var err) ? err.Description : "Failed to load Tonight's Slate.";
+            _error = res.TryGetError(out var err) ? err.Description : "Failed to load games.";
         }
         _loading = false;
     }
