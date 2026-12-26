@@ -93,6 +93,8 @@ public sealed class NhlDataIngestionService(
                 existingFiles.TryGetValue(trackedKey, out existing);
                 var fullPath = Path.Combine(dir, entry.RelativePath);
 
+                await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
                 var ingestResult = entry.Dataset switch
                 {
                     "teams" => await IngestTeamsAsync(fullPath, cancellationToken),
@@ -109,6 +111,7 @@ public sealed class NhlDataIngestionService(
 
                 if (!ingestResult.TryGetValue(out var upserted))
                 {
+                    await tx.RollbackAsync(cancellationToken);
                     return Result.Failure<IngestionSummary>(
                         ingestResult.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Dataset", "Failed to ingest NHL dataset."));
                 }
@@ -137,6 +140,7 @@ public sealed class NhlDataIngestionService(
                 }
 
                 await dbContext.SaveChangesAsync(cancellationToken);
+                await tx.CommitAsync(cancellationToken);
                 ingestedCount++;
                 totalRecords += upserted;
             }

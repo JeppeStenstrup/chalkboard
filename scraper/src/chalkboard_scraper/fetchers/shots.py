@@ -78,6 +78,7 @@ def fetch_shots(
                 season_type_all_star=config.season_type,
                 context_measure_simple="FGA",
                 timeout=config.timeout_seconds,
+                proxy=config.nba_proxy,
             ).get_normalized_dict().get("Shot_Chart_Detail", []),
         )
         shots = normalize_shots(raw_shots)

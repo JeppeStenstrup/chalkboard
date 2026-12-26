@@ -266,6 +266,7 @@ def fetch_team_dna_stats(
             measure_type_detailed_defense="Base",
             per_mode_detailed="PerGame",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         ).get_normalized_dict().get("LeagueDashTeamStats", []),
     )
     adv_rows = requester.execute(
@@ -276,6 +277,7 @@ def fetch_team_dna_stats(
             measure_type_detailed_defense="Advanced",
             per_mode_detailed="PerGame",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         ).get_normalized_dict().get("LeagueDashTeamStats", []),
     )
     opp_rows = requester.execute(
@@ -286,6 +288,7 @@ def fetch_team_dna_stats(
             measure_type_detailed_defense="Opponent",
             per_mode_detailed="PerGame",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         ).get_normalized_dict().get("LeagueDashTeamStats", []),
     )
     off_loc_dict = requester.execute(
@@ -297,6 +300,7 @@ def fetch_team_dna_stats(
             per_mode_detailed="PerGame",
             distance_range="By Zone",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         ).get_dict(),
     )
     def_loc_dict = requester.execute(
@@ -308,6 +312,7 @@ def fetch_team_dna_stats(
             per_mode_detailed="PerGame",
             distance_range="By Zone",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         ).get_dict(),
     )
 

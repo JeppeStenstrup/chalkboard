@@ -76,6 +76,7 @@ def fetch_passing_stats(
             player_or_team="Player",
             per_mode_simple="PerGame",
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         ).get_normalized_dict().get("LeagueDashPtStats", []),
     )
     players = normalize_passing_stats(raw)

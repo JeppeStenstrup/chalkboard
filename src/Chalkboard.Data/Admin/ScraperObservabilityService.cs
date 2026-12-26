@@ -1,0 +1,321 @@
+using System.Text.Json;
+using Chalkboard.Core.Admin;
+using Chalkboard.Core.Common;
+using Chalkboard.Data.Entities;
+using Chalkboard.Data.Ingestion;
+using Microsoft.EntityFrameworkCore;
+
+namespace Chalkboard.Data.Admin;
+
+public sealed class ScraperObservabilityService(
+    ChalkboardDbContext dbContext,
+    IngestionOptions options)
+{
+    private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
+
+    public async Task<long> StartRunAsync(
+        string sport,
+        string triggerType,
+        IReadOnlyList<string>? jobs,
+        bool usedProxy,
+        CancellationToken cancellationToken = default)
+    {
+        var sportCode = sport.ToUpperInvariant();
+        var jobsText = jobs is { Count: > 0 } ? string.Join(",", jobs) : "all";
+        var now = DateTime.UtcNow;
+
+        var run = new ScraperRunEntity
+        {
+            Sport = sportCode,
+            TriggerType = triggerType,
+            Jobs = jobsText,
+            Status = "Running",
+            UsedProxy = usedProxy,
+            StartedUtc = now
+        };
+        dbContext.ScraperRuns.Add(run);
+
+        var state = await GetOrCreateStateAsync(sportCode, cancellationToken);
+        state.IsRunning = true;
+        state.CurrentJobLabel = $"{triggerType}: {jobsText}";
+        state.LastHeartbeatUtc = now;
+        state.UpdatedUtc = now;
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return run.Id;
+    }
+
+    public async Task CompleteRunAsync(
+        long runId,
+        string sport,
+        bool succeeded,
+        int filesIngested,
+        int recordsUpserted,
+        double durationSeconds,
+        string? errorMessage,
+        IReadOnlyList<string>? logTail,
+        CancellationToken cancellationToken = default)
+    {
+        var sportCode = sport.ToUpperInvariant();
+        var now = DateTime.UtcNow;
+
+        var run = await dbContext.ScraperRuns.FirstOrDefaultAsync(r => r.Id == runId, cancellationToken);
+        if (run is not null)
+        {
+            run.Status = succeeded ? "Succeeded" : "Failed";
+            run.FinishedUtc = now;
+            run.DurationSeconds = Math.Round(durationSeconds, 2);
+            run.FilesIngested = filesIngested;
+            run.RecordsUpserted = recordsUpserted;
+            run.ErrorMessage = Truncate(errorMessage, 1000);
+            run.LogTail = logTail is { Count: > 0 } ? Truncate(string.Join("\n", logTail), 8000) : null;
+        }
+
+        var state = await GetOrCreateStateAsync(sportCode, cancellationToken);
+        state.IsRunning = false;
+        state.CurrentJobLabel = null;
+        state.LastHeartbeatUtc = now;
+        state.UpdatedUtc = now;
+
+        if (succeeded)
+        {
+            state.LastSuccessUtc = now;
+            state.LastErrorMessage = null;
+        }
+        else
+        {
+            state.LastErrorUtc = now;
+            state.LastErrorMessage = Truncate(errorMessage, 1000);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdatePlannedWavesAsync(
+        string sport,
+        IReadOnlyList<PlannedScrapeWaveDto> waves,
+        CancellationToken cancellationToken = default)
+    {
+        var sportCode = sport.ToUpperInvariant();
+        var now = DateTime.UtcNow;
+        var state = await GetOrCreateStateAsync(sportCode, cancellationToken);
+        var next = waves.FirstOrDefault();
+
+        state.LastHeartbeatUtc = now;
+        state.NextRunUtc = next?.ScheduledUtc;
+        state.NextRunLabel = next?.Label;
+        state.NextRunJobs = next is not null ? string.Join(",", next.Jobs) : null;
+        state.UpcomingWavesJson = JsonSerializer.Serialize(waves, JsonOpts);
+        state.UpdatedUtc = now;
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<Result<bool>> SetAutoSchedulePausedAsync(
+        string sport,
+        bool paused,
+        CancellationToken cancellationToken = default)
+    {
+        var sportCode = sport.ToUpperInvariant();
+        var state = await GetOrCreateStateAsync(sportCode, cancellationToken);
+        state.IsAutoSchedulePaused = paused;
+        state.UpdatedUtc = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Result.Success(paused);
+    }
+
+    public async Task<bool> IsAutoSchedulePausedAsync(string sport, CancellationToken cancellationToken = default)
+    {
+        var sportCode = sport.ToUpperInvariant();
+        var state = await dbContext.ScraperScheduleStates
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Sport == sportCode, cancellationToken);
+        return state?.IsAutoSchedulePaused ?? false;
+    }
+
+    public async Task<DateTime?> GetLastSuccessfulRunUtcAsync(
+        string sport,
+        string? triggerType = null,
+        CancellationToken cancellationToken = default)
+    {
+        var sportCode = sport.ToUpperInvariant();
+        var query = dbContext.ScraperRuns
+            .AsNoTracking()
+            .Where(r => r.Sport == sportCode && r.Status == "Succeeded");
+
+        if (!string.IsNullOrWhiteSpace(triggerType))
+            query = query.Where(r => r.TriggerType == triggerType);
+
+        return await query
+            .OrderByDescending(r => r.FinishedUtc ?? r.StartedUtc)
+            .Select(r => (DateTime?)(r.FinishedUtc ?? r.StartedUtc))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<DateTime>> GetUpcomingGameStartTimesUtcAsync(
+        string sport,
+        CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        var windowStart = now.AddHours(-6);
+        var windowEnd = now.AddHours(24);
+        var results = new List<DateTime>();
+
+        if (string.Equals(sport, "NBA", StringComparison.OrdinalIgnoreCase))
+        {
+            var raw = await dbContext.ScheduledGames
+                .AsNoTracking()
+                .Where(g => g.GameTimeUtc != null && g.GameTimeUtc != "")
+                .Select(g => g.GameTimeUtc!)
+                .ToListAsync(cancellationToken);
+
+            foreach (var ts in raw)
+            {
+                if (DateTimeOffset.TryParse(ts, out var dto))
+                {
+                    var utc = dto.UtcDateTime;
+                    if (utc >= windowStart && utc <= windowEnd)
+                        results.Add(utc);
+                }
+            }
+        }
+        else
+        {
+            var raw = await dbContext.NhlGames
+                .AsNoTracking()
+                .Where(g => g.GameTimeUtc != null && g.GameTimeUtc != "")
+                .Select(g => g.GameTimeUtc!)
+                .ToListAsync(cancellationToken);
+
+            foreach (var ts in raw)
+            {
+                if (DateTimeOffset.TryParse(ts, out var dto))
+                {
+                    var utc = dto.UtcDateTime;
+                    if (utc >= windowStart && utc <= windowEnd)
+                        results.Add(utc);
+                }
+            }
+        }
+
+        return results.OrderBy(t => t).ToList();
+    }
+
+    public async Task<Result<AdminObservabilityDashboardDto>> GetAdminDashboardAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var states = await dbContext.ScraperScheduleStates
+            .AsNoTracking()
+            .ToDictionaryAsync(s => s.Sport, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        var recentRuns = await dbContext.ScraperRuns
+            .AsNoTracking()
+            .OrderByDescending(r => r.StartedUtc)
+            .Take(25)
+            .Select(r => new ScraperRunDto(
+                r.Id,
+                r.Sport,
+                r.TriggerType,
+                r.Jobs,
+                r.Status,
+                r.UsedProxy,
+                r.StartedUtc,
+                r.FinishedUtc,
+                r.DurationSeconds,
+                r.FilesIngested,
+                r.RecordsUpserted,
+                r.ErrorMessage,
+                r.LogTail))
+            .ToListAsync(cancellationToken);
+
+        var counts = new DatabaseHealthCountsDto(
+            NbaTeams: await dbContext.Teams.CountAsync(cancellationToken),
+            NbaGames: await dbContext.Games.CountAsync(cancellationToken),
+            NbaPlayerGameLogs: await dbContext.PlayerGameLogs.CountAsync(cancellationToken),
+            NbaShots: await dbContext.Shots.CountAsync(cancellationToken),
+            NbaTeamDnaStats: await dbContext.NbaTeamDnaStats.CountAsync(cancellationToken),
+            NhlTeams: await dbContext.NhlTeams.CountAsync(cancellationToken),
+            NhlGames: await dbContext.NhlGames.CountAsync(cancellationToken),
+            NhlGoalReplays: await dbContext.NhlGoalReplays.CountAsync(cancellationToken),
+            PredictionSnapshots: await dbContext.GamePredictionSnapshots.CountAsync(cancellationToken));
+
+        var proxyConfigured = !string.IsNullOrWhiteSpace(options.NbaProxyUrl);
+        var nbaStatus = await MapOrComputeStatusAsync("NBA", states.GetValueOrDefault("NBA"), proxyConfigured, cancellationToken);
+        var nhlStatus = await MapOrComputeStatusAsync("NHL", states.GetValueOrDefault("NHL"), proxyConfigured, cancellationToken);
+
+        return Result.Success(new AdminObservabilityDashboardDto(
+            NbaProxyConfigured: proxyConfigured,
+            AutoSchedulerEnabled: options.EnableAutoScheduler,
+            NbaStatus: nbaStatus,
+            NhlStatus: nhlStatus,
+            RecentRuns: recentRuns,
+            DbCounts: counts,
+            GeneratedUtc: DateTime.UtcNow));
+    }
+
+    private async Task<ScraperScheduleStatusDto> MapOrComputeStatusAsync(
+        string sport,
+        ScraperScheduleStateEntity? entity,
+        bool proxyConfigured,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<PlannedScrapeWaveDto> waves = [];
+        if (entity is not null && !string.IsNullOrWhiteSpace(entity.UpcomingWavesJson))
+        {
+            try
+            {
+                waves = JsonSerializer.Deserialize<List<PlannedScrapeWaveDto>>(entity.UpcomingWavesJson, JsonOpts) ?? [];
+            }
+            catch
+            {
+                waves = [];
+            }
+        }
+
+        if (waves.Count == 0)
+        {
+            var starts = await GetUpcomingGameStartTimesUtcAsync(sport, cancellationToken);
+            var lastFull = await GetLastSuccessfulRunUtcAsync(sport, "NightlyFull", cancellationToken);
+            waves = DynamicSchedulePlanner.PlanWaves(sport, starts, DateTime.UtcNow, lastFull, proxyConfigured);
+        }
+
+        var next = waves.FirstOrDefault();
+        return new ScraperScheduleStatusDto(
+            Sport: sport,
+            IsAutoSchedulePaused: entity?.IsAutoSchedulePaused ?? false,
+            IsRunning: entity?.IsRunning ?? false,
+            CurrentJobLabel: entity?.CurrentJobLabel,
+            LastHeartbeatUtc: entity?.LastHeartbeatUtc,
+            LastSuccessUtc: entity?.LastSuccessUtc,
+            LastErrorUtc: entity?.LastErrorUtc,
+            LastErrorMessage: entity?.LastErrorMessage,
+            NextRunUtc: entity?.NextRunUtc ?? next?.ScheduledUtc,
+            NextRunLabel: entity?.NextRunLabel ?? next?.Label,
+            NextRunJobs: entity?.NextRunJobs ?? (next is not null ? string.Join(",", next.Jobs) : null),
+            UpcomingWaves: waves,
+            UpdatedUtc: entity?.UpdatedUtc ?? DateTime.UtcNow);
+    }
+
+    private async Task<ScraperScheduleStateEntity> GetOrCreateStateAsync(
+        string sportCode,
+        CancellationToken cancellationToken)
+    {
+        var state = await dbContext.ScraperScheduleStates
+            .FirstOrDefaultAsync(s => s.Sport == sportCode, cancellationToken);
+        if (state is null)
+        {
+            state = new ScraperScheduleStateEntity
+            {
+                Sport = sportCode,
+                UpdatedUtc = DateTime.UtcNow
+            };
+            dbContext.ScraperScheduleStates.Add(state);
+        }
+        return state;
+    }
+
+    private static string? Truncate(string? value, int maxLen) =>
+        string.IsNullOrEmpty(value) || value.Length <= maxLen
+            ? value
+            : value[..maxLen];
+}

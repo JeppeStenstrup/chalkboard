@@ -40,6 +40,10 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<TeamDnaSnapshotEntity> TeamDnaSnapshots => Set<TeamDnaSnapshotEntity>();
     public DbSet<GamePredictionSnapshotEntity> GamePredictionSnapshots => Set<GamePredictionSnapshotEntity>();
 
+    // Scraper & Worker Observability
+    public DbSet<ScraperRunEntity> ScraperRuns => Set<ScraperRunEntity>();
+    public DbSet<ScraperScheduleStateEntity> ScraperScheduleStates => Set<ScraperScheduleStateEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

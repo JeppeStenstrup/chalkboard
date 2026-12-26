@@ -4,7 +4,11 @@ public sealed class IngestionOptions
 {
     public const string SectionName = "Chalkboard";
 
+    public string? ScraperDir { get; set; }
     public string ScraperDataDir { get; set; } = "../../data/nba";
     public string NhlScraperDataDir { get; set; } = "../../data/nhl";
+    public string? NbaProxyUrl { get; set; }
+    public string? IngestApiKey { get; set; }
     public bool IngestOnStartup { get; set; }
+    public bool EnableAutoScheduler { get; set; } = true;
 }

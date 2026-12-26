@@ -81,6 +81,7 @@ def fetch_schedule(
             league_id="00",
             season=config.season,
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         )
         .get_normalized_dict()
         .get("SeasonGames", []),

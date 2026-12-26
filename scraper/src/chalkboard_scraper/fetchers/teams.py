@@ -75,6 +75,7 @@ def fetch_teams_and_players(
             league_id="00",
             season=config.season,
             timeout=config.timeout_seconds,
+            proxy=config.nba_proxy,
         ).get_normalized_dict().get("CommonAllPlayers", []),
     )
     players = normalize_players(raw_players)
