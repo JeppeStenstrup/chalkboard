@@ -105,7 +105,8 @@ public sealed record TeamDnaShiftSummaryDto(
     string BiggestAxisToValue = "—",
     int? BiggestAxisFromRank = null,
     int? BiggestAxisToRank = null,
-    bool BiggestAxisHigherIsBetter = true);
+    bool BiggestAxisHigherIsBetter = true,
+    double NetAxisDrift = 0);
 
 public sealed record PredictionLedgerItemDto(
     string GameId,
@@ -232,6 +233,7 @@ public sealed class TeamDnaService(
             var lastAxes = DeserializeOrEmpty<TeamDnaAxisDto>(last.AxesJson);
 
             double totalDrift = 0;
+            double netDrift = 0;
             int comparedCount = 0;
             string biggestKey = "";
             string biggestAxis = "—";
@@ -248,6 +250,7 @@ public sealed class TeamDnaService(
                 comparedCount++;
                 var pctDelta = ax.Percentile - fAx.Percentile;
                 totalDrift += Math.Abs(pctDelta);
+                netDrift += pctDelta;
                 if (Math.Abs(pctDelta) > Math.Abs(biggestDelta))
                 {
                     biggestDelta = Math.Round(pctDelta, 0);
@@ -262,6 +265,7 @@ public sealed class TeamDnaService(
             }
 
             var avgAxisDrift = comparedCount > 0 ? Math.Round(totalDrift / comparedCount, 1) : 0;
+            var netAxisDrift = comparedCount > 0 ? Math.Round(netDrift / comparedCount, 1) : 0;
 
             summaries.Add(new TeamDnaShiftSummaryDto(
                 TeamAbbreviation: first.TeamAbbreviation,
@@ -280,7 +284,8 @@ public sealed class TeamDnaService(
                 BiggestAxisToValue: biggestToVal,
                 BiggestAxisFromRank: biggestFromRank,
                 BiggestAxisToRank: biggestToRank,
-                BiggestAxisHigherIsBetter: biggestHigherIsBetter));
+                BiggestAxisHigherIsBetter: biggestHigherIsBetter,
+                NetAxisDrift: netAxisDrift));
         }
 
         return Result.Success<IReadOnlyList<TeamDnaShiftSummaryDto>>(

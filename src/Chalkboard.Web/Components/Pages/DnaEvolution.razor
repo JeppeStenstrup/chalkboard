@@ -40,29 +40,17 @@ else
         <CbCard>
             <CbCardHeader Title="League-Wide Identity Shifts">
                 <Actions>
-                    <div class="evo-hdr-controls">
-                        <div class="evo-pill-group" role="group" aria-label="Leaderboard count filter">
-                            <button type="button"
-                                    class="evo-pill-btn @(!_showAllTeams ? "is-active" : "")"
-                                    @onclick="@(() => _showAllTeams = false)">
-                                Top 10 Movers
-                            </button>
-                            <button type="button"
-                                    class="evo-pill-btn @(_showAllTeams ? "is-active" : "")"
-                                    @onclick="@(() => _showAllTeams = true)">
-                                All @_shifts.Count Teams
-                            </button>
-                        </div>
-
-                        @if (_shifts.Count > 0)
-                        {
-                            <select class="cb-native-select" value="@_selectedTeam" @onchange="OnTeamDropdownChanged" aria-label="Jump to team">
-                                @foreach (var t in _shifts.OrderBy(x => x.TeamAbbreviation))
-                                {
-                                    <option value="@t.TeamAbbreviation">@t.TeamAbbreviation — @t.TeamFullName</option>
-                                }
-                            </select>
-                        }
+                    <div class="evo-pill-group" role="group" aria-label="Leaderboard view">
+                        <button type="button"
+                                class="evo-pill-btn @(!_showAllTeams ? "is-active" : "")"
+                                @onclick="@(() => _showAllTeams = false)">
+                            Top 3 Up / Down
+                        </button>
+                        <button type="button"
+                                class="evo-pill-btn @(_showAllTeams ? "is-active" : "")"
+                                @onclick="@(() => _showAllTeams = true)">
+                            All @_shifts.Count Teams
+                        </button>
                     </div>
                 </Actions>
             </CbCardHeader>
@@ -75,74 +63,46 @@ else
                 {
                     var firstDateLabel = ShortDate(_shifts[0].FirstDate);
                     var latestDateLabel = ShortDate(_shifts[0].LatestDate);
-                    var maxAvgDrift = Math.Max(1.0, _shifts.Max(s => s.AvgAxisDrift));
-                    var visibleShifts = (_showAllTeams ? _shifts : _shifts.Take(10)).ToList();
+                    var maxAbsNet = Math.Max(1.0, _shifts.Max(s => Math.Abs(s.NetAxisDrift)));
 
                     <p class="evo-helper">
-                        Average percentile shift per DNA axis from <strong>@firstDateLabel</strong> to <strong>@latestDateLabel</strong>.
-                        Click any team to explore its graphs below.
+                        Net average percentile drift across all DNA axes from <strong>@firstDateLabel</strong> to <strong>@latestDateLabel</strong>
+                        (positive = overall climb, negative = overall slide). Click any team to explore its graphs below.
                     </p>
 
-                    <div class="evo-leader-grid">
-                        @for (var idx = 0; idx < visibleShifts.Count; idx++)
-                        {
-                            var s = visibleShifts[idx];
-                            var rank = idx + 1;
-                            var isSelected = string.Equals(s.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase);
-                            var barPct = Math.Clamp(s.AvgAxisDrift / maxAvgDrift * 100.0, 4.0, 100.0);
-                            var tierClass = s.AvgAxisDrift >= 24.0 ? "is-major" : s.AvgAxisDrift >= 16.0 ? "is-notable" : "is-steady";
-                            var tierLabel = s.AvgAxisDrift >= 24.0 ? "Major Shift" : s.AvgAxisDrift >= 16.0 ? "Notable" : "Steady";
+                    @if (!_showAllTeams)
+                    {
+                        var topUp = _shifts.OrderByDescending(s => s.NetAxisDrift).ThenBy(s => s.TeamAbbreviation).Take(3).ToList();
+                        var topDown = _shifts.OrderBy(s => s.NetAxisDrift).ThenBy(s => s.TeamAbbreviation).Take(3).ToList();
 
-                            int? rankGain = (s.BiggestAxisFromRank.HasValue && s.BiggestAxisToRank.HasValue)
-                                ? s.BiggestAxisFromRank.Value - s.BiggestAxisToRank.Value
-                                : null;
-                            var isPositiveMove = rankGain.HasValue ? rankGain.Value >= 0 : s.BiggestAxisDelta >= 0;
+                        <div class="evo-updown-grid">
+                            <div class="evo-updown-col">
+                                <div class="evo-col-head is-up">▲ Top 3 Risers (Best Drift)</div>
+                                @for (var idx = 0; idx < topUp.Count; idx++)
+                                {
+                                    @RenderLeaderCard(topUp[idx], idx + 1, maxAbsNet)
+                                }
+                            </div>
+                            <div class="evo-updown-col">
+                                <div class="evo-col-head is-down">▼ Top 3 Fallers (Worst Drift)</div>
+                                @for (var idx = 0; idx < topDown.Count; idx++)
+                                {
+                                    @RenderLeaderCard(topDown[idx], idx + 1, maxAbsNet)
+                                }
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        var orderedAll = _shifts.OrderByDescending(s => s.NetAxisDrift).ThenBy(s => s.TeamAbbreviation).ToList();
 
-                            <button type="button"
-                                    class="evo-leader-row @(isSelected ? "is-selected" : "")"
-                                    @onclick="@(() => SelectTeamAsync(s.TeamAbbreviation))">
-                                <div class="evo-leader-top">
-                                    <div class="evo-leader-team">
-                                        <span class="evo-leader-rank">#@rank</span>
-                                        <strong>@s.TeamAbbreviation</strong>
-                                        <span class="evo-leader-name">@s.TeamFullName</span>
-                                    </div>
-                                    <span class="evo-tier-pill @tierClass">@tierLabel</span>
-                                </div>
-
-                                <div class="evo-leader-bar-wrap">
-                                    <div class="evo-leader-track">
-                                        <div class="evo-leader-fill @tierClass" style="@($"width:{Fmt(barPct)}%")"></div>
-                                    </div>
-                                    <span class="evo-leader-metric">±@($"{s.AvgAxisDrift:0.0}") %ile avg</span>
-                                </div>
-
-                                <div class="evo-leader-bottom">
-                                    <span class="evo-leader-topmove">
-                                        Top shift: <strong>@ShortAxisLabel(s.BiggestAxisKey, s.BiggestAxisLabel)</strong>
-                                        @if (s.BiggestAxisFromRank.HasValue && s.BiggestAxisToRank.HasValue)
-                                        {
-                                            <span> · #@s.BiggestAxisFromRank → #@s.BiggestAxisToRank</span>
-                                        }
-                                        @if (!string.IsNullOrWhiteSpace(s.BiggestAxisFromValue) && s.BiggestAxisFromValue != "—")
-                                        {
-                                            <span class="evo-muted"> (@s.BiggestAxisFromValue → @s.BiggestAxisToValue)</span>
-                                        }
-                                    </span>
-                                    <span class="evo-delta-pill @(isPositiveMove ? "is-up" : "is-down")">
-                                        @if (rankGain.HasValue)
-                                        {
-                                            @(rankGain.Value >= 0 ? $"▲ +{rankGain.Value}" : $"▼ {rankGain.Value}")
-                                        }
-                                        else
-                                        {
-                                            @(s.BiggestAxisDelta >= 0 ? $"▲ +{s.BiggestAxisDelta:0} %ile" : $"▼ {s.BiggestAxisDelta:0} %ile")
-                                        }
-                                    </span>
-                                </div>
-                            </button>
-                        }
-                    </div>
+                        <div class="evo-leader-grid">
+                            @for (var idx = 0; idx < orderedAll.Count; idx++)
+                            {
+                                @RenderLeaderCard(orderedAll[idx], idx + 1, maxAbsNet)
+                            }
+                        </div>
+                    }
                 }
             </CbCardBody>
         </CbCard>
@@ -986,4 +946,63 @@ else
     }
 
     private static string Fmt(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private RenderFragment RenderLeaderCard(TeamDnaShiftSummaryDto s, int rank, double maxAbsNet) => __builder =>
+    {
+        var isSelected = string.Equals(s.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase);
+        var barPct = Math.Clamp(Math.Abs(s.NetAxisDrift) / maxAbsNet * 100.0, 4.0, 100.0);
+        var dirClass = s.NetAxisDrift >= 2.0 ? "is-up" : s.NetAxisDrift <= -2.0 ? "is-down" : "is-steady";
+        var dirLabel = s.NetAxisDrift >= 2.0 ? "Rising" : s.NetAxisDrift <= -2.0 ? "Sliding" : "Steady";
+        var netText = s.NetAxisDrift >= 0 ? $"+{s.NetAxisDrift:0.0} %ile net" : $"{s.NetAxisDrift:0.0} %ile net";
+
+        int? rankGain = (s.BiggestAxisFromRank.HasValue && s.BiggestAxisToRank.HasValue)
+            ? s.BiggestAxisFromRank.Value - s.BiggestAxisToRank.Value
+            : null;
+        var isPositiveMove = rankGain.HasValue ? rankGain.Value >= 0 : s.BiggestAxisDelta >= 0;
+
+        <button type="button"
+                class="evo-leader-row @(isSelected ? "is-selected" : "")"
+                title="@($"Total avg churn: ±{s.AvgAxisDrift:0.0} %ile across axes")"
+                @onclick="@(() => SelectTeamAsync(s.TeamAbbreviation))">
+            <div class="evo-leader-top">
+                <div class="evo-leader-team">
+                    <span class="evo-leader-rank">#@rank</span>
+                    <strong>@s.TeamAbbreviation</strong>
+                    <span class="evo-leader-name">@s.TeamFullName</span>
+                </div>
+                <span class="evo-tier-pill @dirClass">@dirLabel</span>
+            </div>
+
+            <div class="evo-leader-bar-wrap">
+                <div class="evo-leader-track">
+                    <div class="evo-leader-fill @dirClass" style="@($"width:{Fmt(barPct)}%")"></div>
+                </div>
+                <span class="evo-leader-metric @dirClass">@netText</span>
+            </div>
+
+            <div class="evo-leader-bottom">
+                <span class="evo-leader-topmove">
+                    Top shift: <strong>@ShortAxisLabel(s.BiggestAxisKey, s.BiggestAxisLabel)</strong>
+                    @if (s.BiggestAxisFromRank.HasValue && s.BiggestAxisToRank.HasValue)
+                    {
+                        <span> · #@s.BiggestAxisFromRank → #@s.BiggestAxisToRank</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(s.BiggestAxisFromValue) && s.BiggestAxisFromValue != "—")
+                    {
+                        <span class="evo-muted"> (@s.BiggestAxisFromValue → @s.BiggestAxisToValue)</span>
+                    }
+                </span>
+                <span class="evo-delta-pill @(isPositiveMove ? "is-up" : "is-down")">
+                    @if (rankGain.HasValue)
+                    {
+                        @(rankGain.Value >= 0 ? $"▲ +{rankGain.Value}" : $"▼ {rankGain.Value}")
+                    }
+                    else
+                    {
+                        @(s.BiggestAxisDelta >= 0 ? $"▲ +{s.BiggestAxisDelta:0} %ile" : $"▼ {s.BiggestAxisDelta:0} %ile")
+                    }
+                </span>
+            </div>
+        </button>
+    };
 }
