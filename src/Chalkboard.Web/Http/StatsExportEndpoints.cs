@@ -3,6 +3,7 @@ using System.Text;
 using Chalkboard.Core.Nba;
 using Chalkboard.Data;
 using Chalkboard.Data.Nba;
+using Chalkboard.Data.Settings;
 
 namespace Chalkboard.Web.Http;
 
@@ -91,11 +92,16 @@ public static class StatsExportEndpoints
     }
 
     private static async Task<IResult> ExportFunStatsDigestAsync(
+        HttpContext httpContext,
         PlayerStatsService statsService,
+        UserSettingsService settingsService,
         ChalkboardPreferences preferences,
         bool? focusOnly,
         CancellationToken ct)
     {
+        int? userId = AuthEndpoints.TryGetUserId(httpContext.User, out var id) ? id : null;
+        await settingsService.GetSettingsAsync(userId, ct);
+
         var playersRes = await statsService.GetAllSeasonStatsAsync(ct);
         if (!playersRes.TryGetValue(out var players))
         {

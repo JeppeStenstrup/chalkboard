@@ -36,14 +36,17 @@ public sealed class UserSettingsService(
     ChalkboardDbContext dbContext,
     ChalkboardPreferences preferences)
 {
-    private const int SingletonRowId = 1;
-
     public async Task<Result<UserSettingsDto>> GetSettingsAsync(
+        int? userId = null,
         CancellationToken cancellationToken = default)
     {
-        var entity = await dbContext.UserSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == SingletonRowId, cancellationToken);
+        UserSettingsEntity? entity = null;
+        if (userId is > 0)
+        {
+            entity = await dbContext.UserSettings
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.UserId == userId.Value, cancellationToken);
+        }
 
         var favSport = SportKindExtensions.ParseOrDefault(entity?.FavoriteSport, preferences.FavoriteSport);
 
@@ -75,6 +78,7 @@ public sealed class UserSettingsService(
             entity?.TonightSlateLayout, preferences.TonightSlateLayout);
 
         ApplyToPreferences(
+            userId,
             favSport, abbr, nickname, fullName, playerIds,
             nhlAbbr, nhlNickname, nhlFullName, nhlPlayerIds,
             use24Hour, timeZoneId, slateLayout);
@@ -96,6 +100,7 @@ public sealed class UserSettingsService(
     }
 
     public async Task<Result<UserSettingsDto>> SaveSettingsAsync(
+        int? userId,
         string favoriteTeamAbbreviation,
         IReadOnlyCollection<int> favoritePlayerIds,
         bool? use24HourClock = null,
@@ -106,6 +111,12 @@ public sealed class UserSettingsService(
         TonightSlateLayout? tonightSlateLayout = null,
         CancellationToken cancellationToken = default)
     {
+        if (userId is not > 0)
+        {
+            return Result.Failure<UserSettingsDto>(
+                Error.Unauthorized("Settings.AuthRequired", "Please sign in to save your favorites and preferences."));
+        }
+
         if (string.IsNullOrWhiteSpace(favoriteTeamAbbreviation))
         {
             return Result.Failure<UserSettingsDto>(
@@ -113,7 +124,7 @@ public sealed class UserSettingsService(
         }
 
         var entity = await dbContext.UserSettings
-            .FirstOrDefaultAsync(x => x.Id == SingletonRowId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.UserId == userId.Value, cancellationToken);
 
         var resolvedSport = favoriteSport
             ?? SportKindExtensions.ParseOrDefault(entity?.FavoriteSport, preferences.FavoriteSport);
@@ -158,7 +169,7 @@ public sealed class UserSettingsService(
         {
             entity = new UserSettingsEntity
             {
-                Id = SingletonRowId,
+                UserId = userId.Value,
                 FavoriteSport = resolvedSport.ToCode(),
                 FavoriteTeamAbbreviation = abbr,
                 FavoritePlayerIdsJson = idsJson,
@@ -192,6 +203,7 @@ public sealed class UserSettingsService(
         var nhlFullName = nhlTeam?.FullName ?? nhlAbbr;
 
         ApplyToPreferences(
+            userId.Value,
             resolvedSport, abbr, nickname, fullName, normalizedIds,
             nhlAbbr, nhlNickname, nhlFullName, normalizedNhlIds,
             resolved24Hour, resolvedTz, resolvedLayout);
@@ -312,6 +324,7 @@ public sealed class UserSettingsService(
     }
 
     private void ApplyToPreferences(
+        int? userId,
         SportKind favoriteSport,
         string abbr,
         string nickname,
@@ -325,6 +338,8 @@ public sealed class UserSettingsService(
         string timeZoneId,
         TonightSlateLayout slateLayout)
     {
+        preferences.UserId = userId;
+        preferences.IsLoaded = true;
         preferences.FavoriteSport = favoriteSport;
         preferences.DefaultTeamAbbreviation = abbr;
         preferences.FavoriteTeamNickname = nickname;
@@ -337,6 +352,7 @@ public sealed class UserSettingsService(
         preferences.Use24HourClock = use24HourClock;
         preferences.TimeZoneId = timeZoneId;
         preferences.TonightSlateLayout = slateLayout;
+        preferences.NotifyChanged();
     }
 
     private static List<int> ParsePlayerIds(string? json)

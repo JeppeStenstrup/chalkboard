@@ -55,12 +55,9 @@ public static class ServiceCollectionExtensions
         };
 
         var defaultTeam = configuration[$"{ChalkboardPreferences.SectionName}:DefaultTeamAbbreviation"];
-        var preferences = new ChalkboardPreferences
-        {
-            DefaultTeamAbbreviation = string.IsNullOrWhiteSpace(defaultTeam)
-                ? ChalkboardPreferences.InitialDefaultTeamAbbreviation
-                : defaultTeam.Trim().ToUpperInvariant()
-        };
+        var resolvedDefaultTeam = string.IsNullOrWhiteSpace(defaultTeam)
+            ? ChalkboardPreferences.InitialDefaultTeamAbbreviation
+            : defaultTeam.Trim().ToUpperInvariant();
 
         var adminUsername = configuration[$"{AuthOptions.SectionName}:AdminUsername"];
         if (string.IsNullOrWhiteSpace(adminUsername))
@@ -78,7 +75,10 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(ingestionOptions);
         services.AddSingleton(authOptions);
-        services.AddSingleton(preferences);
+        services.AddScoped(_ => new ChalkboardPreferences
+        {
+            DefaultTeamAbbreviation = resolvedDefaultTeam
+        });
         services.AddDbContext<ChalkboardDbContext>(options =>
             options.UseNpgsql(connectionString));
         services.AddScoped<AuthService>();
@@ -135,8 +135,5 @@ public static class ServiceCollectionExtensions
 
         var authService = scope.ServiceProvider.GetRequiredService<AuthService>();
         await authService.EnsureBootstrapAdminAsync(cancellationToken);
-
-        var settingsService = scope.ServiceProvider.GetRequiredService<UserSettingsService>();
-        await settingsService.GetSettingsAsync(cancellationToken);
     }
 }
