@@ -1,6 +1,7 @@
 @page "/fun-stats"
 @page "/fun-stats/{TabSlug}"
 @page "/fun-stats/{TabSlug}/{ScopeSlug}"
+@attribute [Authorize]
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Ingestion
@@ -212,9 +213,29 @@ else if (_report is not null)
                             @row.TeamAbbreviation
                         </a>
                     </td>
-                    <td class="cb-metric-strong"><CbRichStatText Text="@row.PrimaryMetric" /></td>
+                    <td class="cb-metric-strong">
+                        @if (!string.IsNullOrWhiteSpace(row.PrimaryMetricTooltip))
+                        {
+                            <CbAbbr Term="@row.PrimaryMetric" Label="@row.PrimaryMetric" Description="@row.PrimaryMetricTooltip" Placement="top" />
+                        }
+                        else
+                        {
+                            <CbRichStatText Text="@row.PrimaryMetric" />
+                        }
+                    </td>
                     <td><CbRichStatText Text="@row.StatLine" /></td>
-                    <td class="cb-muted"><CbRichStatText Text="@(row.Context ?? "—")" /></td>
+                    <td class="cb-muted">
+                        @if (!string.IsNullOrWhiteSpace(row.GameId) && !string.IsNullOrWhiteSpace(row.Context))
+                        {
+                            <a class="cb-game-ctx-link" href="@BuildGameUrl(row.GameId)" title="Open full game recap &amp; box score">
+                                @row.Context ↗
+                            </a>
+                        }
+                        else
+                        {
+                            <CbRichStatText Text="@(row.Context ?? "—")" />
+                        }
+                    </td>
                 </RowTemplate>
             </CbTable>
         }
@@ -225,7 +246,20 @@ else if (_report is not null)
             @foreach (var board in ActiveBoards)
             {
                 <CbCard Class="cb-board-card">
-                    <CbCardHeader Title="@board.Title">
+                    <CbCardHeader>
+                        <ChildContent>
+                            <h3 class="ec-card-title cb-board-title-tip">
+                                @if (!string.IsNullOrWhiteSpace(board.Explanation))
+                                {
+                                    <CbAbbr Term="@board.Title" Label="@board.Title" Description="@board.Explanation" Placement="bottom" />
+                                    <span class="cb-tip-hint" aria-hidden="true">?</span>
+                                }
+                                else
+                                {
+                                    <span>@board.Title</span>
+                                }
+                            </h3>
+                        </ChildContent>
                         <Actions>
                             <CbBadge Variant="@(board.Category == "Knicks Corner" ? CbVariant.Warning : CbVariant.Info)">
                                 @board.BadgeText
@@ -258,12 +292,32 @@ else if (_report is not null)
                                                    href="@($"/teams/{row.TeamAbbreviation.ToLowerInvariant()}")"
                                                    style="text-decoration:none"
                                                    title="View @row.TeamAbbreviation roster">@row.TeamAbbreviation</a>
-                                                <span class="cb-board-metric"><CbRichStatText Text="@row.PrimaryMetric" /></span>
+                                                <span class="cb-board-metric">
+                                                    @if (!string.IsNullOrWhiteSpace(row.PrimaryMetricTooltip))
+                                                    {
+                                                        <CbAbbr Term="@row.PrimaryMetric" Label="@row.PrimaryMetric" Description="@row.PrimaryMetricTooltip" Placement="top" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <CbRichStatText Text="@row.PrimaryMetric" />
+                                                    }
+                                                </span>
                                             </div>
                                             <div class="cb-board-line"><CbRichStatText Text="@row.StatLine" /></div>
                                             @if (!string.IsNullOrWhiteSpace(row.Context))
                                             {
-                                                <div class="cb-board-ctx"><CbRichStatText Text="@row.Context" /></div>
+                                                <div class="cb-board-ctx">
+                                                    @if (!string.IsNullOrWhiteSpace(row.GameId))
+                                                    {
+                                                        <a class="cb-game-ctx-link" href="@BuildGameUrl(row.GameId)" title="Open full game recap &amp; box score">
+                                                            @row.Context ↗
+                                                        </a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <CbRichStatText Text="@row.Context" />
+                                                    }
+                                                </div>
                                             }
                                         </div>
                                     </div>
@@ -520,6 +574,12 @@ else if (_report is not null)
         _finderResult = _finderMode == "season"
             ? FunStatsEngine.EvaluateCustomSeasonFinder(_allPlayers, _finderRules, teamFilter, Preferences.DefaultTeamAbbreviation)
             : FunStatsEngine.EvaluateCustomGameLogFinder(_allLogs, _finderRules, teamFilter, Preferences.DefaultTeamAbbreviation);
+    }
+
+    private string BuildGameUrl(string gameId)
+    {
+        var currentRel = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        return $"/game/{Uri.EscapeDataString(gameId)}?sport=nba&from={Uri.EscapeDataString(currentRel)}";
     }
 
     private async Task IngestNowAsync()

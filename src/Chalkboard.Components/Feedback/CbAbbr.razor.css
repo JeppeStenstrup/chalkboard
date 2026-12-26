@@ -1,13 +1,71 @@
 .cb-abbr {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
     font: inherit;
     color: inherit;
     text-decoration: none;
 }
 
 .cb-abbr.has-tip {
+    position: relative;
     cursor: help;
+}
+
+.cb-abbr-label {
     text-decoration: underline dotted currentColor;
     text-underline-offset: 2px;
     text-decoration-thickness: 1px;
+}
+
+.cb-abbr-tip {
+    position: absolute;
+    z-index: 60;
+    width: max-content;
+    max-width: 280px;
+    white-space: normal;
+    text-align: left;
+    font-family: var(--ec-font-family);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: normal;
+    text-transform: none;
+    color: #f8fafc;
+    background: #0f172a;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 8px;
+    padding: 0.48rem 0.65rem;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.22);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.cb-tip-top .cb-abbr-tip {
+    bottom: calc(100% + 7px);
+    left: 50%;
+    transform: translateX(-50%) translateY(4px);
+}
+
+.cb-tip-bottom .cb-abbr-tip {
+    top: calc(100% + 7px);
+    left: 0;
+    transform: translateY(-4px);
+}
+
+.cb-abbr.has-tip:hover .cb-abbr-tip,
+.cb-abbr.has-tip:focus-visible .cb-abbr-tip {
+    opacity: 1;
+    visibility: visible;
+}
+
+.cb-tip-top.has-tip:hover .cb-abbr-tip,
+.cb-tip-top.has-tip:focus-visible .cb-abbr-tip {
+    transform: translateX(-50%) translateY(0);
+}
+
+.cb-tip-bottom.has-tip:hover .cb-abbr-tip,
+.cb-tip-bottom.has-tip:focus-visible .cb-abbr-tip {
+    transform: translateY(0);
 }

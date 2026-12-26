@@ -8,7 +8,9 @@ public sealed record FunStatRow(
     string PrimaryMetric,
     string StatLine,
     string? Context = null,
-    bool IsFocusTeam = false);
+    bool IsFocusTeam = false,
+    string? GameId = null,
+    string? PrimaryMetricTooltip = null);
 
 public sealed record FunStatBoard(
     string Id,
@@ -16,7 +18,8 @@ public sealed record FunStatBoard(
     string Title,
     string Subtitle,
     string BadgeText,
-    IReadOnlyList<FunStatRow> Rows);
+    IReadOnlyList<FunStatRow> Rows,
+    string? Explanation = null);
 
 public sealed record CustomStatFinderResult(
     string Headline,
@@ -175,7 +178,9 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{l.Pts} PTS (GmSc {l.GameScore:0.0})",
                 StatLine: $"{l.Reb} REB • {l.Ast} AST • {l.Stl} STL • {l.Blk} BLK • {l.Tov} TOV",
                 Context: $"{l.GameDate} • {l.Matchup} ({l.WinLoss ?? "—"}) • {l.Minutes:0}m",
-                IsFocusTeam: string.Equals(l.TeamAbbreviation, focusTeam, StringComparison.OrdinalIgnoreCase)))
+                IsFocusTeam: string.Equals(l.TeamAbbreviation, focusTeam, StringComparison.OrdinalIgnoreCase),
+                GameId: l.GameId,
+                PrimaryMetricTooltip: $"{l.Pts} Points • Hollinger Game Score {l.GameScore:0.0}"))
             .ToList();
 
         return new CustomStatFinderResult(headline, matches.Count, focusMatches, rows);
@@ -271,7 +276,8 @@ public static class FunStatsEngine
                 Title: $"{focusTeam} Core & League Ranks",
                 Subtitle: $"Top {focusTeam} contributors paired with their league-wide rankings (min 10 GP).",
                 BadgeText: $"{focusPlayers.Count} Players",
-                Rows: leaderRows));
+                Rows: leaderRows,
+                Explanation: $"Ranks {focusTeam} rotation players against all NBA players with at least 10 games played in Points (PPG), Minutes (MPG), and Clutch scoring."));
         }
 
         // Thibs Minutes Watch (40+ minute games across the league, highlighting NYK)
@@ -306,7 +312,8 @@ public static class FunStatsEngine
                 Title: "Thibs Minutes Watch (40+ Min Games)",
                 Subtitle: "League leaders in 40+ minute marathon appearances this season.",
                 BadgeText: "Ironmen",
-                Rows: fortyMinCounts));
+                Rows: fortyMinCounts,
+                Explanation: "Counts how many games each player logged 40 or more minutes on the court (out of 48 regulation minutes)."));
         }
         else if (allPlayers.Count > 0)
         {
@@ -329,7 +336,8 @@ public static class FunStatsEngine
                 Title: "Thibs Minutes Watch (MPG Leaders)",
                 Subtitle: "Heaviest nightly workloads across the NBA (min 10 GP).",
                 BadgeText: "Ironmen",
-                Rows: mpgIronmen));
+                Rows: mpgIronmen,
+                Explanation: "Tracks the players averaging the most Minutes Per Game (MPG) across the season (minimum 10 games played)."));
         }
 
         // Knicks Single-Game Highs
@@ -348,7 +356,9 @@ public static class FunStatsEngine
                     PrimaryMetric: $"{l.Pts} PTS (GmSc {l.GameScore:0.0})",
                     StatLine: $"{l.Reb} REB • {l.Ast} AST • {l.Fg3m}/{l.Fg3a} 3PT • {FormatSignedInt(l.PlusMinus)}",
                     Context: $"{l.GameDate} • {l.Matchup} ({l.WinLoss ?? "—"})",
-                    IsFocusTeam: true))
+                    IsFocusTeam: true,
+                    GameId: l.GameId,
+                    PrimaryMetricTooltip: $"{l.Pts} Points • Hollinger Game Score {l.GameScore:0.0}"))
                 .ToList();
 
             boards.Add(new FunStatBoard(
@@ -357,7 +367,8 @@ public static class FunStatsEngine
                 Title: $"{focusTeam} Single-Game Masterpieces",
                 Subtitle: $"Highest Hollinger Game Score nights by a {focusTeam} player this season.",
                 BadgeText: "Top Nights",
-                Rows: topFocusGames));
+                Rows: topFocusGames,
+                Explanation: "Hollinger Game Score (GmSc) is a single-number summary of a player's box-score impact (~10 is average, 40+ is historic). Click any game line to open the full recap."));
         }
 
         return boards;
@@ -393,7 +404,8 @@ public static class FunStatsEngine
                     PrimaryMetric: $"{FormatPct(p.FgPct)}/{FormatPct(p.Fg3Pct)}/{FormatPct(p.FtPct)}",
                     StatLine: $"{p.Pts:0.0} PPG • TS {FormatPct(p.TsPct)}",
                     Context: exact ? "Exact 50/40/90" : "Near Miss (48/38/88+)",
-                    IsFocusTeam: IsFocus(p));
+                    IsFocusTeam: IsFocus(p),
+                    PrimaryMetricTooltip: $"FG% {FormatPct(p.FgPct)} / 3P% {FormatPct(p.Fg3Pct)} / FT% {FormatPct(p.FtPct)} (Field Goal / 3-Point / Free Throw percentages)");
             })
             .ToList();
 
@@ -403,7 +415,8 @@ public static class FunStatsEngine
             Title: "50 / 40 / 90 Club (& Near Misses)",
             Subtitle: "Elite shooting splits (min 15 GP, 5 FGA/g; includes 48/38/88+ near misses).",
             BadgeText: $"{club504090.Count} Qualified",
-            Rows: club504090));
+            Rows: club504090,
+            Explanation: "The gold standard of shooting efficiency: 50%+ Field Goal % (FG%), 40%+ Three-Point % (3P%), and 90%+ Free Throw % (FT%) in a season (minimum 15 games and 5 FGA per game)."));
 
         // 2. 25/5/5 All-Around Club
         var club2555 = qualified
@@ -416,7 +429,8 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{p.Pts:0.0} / {p.Reb:0.0} / {p.Ast:0.0}",
                 StatLine: $"TS {FormatPct(p.TsPct)} • USG {FormatPct(p.UsgPct)} • {p.TripleDoubles} TD3",
                 Context: $"{p.GamesPlayed} GP",
-                IsFocusTeam: IsFocus(p)))
+                IsFocusTeam: IsFocus(p),
+                PrimaryMetricTooltip: $"{p.Pts:0.0} Points / {p.Reb:0.0} Rebounds / {p.Ast:0.0} Assists per game"))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -425,7 +439,8 @@ public static class FunStatsEngine
             Title: "25 / 5 / 5 All-Around Club",
             Subtitle: "Do-it-all engines averaging at least 25 PTS, 5 REB, and 5 AST.",
             BadgeText: $"{club2555.Count} Players",
-            Rows: club2555));
+            Rows: club2555,
+            Explanation: "Players averaging at least 25 Points (PPG), 5 Rebounds (RPG), and 5 Assists (APG) per game — a benchmark for primary offensive engines."));
 
         // 3. Clutch Kings
         var clutchKings = qualified
@@ -447,7 +462,8 @@ public static class FunStatsEngine
             Title: "Clutch Time Kings",
             Subtitle: "Top scorers in the last 5 minutes with score within 5 points (min 5 Clutch GP).",
             BadgeText: "Last 5m ≤5",
-            Rows: clutchKings));
+            Rows: clutchKings,
+            Explanation: "Clutch time is defined by the NBA as the final 5 minutes of the 4th quarter or overtime when the score margin is 5 points or fewer."));
 
         // 4. Ethical Hoopers (High PPG, Low FTA/FGA)
         var ethicalHoopers = qualified
@@ -461,7 +477,8 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{p.FtaPerFga:0.00} FTA/FGA",
                 StatLine: $"{p.Pts:0.0} PPG on just {p.Fta:0.0} FTA/g • eFG {FormatPct(p.EfgPct)}",
                 Context: "Pure Buckets",
-                IsFocusTeam: IsFocus(p)))
+                IsFocusTeam: IsFocus(p),
+                PrimaryMetricTooltip: $"{p.FtaPerFga:0.00} Free Throw Attempts per Field Goal Attempt — lower means scoring without relying on fouls"))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -470,7 +487,8 @@ public static class FunStatsEngine
             Title: "Ethical Hoopers (Lowest FTA/FGA)",
             Subtitle: "15+ PPG scorers getting buckets without living at the free-throw line.",
             BadgeText: "No Whistle Needed",
-            Rows: ethicalHoopers));
+            Rows: ethicalHoopers,
+            Explanation: "Measures Free Throw Rate (FTA divided by FGA). Players at the top score 15+ PPG with the fewest free throws per shot attempt."));
 
         // 5. Stocks Monsters (STL + BLK)
         var stocks = qualified
@@ -482,7 +500,8 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{p.Stocks:0.0} STOCKS",
                 StatLine: $"{p.Stl:0.0} STL + {p.Blk:0.0} BLK • DefRtg {FormatNum(p.DefRating)}",
                 Context: $"{p.MinutesPerGame:0.0} MPG",
-                IsFocusTeam: IsFocus(p)))
+                IsFocusTeam: IsFocus(p),
+                PrimaryMetricTooltip: $"{p.Stl:0.0} Steals + {p.Blk:0.0} Blocks = {p.Stocks:0.0} defensive disruption events per game"))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -491,7 +510,8 @@ public static class FunStatsEngine
             Title: "Stocks Monsters (STL + BLK)",
             Subtitle: "Defensive disruptors piling up combined steals and blocks per game.",
             BadgeText: "Defense",
-            Rows: stocks));
+            Rows: stocks,
+            Explanation: "'Stocks' = Steals (STL) + Blocks (BLK) combined per game, highlighting players who create the most defensive disruption events."));
 
         // 6. Undrafted & 2nd-Round Gems
         var draftSteals = qualified
@@ -513,7 +533,8 @@ public static class FunStatsEngine
             Title: "Undrafted & 2nd-Round Gems",
             Subtitle: "Highest-scoring players drafted in Round 2 or undrafted.",
             BadgeText: "Value Picks",
-            Rows: draftSteals));
+            Rows: draftSteals,
+            Explanation: "Highlights top-scoring NBA contributors who were either selected in the 2nd round of the draft or went completely undrafted."));
 
         // 7. Best Ball Security (AST/TO)
         var ballSecurity = qualified
@@ -526,7 +547,8 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{p.AstToRatio:0.00} AST/TO",
                 StatLine: $"{p.Ast:0.0} AST vs {p.Tov:0.0} TOV • {p.Pts:0.0} PPG",
                 Context: $"{p.GamesPlayed} GP",
-                IsFocusTeam: IsFocus(p)))
+                IsFocusTeam: IsFocus(p),
+                PrimaryMetricTooltip: $"{p.Ast:0.0} Assists divided by {p.Tov:0.0} Turnovers per game ({p.AstToRatio:0.00} ratio)"))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -535,7 +557,8 @@ public static class FunStatsEngine
             Title: "Point Gods (Best AST/TO Ratio)",
             Subtitle: "Playmakers averaging 4+ APG with the cleanest ball security.",
             BadgeText: "4+ APG",
-            Rows: ballSecurity));
+            Rows: ballSecurity,
+            Explanation: "Assist-to-Turnover Ratio (AST ÷ TOV) for players averaging at least 4 assists per game. Higher means more playmaking with fewer giveaways."));
 
         return boards;
     }
@@ -565,7 +588,9 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{l.GameScore:0.0} GmSc",
                 StatLine: $"{l.Pts} PTS • {l.Reb} REB • {l.Ast} AST • {l.Fgm}/{l.Fga} FG",
                 Context: $"{l.GameDate} • {l.Matchup} ({l.WinLoss ?? "—"})",
-                IsFocusTeam: IsFocus(l)))
+                IsFocusTeam: IsFocus(l),
+                GameId: l.GameId,
+                PrimaryMetricTooltip: $"Hollinger Game Score {l.GameScore:0.0} (~10 is average, 40+ is historic)"))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -574,7 +599,8 @@ public static class FunStatsEngine
             Title: "Highest Hollinger Game Scores",
             Subtitle: "Most dominant individual box-score performances of the season.",
             BadgeText: "Season Highs",
-            Rows: topGmSc));
+            Rows: topGmSc,
+            Explanation: "John Hollinger's Game Score (GmSc) combines points, shooting efficiency, rebounds, assists, steals, blocks, fouls, and turnovers into one number (~10 is average, 40+ is historic). Click any game line to open its recap."));
 
         // 2. Sombor Doubles (Missed a triple-double by 1 REB or 1 AST)
         var somborDoubles = logs
@@ -589,7 +615,9 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{l.Pts} / {l.Reb} / {l.Ast}",
                 StatLine: l.Ast == 9 ? "1 assist shy of a triple-double" : "1 rebound shy of a triple-double",
                 Context: $"{l.GameDate} • {l.Matchup}",
-                IsFocusTeam: IsFocus(l)))
+                IsFocusTeam: IsFocus(l),
+                GameId: l.GameId,
+                PrimaryMetricTooltip: $"{l.Pts} Points / {l.Reb} Rebounds / {l.Ast} Assists"))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -598,7 +626,8 @@ public static class FunStatsEngine
             Title: "Sombor Doubles (1 Shy of a Triple-Double)",
             Subtitle: "Games with 10+ PTS and 10+ in REB/AST while finishing with exactly 9 in the other.",
             BadgeText: $"{somborDoubles.Count} Found",
-            Rows: somborDoubles));
+            Rows: somborDoubles,
+            Explanation: "Named after Nikola Jokić's hometown (Sombor, Serbia), a Sombor Double is finishing 1 rebound or 1 assist shy of a triple-double."));
 
         // 3. Zero-Turnover Masterpieces
         var zeroTov = logs
@@ -611,7 +640,9 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{l.Pts} PTS / {l.Ast} AST / 0 TOV",
                 StatLine: $"{l.Reb} REB • {l.Fgm}/{l.Fga} FG • {FormatSignedInt(l.PlusMinus)}",
                 Context: $"{l.GameDate} • {l.Matchup}",
-                IsFocusTeam: IsFocus(l)))
+                IsFocusTeam: IsFocus(l),
+                GameId: l.GameId,
+                PrimaryMetricTooltip: $"{l.Pts} Points, {l.Ast} Assists, and 0 Turnovers"))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -620,7 +651,8 @@ public static class FunStatsEngine
             Title: "Zero-Turnover Masterpieces",
             Subtitle: "25+ PTS or 10+ AST games without committing a single turnover.",
             BadgeText: "0 TOV",
-            Rows: zeroTov));
+            Rows: zeroTov,
+            Explanation: "Single-game performances with 25+ Points or 10+ Assists while committing zero turnovers."));
 
         // 4. Perfect Shooting Nights
         var perfectNights = logs
@@ -635,7 +667,8 @@ public static class FunStatsEngine
                     : $"{l.Fg3m}/{l.Fg3a} 3PT (100%)",
                 StatLine: $"{l.Pts} PTS • {l.Reb} REB • {l.Ast} AST",
                 Context: $"{l.GameDate} • {l.Matchup}",
-                IsFocusTeam: IsFocus(l)))
+                IsFocusTeam: IsFocus(l),
+                GameId: l.GameId))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -644,7 +677,8 @@ public static class FunStatsEngine
             Title: "Perfect Shooting Nights",
             Subtitle: "100% FG on 6+ attempts or 100% from 3PT on 5+ attempts.",
             BadgeText: "100%",
-            Rows: perfectNights));
+            Rows: perfectNights,
+            Explanation: "Games where a player did not miss a single Field Goal (6+ attempts) or a single 3-Pointer (5+ attempts)."));
 
         // 5. 5x5 & 20/20 Monsters
         var rareMonsters = logs
@@ -662,7 +696,11 @@ public static class FunStatsEngine
                     PrimaryMetric: is5x5 ? "5×5 GAME" : $"{l.Pts} / {l.Reb} / {l.Ast}",
                     StatLine: $"{l.Pts} PTS • {l.Reb} REB • {l.Ast} AST • {l.Stl} STL • {l.Blk} BLK",
                     Context: $"{l.GameDate} • {l.Matchup}",
-                    IsFocusTeam: IsFocus(l));
+                    IsFocusTeam: IsFocus(l),
+                    GameId: l.GameId,
+                    PrimaryMetricTooltip: is5x5
+                        ? "At least 5 in all 5 major categories: Points, Rebounds, Assists, Steals, and Blocks"
+                        : $"{l.Pts} Points / {l.Reb} Rebounds / {l.Ast} Assists");
             })
             .ToList();
 
@@ -672,7 +710,8 @@ public static class FunStatsEngine
             Title: "5×5 & 20/20 Monsters",
             Subtitle: "Ultra-rare 5x5 box scores and 20-point / 20-rebound or 20-assist nights.",
             BadgeText: "Rare Feats",
-            Rows: rareMonsters));
+            Rows: rareMonsters,
+            Explanation: "A 5×5 is 5+ in PTS, REB, AST, STL, and BLK; a 20/20 is 20+ PTS paired with 20+ REB or 20+ AST."));
 
         // 6. The Cardio Game (Tony Snell Special)
         var cardioGames = logs
@@ -686,7 +725,9 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{l.Minutes:0}m • {l.Pts}/{l.Reb}/{l.Ast}/{l.Stl}/{l.Blk}",
                 StatLine: $"{l.Fgm}/{l.Fga} FG • {FormatSignedInt(l.PlusMinus)} +/- • Pure Cardio",
                 Context: $"{l.GameDate} • {l.Matchup}",
-                IsFocusTeam: IsFocus(l)))
+                IsFocusTeam: IsFocus(l),
+                GameId: l.GameId,
+                PrimaryMetricTooltip: $"{l.Minutes:0} Minutes • {l.Pts} PTS / {l.Reb} REB / {l.Ast} AST / {l.Stl} STL / {l.Blk} BLK"))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -695,7 +736,8 @@ public static class FunStatsEngine
             Title: "The Cardio Game (Tony Snell Special)",
             Subtitle: "25+ minutes played with 2 or fewer combined PTS + REB + AST + STL + BLK.",
             BadgeText: "Just Running",
-            Rows: cardioGames));
+            Rows: cardioGames,
+            Explanation: "Games with 25+ minutes on the floor but 2 or fewer combined Points, Rebounds, Assists, Steals, and Blocks."));
 
         // 7. High-Scoring Losses & Stealth Impact Wins
         var highScoringLosses = logs
@@ -708,7 +750,8 @@ public static class FunStatsEngine
                 PrimaryMetric: $"{l.Pts} PTS (L)",
                 StatLine: $"{l.Reb} REB • {l.Ast} AST • {l.Fgm}/{l.Fga} FG • {FormatSignedInt(l.PlusMinus)}",
                 Context: $"{l.GameDate} • {l.Matchup}",
-                IsFocusTeam: IsFocus(l)))
+                IsFocusTeam: IsFocus(l),
+                GameId: l.GameId))
             .ToList();
 
         boards.Add(new FunStatBoard(
@@ -717,7 +760,8 @@ public static class FunStatsEngine
             Title: "Despite the Loss (35+ PTS in a Defeat)",
             Subtitle: "Biggest scoring explosions that still ended on the wrong side of the scoreboard.",
             BadgeText: "Tough L",
-            Rows: highScoringLosses));
+            Rows: highScoringLosses,
+            Explanation: "Players who scored 35+ points in a single game despite their team losing."));
 
         return boards;
     }
@@ -769,7 +813,8 @@ public static class FunStatsEngine
             Title: "Longest 20+ Point Streaks",
             Subtitle: "Most consecutive games scoring at least 20 points this season.",
             BadgeText: "Streaks",
-            Rows: twentyPtStreaks));
+            Rows: twentyPtStreaks,
+            Explanation: "Counts each player's longest uninterrupted run of consecutive games with 20 or more points."));
 
         // 2. Longest Double-Double Streaks
         var ddStreaks = logsByPlayer.Values
@@ -797,7 +842,8 @@ public static class FunStatsEngine
             Title: "Longest Double-Double Streaks",
             Subtitle: "Most consecutive double-double performances this season.",
             BadgeText: "Consistency",
-            Rows: ddStreaks));
+            Rows: ddStreaks,
+            Explanation: "A Double-Double is reaching 10+ in at least two of Points, Rebounds, Assists, Steals, or Blocks in a single game."));
 
         // 3. Heating Up & Cooling Down (Last 5 Games PPG vs Season PPG)
         var seasonByPlayer = players.ToDictionary(p => p.PlayerId, p => p);
@@ -833,7 +879,8 @@ public static class FunStatsEngine
             Title: "Heating Up (Last 5 vs. Season)",
             Subtitle: "Biggest positive scoring surges over a player's last 5 games (min 18 MPG).",
             BadgeText: "Hot",
-            Rows: heatingUp));
+            Rows: heatingUp,
+            Explanation: "Compares a player's Points Per Game over their last 5 games against their full-season PPG average."));
 
         var coolingDown = deltas
             .Where(x => x.Delta < 0)
@@ -854,7 +901,8 @@ public static class FunStatsEngine
             Title: "Cooling Down (Last 5 vs. Season)",
             Subtitle: "Steepest scoring dips over a player's last 5 games (min 18 MPG).",
             BadgeText: "Cold",
-            Rows: coolingDown));
+            Rows: coolingDown,
+            Explanation: "Compares a player's Points Per Game over their last 5 games against their full-season PPG average to spot recent slumps."));
 
         return boards;
     }

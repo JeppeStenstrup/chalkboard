@@ -48,7 +48,7 @@
         {
             <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupDaily, "Daily")">
                 @RenderFeatureNavItem(FeatureKeys.DailyGames, "/", "Games", NavLinkMatch.All)
-                @RenderFeatureNavItem(FeatureKeys.DailyGamePrep, "/game-prep", "Game Prep")
+                @RenderFeatureNavItem(FeatureKeys.DailyGamePrep, "/game-prep", "Game Prep", requiresAuth: true)
             </CbNavSection>
         }
 
@@ -56,32 +56,42 @@
         {
             <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupAnalytics, "Analytics")">
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsTeams, "/teams", "Teams", NavLinkMatch.All)
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA Evolution & Ledger")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA Evolution & Ledger", requiresAuth: true)
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayers, "/teams/all", SportState.IsNhl ? "Skaters & Goalies" : "Players")
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts", requiresAuth: true)
                 @if (SportState.IsNba)
                 {
-                    @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab")
-                    @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", "Play-Type Pairing")
+                    @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab", requiresAuth: true)
+                    @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", "Play-Type Pairing", requiresAuth: true)
                 }
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsFilmStudy, "/film-study", SportState.IsNhl ? "Film & Goal Replays" : "Film Study")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsFilmStudy, "/film-study", SportState.IsNhl ? "Film & Goal Replays" : "Film Study", requiresAuth: true)
             </CbNavSection>
         }
 
-        @if (SportState.IsNba && (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupStudy, SportState.IsNba)))
+        @if (_isAuthenticated && SportState.IsNba && (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupStudy, SportState.IsNba)))
         {
             <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupStudy, "Study")">
-                @RenderFeatureNavItem(FeatureKeys.StudyPlaybook, "/playbook", "Playbook Sandbox")
-                @RenderFeatureNavItem(FeatureKeys.StudyQuizzes, "/quizzes", "Play Quizzes")
+                @RenderFeatureNavItem(FeatureKeys.StudyPlaybook, "/playbook", "Playbook Sandbox", requiresAuth: true)
+                @RenderFeatureNavItem(FeatureKeys.StudyQuizzes, "/quizzes", "Play Quizzes", requiresAuth: true)
             </CbNavSection>
         }
 
-        <CbNavSection Title="Preferences">
-            <CbNavItem Href="/settings">Settings &amp; Favorites</CbNavItem>
-            <AuthorizeView Roles="@UserRoles.Admin">
-                <CbNavItem Href="/admin">Admin &amp; Sync</CbNavItem>
-            </AuthorizeView>
-        </CbNavSection>
+        @if (_isAuthenticated)
+        {
+            <CbNavSection Title="Preferences">
+                <CbNavItem Href="/settings">Settings &amp; Favorites</CbNavItem>
+                <AuthorizeView Roles="@UserRoles.Admin">
+                    <CbNavItem Href="/admin">Admin &amp; Sync</CbNavItem>
+                </AuthorizeView>
+            </CbNavSection>
+        }
+        else
+        {
+            <div class="cb-sidebar-signin-cta hide-on-collapse">
+                <p>Sign in to unlock Game Prep, Film Study, Shot Charts, Fun Stats, Quizzes &amp; Favorites.</p>
+                <CbButton Href="/login" Variant="CbVariant.Primary" Size="CbSize.Sm">Sign In</CbButton>
+            </div>
+        }
     </Sidebar>
 
     <TopbarLeft>
@@ -161,6 +171,7 @@
     private HttpContext? HttpContext { get; set; }
 
     private bool _preferencesReady;
+    private bool _isAuthenticated;
     private bool _isAdmin;
 
     protected override void OnInitialized()
@@ -176,6 +187,7 @@
         if (AuthStateTask is not null)
         {
             var authState = await AuthStateTask;
+            _isAuthenticated = authState.User.Identity?.IsAuthenticated == true;
             userId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
             _isAdmin = authState.User.IsInRole(UserRoles.Admin);
         }
@@ -204,8 +216,12 @@
         string featureKey,
         string href,
         string label,
-        NavLinkMatch match = NavLinkMatch.Prefix) => __builder =>
+        NavLinkMatch match = NavLinkMatch.Prefix,
+        bool requiresAuth = false) => __builder =>
     {
+        if (requiresAuth && !_isAuthenticated)
+            return;
+
         var enabled = FeatureFlags.IsFeatureEnabled(featureKey);
         if (!enabled && !_isAdmin)
             return;

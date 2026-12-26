@@ -58,6 +58,44 @@
     gap: 1rem;
 }
 
+::deep .cb-board-card {
+    overflow: visible;
+}
+
+.cb-board-title-tip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+}
+
+.cb-tip-hint {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: var(--ec-bg-subtle, #f1f5f9);
+    border: 1px solid var(--ec-border, #cbd5e1);
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-game-ctx-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--ec-primary, #4f46e5);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.cb-game-ctx-link:hover {
+    text-decoration: underline;
+}
+
 .cb-board-sub {
     margin: 0 0 0.85rem;
     font-size: 0.84rem;
