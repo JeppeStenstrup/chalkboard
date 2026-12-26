@@ -37,6 +37,10 @@ class ScraperConfig:
             return self.state_file
         return self.output_dir / ".scraper_state.json"
 
+    def resolved_logos_dir(self) -> Path:
+        base = self.output_dir.parent if self.output_dir.name == self.season else self.output_dir
+        return base / "logos"
+
     @classmethod
     def from_env_defaults(cls) -> "ScraperConfig":
         """Create a config pre-populated with environment variable overrides."""

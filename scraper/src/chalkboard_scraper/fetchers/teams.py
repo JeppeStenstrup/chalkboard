@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import logging
+import os
+from pathlib import Path
 from typing import Any
 
+import requests
 from nba_api.stats.endpoints import CommonAllPlayers
 from nba_api.stats.static import teams as nba_static_teams
 
@@ -68,6 +71,8 @@ def fetch_teams_and_players(
     manifest.record_file("teams", teams_path, len(teams), digest, size)
     logger.info("Wrote %d teams to %s", len(teams), teams_path)
 
+    _sync_nba_team_logos(teams, config)
+
     logger.info("Fetching active NBA players for season %s...", config.season)
     raw_players = requester.execute(
         f"CommonAllPlayers({config.season})",
@@ -90,3 +95,50 @@ def fetch_teams_and_players(
     logger.info("Wrote %d players to %s", len(players), players_path)
 
     return teams, players
+
+
+def _sync_nba_team_logos(teams: list[dict[str, Any]], config: ScraperConfig) -> None:
+    """Download NBA team SVG logos into `<data_dir>/logos/{ABBR}.svg` if not already cached."""
+    logos_dir = config.resolved_logos_dir()
+    logos_dir.mkdir(parents=True, exist_ok=True)
+    proxies = {"http": config.nba_proxy, "https": config.nba_proxy} if config.nba_proxy else None
+    session = requests.Session()
+    session.headers.update({"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) ChalkboardScraper/1.0"})
+
+    downloaded = 0
+    for team in teams:
+        abbr = str(team.get("abbreviation") or "").strip().upper()
+        url = str(team.get("logo_url") or "").strip()
+        if not abbr or not url:
+            continue
+        dest = logos_dir / f"{abbr}.svg"
+        if dest.exists() and dest.stat().st_size > 0:
+            continue
+        if _download_svg_atomic(session, url, dest, config.timeout_seconds, proxies):
+            downloaded += 1
+
+    if downloaded:
+        logger.info("Downloaded %d NBA team SVG logos into %s", downloaded, logos_dir)
+
+
+def _download_svg_atomic(
+    session: requests.Session,
+    url: str,
+    dest: Path,
+    timeout: int,
+    proxies: dict[str, str] | None = None,
+) -> bool:
+    try:
+        resp = session.get(url, timeout=timeout, proxies=proxies)
+        resp.raise_for_status()
+        content = resp.content
+        if not content or len(content) > 512_000 or b"<svg" not in content.lower():
+            logger.warning("Skipping non-SVG logo response from %s", url)
+            return False
+        tmp = dest.with_suffix(".svg.tmp")
+        tmp.write_bytes(content)
+        os.replace(tmp, dest)
+        return True
+    except Exception as exc:
+        logger.warning("Failed to download logo %s -> %s: %s", url, dest.name, exc)
+        return False

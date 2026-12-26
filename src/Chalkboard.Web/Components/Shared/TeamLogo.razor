@@ -25,7 +25,7 @@
     [Parameter] public string? Class { get; set; }
 
     private string? ResolvedUrl =>
-        TeamLogoUrls.ForTeam(Sport, Abbreviation, ThemeState.IsDark, TeamId, LogoUrl, LogoDarkUrl);
+        TeamLogoUrls.ForLocal(Sport, Abbreviation, ThemeState.IsDark);
 
     protected override void OnInitialized()
     {
