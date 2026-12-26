@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import os
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -124,6 +126,8 @@ def fetch_nhl_teams_and_players(
     manifest.record_file("teams", teams_path, len(teams), digest, size)
     logger.info("Wrote %d NHL teams to %s", len(teams), teams_path)
 
+    _sync_nhl_team_logos(session, teams, config)
+
     # Fetch active roster for each team
     players_by_id: dict[int, dict[str, Any]] = {}
     for team in teams:
@@ -175,3 +179,53 @@ def _get_json(session: requests.Session, url: str, timeout: int) -> dict[str, An
     resp = session.get(url, timeout=timeout)
     resp.raise_for_status()
     return resp.json()
+
+
+def _sync_nhl_team_logos(
+    session: requests.Session,
+    teams: list[dict[str, Any]],
+    config: ScraperConfig,
+) -> None:
+    """Download NHL light & dark team SVG logos into `<data_dir>/logos/{ABBR}_{light|dark}.svg`."""
+    logos_dir = config.resolved_logos_dir()
+    logos_dir.mkdir(parents=True, exist_ok=True)
+    downloaded = 0
+
+    for team in teams:
+        abbr = str(team.get("abbreviation") or "").strip().upper()
+        if not abbr:
+            continue
+        for variant, key in (("light", "logo_url"), ("dark", "logo_dark_url")):
+            url = str(team.get(key) or "").strip()
+            if not url:
+                continue
+            dest = logos_dir / f"{abbr}_{variant}.svg"
+            if dest.exists() and dest.stat().st_size > 0:
+                continue
+            if _download_svg_atomic(session, url, dest, config.timeout_seconds):
+                downloaded += 1
+
+    if downloaded:
+        logger.info("Downloaded %d NHL team SVG logos into %s", downloaded, logos_dir)
+
+
+def _download_svg_atomic(
+    session: requests.Session,
+    url: str,
+    dest: Path,
+    timeout: int,
+) -> bool:
+    try:
+        resp = session.get(url, timeout=timeout)
+        resp.raise_for_status()
+        content = resp.content
+        if not content or len(content) > 512_000 or b"<svg" not in content.lower():
+            logger.warning("Skipping non-SVG NHL logo response from %s", url)
+            return False
+        tmp = dest.with_suffix(".svg.tmp")
+        tmp.write_bytes(content)
+        os.replace(tmp, dest)
+        return True
+    except Exception as exc:
+        logger.warning("Failed to download NHL logo %s -> %s: %s", url, dest.name, exc)
+        return False

@@ -93,4 +93,22 @@ public static class TeamLogoUrls
         sport == SportKind.Nhl
             ? ForNhl(abbreviation, isDark, storedLightUrl, storedDarkUrl)
             : ForNba(teamId, abbreviation, storedLightUrl);
+
+    /// <summary>
+    /// Returns the first-party cached endpoint URL served by Chalkboard.Web (/logos/{sport}/{abbr}.svg),
+    /// avoiding third-party CDN hotlinking in the browser.
+    /// </summary>
+    public static string? ForLocal(SportKind sport, string? abbreviation, bool isDark = true)
+    {
+        if (string.IsNullOrWhiteSpace(abbreviation))
+            return null;
+
+        var abbr = abbreviation.Trim().ToUpperInvariant();
+        if (sport == SportKind.Nhl)
+            return $"/logos/nhl/{abbr}.svg?theme={(isDark ? "dark" : "light")}";
+
+        return NbaTeamIdsByAbbreviation.ContainsKey(abbr)
+            ? $"/logos/nba/{abbr}.svg"
+            : null;
+    }
 }
