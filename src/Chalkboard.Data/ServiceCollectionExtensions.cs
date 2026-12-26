@@ -1,5 +1,6 @@
 using Chalkboard.Core.Infrastructure;
 using Chalkboard.Data.Admin;
+using Chalkboard.Data.Auth;
 using Chalkboard.Data.Dna;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Data.Nba;
@@ -61,10 +62,26 @@ public static class ServiceCollectionExtensions
                 : defaultTeam.Trim().ToUpperInvariant()
         };
 
+        var adminUsername = configuration[$"{AuthOptions.SectionName}:AdminUsername"];
+        if (string.IsNullOrWhiteSpace(adminUsername))
+            adminUsername = Environment.GetEnvironmentVariable("CHALKBOARD_ADMIN_USERNAME");
+
+        var dpKeysDir = configuration[$"{AuthOptions.SectionName}:DataProtectionKeysDir"];
+        if (string.IsNullOrWhiteSpace(dpKeysDir))
+            dpKeysDir = Environment.GetEnvironmentVariable("CHALKBOARD_DPKEYS_DIR");
+
+        var authOptions = new AuthOptions
+        {
+            AdminUsername = string.IsNullOrWhiteSpace(adminUsername) ? null : adminUsername.Trim(),
+            DataProtectionKeysDir = string.IsNullOrWhiteSpace(dpKeysDir) ? null : dpKeysDir.Trim()
+        };
+
         services.AddSingleton(ingestionOptions);
+        services.AddSingleton(authOptions);
         services.AddSingleton(preferences);
         services.AddDbContext<ChalkboardDbContext>(options =>
             options.UseNpgsql(connectionString));
+        services.AddScoped<AuthService>();
         services.AddScoped<ScraperObservabilityService>();
         services.AddScoped<NbaDataIngestionService>();
         services.AddScoped<NbaScraperRunnerService>();
@@ -115,6 +132,9 @@ public static class ServiceCollectionExtensions
                 await nhlIngestion.IngestAsync(cancellationToken: cancellationToken);
             }
         }
+
+        var authService = scope.ServiceProvider.GetRequiredService<AuthService>();
+        await authService.EnsureBootstrapAdminAsync(cancellationToken);
 
         var settingsService = scope.ServiceProvider.GetRequiredService<UserSettingsService>();
         await settingsService.GetSettingsAsync(cancellationToken);
