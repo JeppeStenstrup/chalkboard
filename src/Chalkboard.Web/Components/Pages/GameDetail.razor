@@ -1,0 +1,227 @@
+@page "/game/{GameId}"
+@using Chalkboard.Core.Common
+@using Chalkboard.Core.Dna
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@using Chalkboard.Data.Dna
+@using Chalkboard.Data.Nba
+@using Chalkboard.Data.Nhl
+@using Chalkboard.Web.State
+@inject TeamDnaService DnaService
+@inject MatchupBlueprintService BlueprintService
+@inject GameOverviewService GameOverviewService
+@inject NhlAnalyticsService NhlAnalytics
+@inject ChalkboardPreferences Preferences
+@inject SportState SportState
+
+<PageTitle>@(_detail is not null ? $"{_detail.AwayTeam} @ {_detail.HomeTeam} — Chalkboard" : "Game War Room — Chalkboard")</PageTitle>
+
+<div class="gdetail-back-bar">
+    <a class="gdetail-back-link" href="@ResolveBackUrl()">
+        ← @ResolveBackLabel()
+    </a>
+    @if (_detail is not null)
+    {
+        <div class="gdetail-mode-badges">
+            <CbBadge Variant="CbVariant.Primary">@_detail.Sport.DisplayName()</CbBadge>
+            <CbBadge Variant="@(_detail.IsCompleted ? CbVariant.Success : _detail.IsLive ? CbVariant.Danger : CbVariant.Info)">
+                @(_detail.IsCompleted ? "Post-Game Autopsy" : _detail.IsLive ? "Live Game" : "Pre-Game War Room")
+            </CbBadge>
+        </div>
+    }
+</div>
+
+@if (_loading)
+{
+    <CbCard><CbCardBody><p class="gdetail-muted">Loading Team DNA, style clashes, and game analytics...</p></CbCardBody></CbCard>
+}
+else if (_error is not null)
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Game not available">@_error</CbCallout>
+}
+else if (_detail is not null)
+{
+    <section class="gdetail-hero">
+        <div class="gdetail-hero-team">
+            <div class="gdetail-abbr-row">
+                <span class="gdetail-abbr">@_detail.AwayTeam</span>
+                <span class="gdetail-rec">@_detail.AwayRecord</span>
+                @if (_detail.AwayIsBackToBack) { <CbBadge Variant="CbVariant.Warning">B2B</CbBadge> }
+                @if (_detail.AwayInjuries.Count > 0) { <CbBadge Variant="CbVariant.Danger">@_detail.AwayInjuries.Count Injured</CbBadge> }
+            </div>
+            <div class="gdetail-fullname">@_detail.AwayFullName</div>
+            <div class="gdetail-tagline">@_detail.Clash.AwayDna.SummaryTagline</div>
+            @if (_detail.AwayScore.HasValue)
+            {
+                <div class="gdetail-score">@_detail.AwayScore</div>
+            }
+        </div>
+
+        <div class="gdetail-hero-mid">
+            <div class="gdetail-date">@_detail.GameDate</div>
+            <div class="gdetail-time">
+                @(_detail.IsCompleted ? "FINAL" : GameTimeFormatter.FormatTipoff(_detail.GameTimeUtc, _detail.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock))
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_detail.ArenaName))
+            {
+                <div class="gdetail-meta">@_detail.ArenaName</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(_detail.Broadcaster))
+            {
+                <div class="gdetail-meta">@_detail.Broadcaster</div>
+            }
+        </div>
+
+        <div class="gdetail-hero-team right">
+            <div class="gdetail-abbr-row right">
+                @if (_detail.HomeInjuries.Count > 0) { <CbBadge Variant="CbVariant.Danger">@_detail.HomeInjuries.Count Injured</CbBadge> }
+                @if (_detail.HomeIsBackToBack) { <CbBadge Variant="CbVariant.Warning">B2B</CbBadge> }
+                <span class="gdetail-rec">@_detail.HomeRecord</span>
+                <span class="gdetail-abbr">@_detail.HomeTeam</span>
+            </div>
+            <div class="gdetail-fullname">@_detail.HomeFullName</div>
+            <div class="gdetail-tagline">@_detail.Clash.HomeDna.SummaryTagline</div>
+            @if (_detail.HomeScore.HasValue)
+            {
+                <div class="gdetail-score">@_detail.HomeScore</div>
+            }
+        </div>
+    </section>
+
+    @if (_detail.IsCompleted && _detail.Autopsy is not null)
+    {
+        <!-- Post-Game Mode: Autopsy first, then deep visuals, then Pre-Game DNA reference -->
+        <div class="gdetail-stack">
+            <PostGameAutopsyPanel Autopsy="_detail.Autopsy" />
+
+            @if (_detail.Sport == SportKind.Nba && _nbaOverview?.GameDna is not null)
+            {
+                <GameDnaPanel GameDna="_nbaOverview.GameDna" />
+            }
+
+            @if (_detail.Sport == SportKind.Nhl && _nhlDetail is not null)
+            {
+                <CbCard>
+                    <CbCardHeader Title="NHL Shot Map &amp; Goal Replays" />
+                    <CbCardBody>
+                        @if (_nhlDetail.Replays.Count > 0)
+                        {
+                            <NhlGoalReplayAnimator Replay="_nhlDetail.Replays[0]" />
+                        }
+                        else if (_nhlDetail.Shots.Count > 0)
+                        {
+                            <p class="gdetail-muted">@_nhlDetail.Shots.Count shots recorded in this game. Open <a href="/film-study">Film &amp; Goal Replays</a> for full rink breakdown.</p>
+                        }
+                    </CbCardBody>
+                </CbCard>
+            }
+
+            <div class="gdetail-toggle-row">
+                <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => _showPreGameRef = !_showPreGameRef)">
+                    @(_showPreGameRef ? "Hide Pre-Game DNA & Clash Reference" : "Show Pre-Game DNA & Clash Reference")
+                </CbButton>
+            </div>
+
+            @if (_showPreGameRef)
+            {
+                <TeamDnaClashPanel Clash="_detail.Clash" />
+            }
+        </div>
+    }
+    else
+    {
+        <!-- Pre-Game Mode: Full DNA Clash War Room + Matchup Blueprint -->
+        <div class="gdetail-stack">
+            <TeamDnaClashPanel Clash="_detail.Clash" />
+
+            @if (_detail.Sport == SportKind.Nba && _nbaBlueprint is not null)
+            {
+                <MatchupBlueprintPanel Blueprint="_nbaBlueprint" />
+            }
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public string GameId { get; set; } = string.Empty;
+
+    [SupplyParameterFromQuery(Name = "sport")]
+    public string? SportQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "from")]
+    public string? FromQuery { get; set; }
+
+    private UnifiedGameDetailDto? _detail;
+    private MatchupBlueprintDto? _nbaBlueprint;
+    private GameOverviewResult? _nbaOverview;
+    private NhlGameDetailDto? _nhlDetail;
+    private bool _showPreGameRef;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = null;
+        _nbaBlueprint = null;
+        _nbaOverview = null;
+        _nhlDetail = null;
+
+        var sport = SportKindExtensions.ParseOrDefault(SportQuery, SportState.ActiveSport);
+        if (sport != SportState.ActiveSport)
+        {
+            SportState.SetSport(sport);
+        }
+
+        var res = await DnaService.GetUnifiedGameAsync(sport, GameId);
+        if (!res.TryGetValue(out var detail))
+        {
+            _error = res.TryGetError(out var err) ? err.Description : "Failed to load game.";
+            _loading = false;
+            return;
+        }
+
+        _detail = detail;
+
+        if (detail.Sport == SportKind.Nba)
+        {
+            if (detail.IsCompleted)
+            {
+                var ovRes = await GameOverviewService.GetGameOverviewAsync(detail.GameId);
+                if (ovRes.TryGetValue(out var ov)) _nbaOverview = ov;
+            }
+            else
+            {
+                var bpRes = await BlueprintService.GetBlueprintAsync(detail.Season, detail.HomeTeam, detail.AwayTeam, favoriteIsHome: true);
+                if (bpRes.TryGetValue(out var bp)) _nbaBlueprint = bp;
+            }
+        }
+        else if (detail.Sport == SportKind.Nhl && detail.IsCompleted)
+        {
+            var nhlRes = await NhlAnalytics.GetGameDetailAsync(detail.GameId);
+            if (nhlRes.TryGetValue(out var nhl)) _nhlDetail = nhl;
+        }
+
+        _loading = false;
+    }
+
+    private string ResolveBackUrl()
+    {
+        if (!string.IsNullOrWhiteSpace(FromQuery)
+            && FromQuery.StartsWith('/')
+            && !FromQuery.StartsWith("//"))
+        {
+            return FromQuery;
+        }
+        return "/";
+    }
+
+    private string ResolveBackLabel()
+    {
+        var url = ResolveBackUrl().ToLowerInvariant();
+        if (url.StartsWith("/games")) return "Back to Games";
+        if (url.StartsWith("/game-prep")) return "Back to Game Prep";
+        if (url.StartsWith("/teams")) return "Back to Teams";
+        return "Back to Tonight's Slate";
+    }
+}
