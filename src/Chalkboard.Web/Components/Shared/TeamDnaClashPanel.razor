@@ -1,3 +1,4 @@
+@using System.Globalization
 @using Chalkboard.Core.Dna
 
 @if (Clash is not null)
@@ -147,63 +148,186 @@
                     </div>
                 </div>
 
-                <div class="dna-axis-table">
-                    <div class="dna-axis-head">
-                        <span>@away.TeamAbbreviation</span>
-                        <span>DNA Axis</span>
-                        <span>@home.TeamAbbreviation</span>
-                    </div>
-                    @for (int i = 0; i < away.Axes.Count && i < home.Axes.Count; i++)
+                @{
+                    var awayByKey = away.Axes.ToDictionary(a => a.Key, StringComparer.OrdinalIgnoreCase);
+                    var homeByKey = home.Axes.ToDictionary(a => a.Key, StringComparer.OrdinalIgnoreCase);
+
+                    var pairedRows = away.Axes
+                        .Where(a => homeByKey.ContainsKey(a.Key))
+                        .Select(a => new AxisPairRow(a, homeByKey[a.Key]))
+                        .ToList();
+
+                    var filteredDumbbell = _dumbbellFilter switch
                     {
-                        var aAx = away.Axes[i];
-                        var hAx = home.Axes[i];
-                        <div class="dna-axis-row">
-                            <div class="dna-axis-side away">
-                                <div class="dna-axis-val-line">
-                                    @if (aAx.IsAdjusted)
-                                    {
-                                        <span class="dna-base-note" title="@aAx.AdjustmentNote">(base @aAx.FormattedBaseline)</span>
-                                    }
-                                    <span class="dna-val">@aAx.FormattedActive</span>
-                                    @if (aAx.LeagueRank.HasValue)
-                                    {
-                                        <span class="dna-rank">#@aAx.LeagueRank</span>
-                                    }
-                                </div>
-                                <div class="dna-pct-track">
-                                    @if (aAx.HasData)
-                                    {
-                                        <div class="dna-pct-bar @GetPctClass(aAx.Percentile)" style="width:@($"{aAx.Percentile:0}%")"></div>
-                                    }
-                                </div>
-                            </div>
+                        "offense" => pairedRows.Where(r => r.Away.Category.Equals("Offense", StringComparison.OrdinalIgnoreCase) || r.Away.Category.Equals("SpecialTeams", StringComparison.OrdinalIgnoreCase)).ToList(),
+                        "defense" => pairedRows.Where(r => r.Away.Category.Equals("Defense", StringComparison.OrdinalIgnoreCase) || r.Away.Category.Equals("Goaltending", StringComparison.OrdinalIgnoreCase)).ToList(),
+                        _ => pairedRows.OrderByDescending(r => Math.Abs(r.Home.Percentile - r.Away.Percentile)).ToList()
+                    };
 
-                            <div class="dna-axis-center">
-                                <span class="dna-axis-cat">@aAx.Category</span>
-                                <span class="dna-axis-name">@aAx.Label</span>
-                            </div>
+                    var clashDefs = GetClashPairs(awayByKey);
+                    var hasAnyAdjusted = pairedRows.Any(r => r.Away.IsAdjusted || r.Home.IsAdjusted);
+                }
 
-                            <div class="dna-axis-side home">
-                                <div class="dna-axis-val-line">
-                                    @if (hAx.LeagueRank.HasValue)
+                <div class="dna-viz-grid">
+                    <!-- Left: Half-width Axis-by-Axis Dumbbell Chart -->
+                    <div class="dna-viz-panel">
+                        <div class="dna-panel-head">
+                            <div>
+                                <h4 class="dna-panel-title">Axis-by-Axis Profile (@away.TeamAbbreviation vs. @home.TeamAbbreviation)</h4>
+                                <p class="dna-panel-sub">
+                                    <span class="dna-leg-inline"><i class="dna-dot-swatch is-away"></i>@away.TeamAbbreviation</span>
+                                    <span class="dna-sep">·</span>
+                                    <span class="dna-leg-inline"><i class="dna-dot-swatch is-home"></i>@home.TeamAbbreviation</span>
+                                    @if (hasAnyAdjusted)
                                     {
-                                        <span class="dna-rank">#@hAx.LeagueRank</span>
+                                        <span class="dna-sep">·</span>
+                                        <span class="dna-adj-hint">* injury/B2B adjusted</span>
                                     }
-                                    <span class="dna-val">@hAx.FormattedActive</span>
-                                    @if (hAx.IsAdjusted)
-                                    {
-                                        <span class="dna-base-note" title="@hAx.AdjustmentNote">(base @hAx.FormattedBaseline)</span>
-                                    }
-                                </div>
-                                <div class="dna-pct-track">
-                                    @if (hAx.HasData)
-                                    {
-                                        <div class="dna-pct-bar @GetPctClass(hAx.Percentile)" style="width:@($"{hAx.Percentile:0}%")"></div>
-                                    }
-                                </div>
+                                </p>
+                            </div>
+                            <div class="dna-pill-group" role="group" aria-label="Axis filter">
+                                @foreach (var mode in new[] { ("gaps", "Biggest Gaps"), ("offense", "Offense"), ("defense", "Defense") })
+                                {
+                                    <button type="button"
+                                            class="dna-pill-btn @(_dumbbellFilter == mode.Item1 ? "is-active" : "")"
+                                            @onclick="@(() => _dumbbellFilter = mode.Item1)">
+                                        @mode.Item2
+                                    </button>
+                                }
                             </div>
                         </div>
-                    }
+
+                        @if (filteredDumbbell.Count == 0)
+                        {
+                            <p class="dna-empty-note">No axes match this filter.</p>
+                        }
+                        else
+                        {
+                            const double trackL = 112.0;
+                            const double trackR = 352.0;
+                            const double trackW = trackR - trackL;
+                            const double rowH = 27.0;
+                            const double topPad = 24.0;
+                            var svgH = topPad + filteredDumbbell.Count * rowH + 10.0;
+
+                            double MapPct(double p) => trackL + Math.Clamp(p, 0.0, 100.0) / 100.0 * trackW;
+
+                            <svg class="dna-svg" viewBox="@($"0 0 540 {Fmt(svgH)}")" role="img" aria-label="@($"Dumbbell comparison of {away.TeamAbbreviation} and {home.TeamAbbreviation} DNA axes")">
+                                @foreach (var tick in new[] { 0, 25, 50, 75, 100 })
+                                {
+                                    var gx = MapPct(tick);
+                                    var isMid = tick == 50;
+                                    <g>
+                                        <line x1="@Fmt(gx)" y1="16" x2="@Fmt(gx)" y2="@Fmt(svgH - 6)"
+                                              class="dna-grid-v @(isMid ? "is-mid" : "")" />
+                                        <text x="@Fmt(gx)" y="12" text-anchor="middle" class="dna-svg-tick">
+                                            @(tick == 50 ? "Avg" : $"{tick}%")
+                                        </text>
+                                    </g>
+                                }
+
+                                @for (var i = 0; i < filteredDumbbell.Count; i++)
+                                {
+                                    var row = filteredDumbbell[i];
+                                    var aAx = row.Away;
+                                    var hAx = row.Home;
+                                    var y = topPad + i * rowH + rowH * 0.5;
+                                    var xA = MapPct(aAx.Percentile);
+                                    var xH = MapPct(hAx.Percentile);
+                                    var diff = hAx.Percentile - aAx.Percentile;
+                                    var isTopGap = _dumbbellFilter == "gaps" && i < 4 && Math.Abs(diff) >= 12.0;
+                                    var connTone = Math.Abs(diff) < 3.5 ? "is-flat" : (diff > 0 ? "is-home" : "is-away");
+                                    var overlap = Math.Abs(xA - xH) < 4.5;
+                                    var isAdj = aAx.IsAdjusted || hAx.IsAdjusted;
+
+                                    var rankText = aAx.LeagueRank.HasValue && hAx.LeagueRank.HasValue
+                                        ? $"#{aAx.LeagueRank} · #{hAx.LeagueRank}"
+                                        : $"{aAx.Percentile:0}% · {hAx.Percentile:0}%";
+                                    var valText = $"{aAx.FormattedActive} · {hAx.FormattedActive}";
+                                    var tooltip = BuildAxisTooltip(away.TeamAbbreviation, home.TeamAbbreviation, aAx, hAx);
+
+                                    <g class="dna-db-row @(isTopGap ? "is-highlight" : "")">
+                                        <title>@tooltip</title>
+                                        <rect x="0" y="@Fmt(y - rowH * 0.44)" width="540" height="@Fmt(rowH * 0.88)" rx="4" class="dna-db-hit" />
+
+                                        <text x="6" y="@Fmt(y + 3.5)" class="dna-db-lbl @(isTopGap ? "is-highlight" : "")">
+                                            @ShortAxisLabel(aAx.Key, aAx.Label)@(isAdj ? "*" : "")
+                                        </text>
+
+                                        <line x1="@Fmt(trackL)" y1="@Fmt(y)" x2="@Fmt(trackR)" y2="@Fmt(y)" class="dna-db-rail" />
+
+                                        @if (aAx.HasData && hAx.HasData)
+                                        {
+                                            <line x1="@Fmt(xA)" y1="@Fmt(y)" x2="@Fmt(xH)" y2="@Fmt(y)" class="dna-db-conn @connTone" />
+                                        }
+
+                                        @if (aAx.HasData)
+                                        {
+                                            <circle cx="@Fmt(xA)" cy="@Fmt(y)" r="@(overlap ? "5.2" : "4.4")" class="dna-db-dot is-away" />
+                                        }
+                                        @if (hAx.HasData)
+                                        {
+                                            <circle cx="@Fmt(xH)" cy="@Fmt(y)" r="@(overlap ? "3.2" : "4.4")" class="dna-db-dot is-home" />
+                                        }
+
+                                        <text x="364" y="@Fmt(y + 3.5)" class="dna-db-rank @connTone">@rankText</text>
+                                        <text x="444" y="@Fmt(y + 3.5)" class="dna-db-val">@valText</text>
+                                    </g>
+                                }
+                            </svg>
+                        }
+                    </div>
+
+                    <!-- Right: Half-width On-Court Possession Clashes (Offense vs. Defense) -->
+                    <div class="dna-viz-panel">
+                        <div class="dna-panel-head">
+                            <div>
+                                <h4 class="dna-panel-title">On-Court Possession Clashes</h4>
+                                <p class="dna-panel-sub">Offense vs. opposing defense · dot further right holds the edge</p>
+                            </div>
+                            <div class="dna-pill-group" role="group" aria-label="Possession clash view">
+                                <button type="button"
+                                        class="dna-pill-btn @(_clashView == "both" ? "is-active" : "")"
+                                        @onclick="@(() => _clashView = "both")">
+                                    Both
+                                </button>
+                                <button type="button"
+                                        class="dna-pill-btn @(_clashView == "away" ? "is-active" : "")"
+                                        @onclick="@(() => _clashView = "away")">
+                                    @away.TeamAbbreviation Ball
+                                </button>
+                                <button type="button"
+                                        class="dna-pill-btn @(_clashView == "home" ? "is-active" : "")"
+                                        @onclick="@(() => _clashView = "home")">
+                                    @home.TeamAbbreviation Ball
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="dna-clash-blocks">
+                            @if (_clashView is "both" or "away")
+                            {
+                                <div class="dna-clash-block">
+                                    <div class="dna-clash-block-head">
+                                        <span class="dna-clash-ball is-away">When @away.TeamAbbreviation has the ball</span>
+                                        <span class="dna-clash-sub">@away.TeamAbbreviation Offense vs. @home.TeamAbbreviation Defense</span>
+                                    </div>
+                                    @RenderPossessionClashSvg(away.TeamAbbreviation, home.TeamAbbreviation, awayByKey, homeByKey, clashDefs, offIsAway: true)
+                                </div>
+                            }
+
+                            @if (_clashView is "both" or "home")
+                            {
+                                <div class="dna-clash-block">
+                                    <div class="dna-clash-block-head">
+                                        <span class="dna-clash-ball is-home">When @home.TeamAbbreviation has the ball</span>
+                                        <span class="dna-clash-sub">@home.TeamAbbreviation Offense vs. @away.TeamAbbreviation Defense</span>
+                                    </div>
+                                    @RenderPossessionClashSvg(home.TeamAbbreviation, away.TeamAbbreviation, homeByKey, awayByKey, clashDefs, offIsAway: false)
+                                </div>
+                            }
+                        </div>
+                    </div>
                 </div>
             </CbCardBody>
         </CbCard>
@@ -248,11 +372,189 @@
 @code {
     [Parameter] public MatchupDnaClashDto? Clash { get; set; }
 
+    private string _dumbbellFilter = "gaps";
+    private string _clashView = "both";
+
+    private sealed record AxisPairRow(TeamDnaAxisDto Away, TeamDnaAxisDto Home);
+    private sealed record ClashPairDef(string Title, string OffKey, string DefKey);
+
+    private static List<ClashPairDef> GetClashPairs(Dictionary<string, TeamDnaAxisDto> axesByKey)
+    {
+        if (axesByKey.ContainsKey("rim_attack"))
+        {
+            return
+            [
+                new("Rim Freq", "rim_attack", "paint_wall"),
+                new("Rim Finish", "rim_finish", "rim_deter"),
+                new("3PT Volume", "three_vol", "perim_chase"),
+                new("3PT Shot", "three_acc", "three_def"),
+                new("Free Throws", "ft_pressure", "foul_disc"),
+                new("Ball Security", "ball_movement", "havoc")
+            ];
+        }
+
+        if (axesByKey.ContainsKey("goal_gen"))
+        {
+            return
+            [
+                new("Goals", "goal_gen", "goal_supp"),
+                new("Shot Volume", "shot_vol", "shot_supp"),
+                new("Slot Battle", "slot_off", "slot_def"),
+                new("Finishing", "finishing", "goaltending"),
+                new("Special Teams", "pp_threat", "pk_unit")
+            ];
+        }
+
+        return [];
+    }
+
+    private RenderFragment RenderPossessionClashSvg(
+        string offAbbr,
+        string defAbbr,
+        Dictionary<string, TeamDnaAxisDto> offAxes,
+        Dictionary<string, TeamDnaAxisDto> defAxes,
+        List<ClashPairDef> defs,
+        bool offIsAway) => __builder =>
+    {
+        var items = defs
+            .Where(d => offAxes.ContainsKey(d.OffKey) && defAxes.ContainsKey(d.DefKey))
+            .Select(d => (Def: d, Off: offAxes[d.OffKey], OppDef: defAxes[d.DefKey]))
+            .ToList();
+
+        if (items.Count == 0)
+        {
+            <p class="dna-empty-note">No paired possession axes available.</p>
+            return;
+        }
+
+        const double trackL = 94.0;
+        const double trackR = 326.0;
+        const double trackW = trackR - trackL;
+        const double rowH = 26.0;
+        const double topPad = 20.0;
+        var svgH = topPad + items.Count * rowH + 6.0;
+
+        double MapPct(double p) => trackL + Math.Clamp(p, 0.0, 100.0) / 100.0 * trackW;
+
+        var offClass = offIsAway ? "is-away" : "is-home";
+        var defClass = offIsAway ? "is-home" : "is-away";
+
+        <svg class="dna-svg" viewBox="@($"0 0 490 {Fmt(svgH)}")" role="img" aria-label="@($"{offAbbr} offense vs {defAbbr} defense possession clashes")">
+            @foreach (var tick in new[] { 0, 25, 50, 75, 100 })
+            {
+                var gx = MapPct(tick);
+                var isMid = tick == 50;
+                <g>
+                    <line x1="@Fmt(gx)" y1="14" x2="@Fmt(gx)" y2="@Fmt(svgH - 4)"
+                          class="dna-grid-v @(isMid ? "is-mid" : "")" />
+                    <text x="@Fmt(gx)" y="10" text-anchor="middle" class="dna-svg-tick">
+                        @(tick == 50 ? "Avg" : $"{tick}%")
+                    </text>
+                </g>
+            }
+
+            @for (var i = 0; i < items.Count; i++)
+            {
+                var (def, offAx, defAx) = items[i];
+                var y = topPad + i * rowH + rowH * 0.5;
+                var xOff = MapPct(offAx.Percentile);
+                var xDef = MapPct(defAx.Percentile);
+                var delta = offAx.Percentile - defAx.Percentile;
+                var overlap = Math.Abs(xOff - xDef) < 4.5;
+
+                string edgeTone;
+                string edgeLabel;
+                if (Math.Abs(delta) < 8.0)
+                {
+                    edgeTone = "is-flat";
+                    edgeLabel = (offAx.Percentile >= 70 && defAx.Percentile >= 70) ? "Strength clash" : "Even";
+                }
+                else if (delta > 0)
+                {
+                    edgeTone = offClass;
+                    edgeLabel = $"{offAbbr} Off +{delta:0}";
+                }
+                else
+                {
+                    edgeTone = defClass;
+                    edgeLabel = $"{defAbbr} Def +{Math.Abs(delta):0}";
+                }
+
+                var offRank = offAx.LeagueRank.HasValue ? $"#{offAx.LeagueRank}" : $"{offAx.Percentile:0}%";
+                var defRank = defAx.LeagueRank.HasValue ? $"#{defAx.LeagueRank}" : $"{defAx.Percentile:0}%";
+                var tooltip = $"{offAbbr} {offAx.Label}: {offAx.FormattedActive} ({offRank}) vs. {defAbbr} {defAx.Label}: {defAx.FormattedActive} ({defRank})";
+
+                <g class="dna-db-row @(Math.Abs(delta) >= 25.0 ? "is-highlight" : "")">
+                    <title>@tooltip</title>
+                    <rect x="0" y="@Fmt(y - rowH * 0.44)" width="490" height="@Fmt(rowH * 0.88)" rx="4" class="dna-db-hit" />
+
+                    <text x="4" y="@Fmt(y + 3.5)" class="dna-db-lbl">@def.Title</text>
+
+                    <line x1="@Fmt(trackL)" y1="@Fmt(y)" x2="@Fmt(trackR)" y2="@Fmt(y)" class="dna-db-rail" />
+
+                    @if (offAx.HasData && defAx.HasData)
+                    {
+                        <line x1="@Fmt(xOff)" y1="@Fmt(y)" x2="@Fmt(xDef)" y2="@Fmt(y)" class="dna-db-conn @edgeTone" />
+                    }
+
+                    @if (offAx.HasData)
+                    {
+                        <circle cx="@Fmt(xOff)" cy="@Fmt(y)" r="@(overlap ? "5.0" : "4.2")" class="dna-db-dot @offClass" />
+                    }
+                    @if (defAx.HasData)
+                    {
+                        <circle cx="@Fmt(xDef)" cy="@Fmt(y)" r="@(overlap ? "3.0" : "4.2")" class="dna-db-dot @defClass" />
+                    }
+
+                    <text x="336" y="@Fmt(y + 3.5)" class="dna-clash-ranks">@($"{offRank} vs {defRank}")</text>
+                    <text x="486" y="@Fmt(y + 3.5)" text-anchor="end" class="dna-db-rank @edgeTone">@edgeLabel</text>
+                </g>
+            }
+        </svg>
+    };
+
+    private static string BuildAxisTooltip(string awayAbbr, string homeAbbr, TeamDnaAxisDto a, TeamDnaAxisDto h)
+    {
+        var aRank = a.LeagueRank.HasValue ? $"#{a.LeagueRank}" : $"{a.Percentile:0}%";
+        var hRank = h.LeagueRank.HasValue ? $"#{h.LeagueRank}" : $"{h.Percentile:0}%";
+        var aBase = a.IsAdjusted ? $" [base {a.FormattedBaseline}]" : "";
+        var hBase = h.IsAdjusted ? $" [base {h.FormattedBaseline}]" : "";
+        return $"{a.Label}\n{awayAbbr}: {a.FormattedActive} ({aRank}){aBase}\n{homeAbbr}: {h.FormattedActive} ({hRank}){hBase}";
+    }
+
+    private static string ShortAxisLabel(string key, string fallback) => key switch
+    {
+        "rim_attack" => "Rim Attack",
+        "rim_finish" => "Rim Finish",
+        "three_vol" => "3PT Volume",
+        "three_acc" => "3PT Accuracy",
+        "ft_pressure" => "FT Pressure",
+        "oreb" => "Off. Glass",
+        "ball_movement" => "Ball Move",
+        "pace" => "Tempo / Pace",
+        "paint_wall" => "Paint Wall",
+        "rim_deter" => "Rim Deterrence",
+        "perim_chase" => "Perim. Chase",
+        "three_def" => "3PT Contest",
+        "havoc" => "Forced TOV",
+        "foul_disc" => "Foul Disc.",
+        "goal_gen" => "Goal Gen.",
+        "shot_vol" => "Shot Volume",
+        "slot_off" => "Slot Creation",
+        "finishing" => "Finishing",
+        "pp_threat" => "Power Play",
+        "goal_supp" => "Goal Supp.",
+        "shot_supp" => "Shot Supp.",
+        "slot_def" => "Slot Wall",
+        "pk_unit" => "Penalty Kill",
+        "goaltending" => "Goaltending",
+        _ => fallback
+    };
+
+    private static string Fmt(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
+
     private static CbVariant GetVolatilityVariant(double score) =>
         score >= 65 ? CbVariant.Warning : score >= 45 ? CbVariant.Info : CbVariant.Success;
-
-    private static string GetPctClass(double pct) =>
-        pct >= 72 ? "is-elite" : pct <= 28 ? "is-weak" : "is-mid";
 
     private static string FormatSigned(double val) => val >= 0 ? $"+{val:0.0}" : $"{val:0.0}";
 }
