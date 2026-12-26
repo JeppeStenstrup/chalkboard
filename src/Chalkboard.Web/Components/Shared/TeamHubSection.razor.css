@@ -6,11 +6,11 @@
 }
 
 .cb-pos {
-    color: #15803d;
+    color: var(--ec-pos-text);
 }
 
 .cb-neg {
-    color: #b91c1c;
+    color: var(--ec-neg-text);
 }
 
 .cb-hub-header {
@@ -41,8 +41,8 @@
     font-weight: 800;
     padding: 0.14rem 0.45rem;
     border-radius: 6px;
-    background: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
 }
 
 .cb-hub-streak {
@@ -50,18 +50,15 @@
     font-weight: 700;
     padding: 0.16rem 0.5rem;
     border-radius: 999px;
-    background: #e2e8f0;
-    color: #334155;
+    background: var(--ec-neutral-subtle); color: var(--ec-text-secondary);
 }
 
 .cb-hub-streak.is-win {
-    background: #dcfce7;
-    color: #166534;
+    background: var(--ec-success-subtle); color: var(--ec-pos-text);
 }
 
 .cb-hub-streak.is-loss {
-    background: #fee2e2;
-    color: #991b1b;
+    background: var(--ec-danger-subtle); color: var(--ec-neg-text);
 }
 
 .cb-hub-meta {
@@ -101,8 +98,8 @@
 }
 
 .cb-hub-tab.active {
-    background: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
 }
 
 .cb-hub-stat-grid {
@@ -324,7 +321,7 @@
 .cb-hub-healthy {
     font-size: 0.8rem;
     font-weight: 600;
-    color: #166534;
+    color: var(--ec-pos-text);
     background: #f0fdf4;
     border: 1px solid #bbf7d0;
     border-radius: 8px;
@@ -374,18 +371,15 @@
 }
 
 .cb-hub-status.is-out {
-    background: #fee2e2;
-    color: #991b1b;
+    background: var(--ec-danger-subtle); color: var(--ec-neg-text);
 }
 
 .cb-hub-status.is-q {
-    background: #fef3c7;
-    color: #92400e;
+    background: var(--ec-warning-subtle); color: var(--ec-warning-text);
 }
 
 .cb-hub-status.is-dtd {
-    background: #e2e8f0;
-    color: #334155;
+    background: var(--ec-neutral-subtle); color: var(--ec-text-secondary);
 }
 
 .cb-hub-injury-meta {
@@ -431,7 +425,7 @@
 
 .cb-hub-up-link {
     font-weight: 800;
-    color: #0f172a;
+    color: var(--ec-text-primary);
     text-decoration: none;
 }
 

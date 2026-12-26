@@ -25,6 +25,7 @@ def normalize_teams(raw_teams: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "city": str(t["city"]),
             "state": str(t.get("state") or ""),
             "year_founded": int(t["year_founded"]) if t.get("year_founded") else None,
+            "logo_url": f"https://cdn.nba.com/logos/nba/{int(t['id'])}/primary/L/logo.svg",
         }
         for t in raw_teams
     ]

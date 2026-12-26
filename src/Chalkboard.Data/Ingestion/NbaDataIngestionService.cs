@@ -179,6 +179,7 @@ public sealed class NbaDataIngestionService(
         var existing = await dbContext.Teams.ToDictionaryAsync(t => t.TeamId, cancellationToken);
         foreach (var team in file.Teams)
         {
+            var logoUrl = TeamLogoUrls.ForNba(team.TeamId, team.Abbreviation, team.LogoUrl);
             if (existing.TryGetValue(team.TeamId, out var entity))
             {
                 entity.Abbreviation = team.Abbreviation;
@@ -187,6 +188,7 @@ public sealed class NbaDataIngestionService(
                 entity.City = team.City;
                 entity.State = team.State;
                 entity.YearFounded = team.YearFounded;
+                entity.LogoUrl = logoUrl;
             }
             else
             {
@@ -198,7 +200,8 @@ public sealed class NbaDataIngestionService(
                     Nickname = team.Nickname,
                     City = team.City,
                     State = team.State,
-                    YearFounded = team.YearFounded
+                    YearFounded = team.YearFounded,
+                    LogoUrl = logoUrl
                 });
             }
         }

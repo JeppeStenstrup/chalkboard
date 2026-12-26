@@ -37,8 +37,7 @@
     font-weight: 700;
     padding: 0.12rem 0.48rem;
     border-radius: 999px;
-    background: #eff6ff;
-    color: #1d4ed8;
+    background: var(--ec-accent-subtle); color: var(--ec-accent-text);
 }
 
 .cb-ff-mo-header {
@@ -75,7 +74,7 @@
 .cb-ff-track {
     flex: 1;
     height: 7px;
-    background: #f1f5f9;
+    background: var(--ec-bg-subtle);
     border-radius: 999px;
     overflow: hidden;
     display: flex;
@@ -86,7 +85,7 @@
 
 .cb-ff-bar { height: 100%; border-radius: 999px; }
 .cb-ff-bar.is-lead { background: #2563eb; }
-.cb-ff-bar.is-trail { background: #cbd5e1; }
+.cb-ff-bar.is-trail { background: var(--ec-bar-trail); }
 
 .cb-ff-val {
     font-size: 0.7rem;
@@ -141,4 +140,4 @@
 }
 
 .cb-ff-sep { margin: 0 0.15rem; opacity: 0.6; }
-.is-lead-txt { color: #0f172a; font-weight: 800; }
+.is-lead-txt { color: var(--ec-text-primary); font-weight: 800; }

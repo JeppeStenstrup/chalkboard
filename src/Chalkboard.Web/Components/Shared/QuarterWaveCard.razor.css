@@ -37,8 +37,7 @@
     font-weight: 700;
     padding: 0.14rem 0.48rem;
     border-radius: 999px;
-    background: #eff6ff;
-    color: #1d4ed8;
+    background: var(--ec-accent-subtle); color: var(--ec-accent-text);
 }
 
 .cb-qw-legend {
@@ -73,13 +72,13 @@
     width: 100%;
     height: auto;
     display: block;
-    background: #f8fafc;
+    background: var(--ec-bg-canvas);
     border: 1px solid var(--ec-border, #e2e8f0);
     border-radius: 8px;
 }
 
 .cb-qw-grid {
-    stroke: #e2e8f0;
+    stroke: var(--ec-border);
     stroke-width: 1;
     stroke-dasharray: 3 3;
 }
@@ -98,13 +97,13 @@
     font-variant-numeric: tabular-nums;
 }
 
-.cb-qw-val.is-fav { fill: #1e40af; }
+.cb-qw-val.is-fav { fill: var(--ec-accent-text); }
 .cb-qw-val.is-opp { fill: #b45309; }
 
 .cb-qw-qlabel {
     font-size: 10px;
     font-weight: 800;
-    fill: #475569;
+    fill: var(--ec-text-secondary);
 }
 
 .cb-qw-foot {

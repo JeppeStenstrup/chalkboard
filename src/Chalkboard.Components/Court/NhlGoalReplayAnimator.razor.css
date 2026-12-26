@@ -123,9 +123,9 @@
 }
 
 .cb-speed-pill.is-active {
-    background: #0f172a;
-    color: #fff;
-    border-color: #0f172a;
+    background: var(--ec-active-bg);
+    color: var(--ec-active-text);
+    border-color: var(--ec-active-border);
 }
 
 .cb-frame-scrubber {

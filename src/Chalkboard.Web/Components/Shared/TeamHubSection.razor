@@ -9,6 +9,7 @@
             <div class="cb-hub-header">
                 <div class="cb-hub-identity">
                     <div class="cb-hub-title-row">
+                        <TeamLogo Sport="SportKind.Nba" Abbreviation="@Hub.Abbreviation" Size="36" />
                         <h2 class="cb-hub-name">@Hub.FullName</h2>
                         <span class="cb-hub-abbr">@Hub.Abbreviation</span>
                         <span class="cb-hub-streak @(Hub.CurrentStreak.StartsWith('W') ? "is-win" : Hub.CurrentStreak.StartsWith('L') ? "is-loss" : "")"

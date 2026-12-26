@@ -1,0 +1,41 @@
+@implements IDisposable
+@using Chalkboard.Core.Common
+@using Chalkboard.Web.State
+@inject ThemeState ThemeState
+
+@if (!string.IsNullOrWhiteSpace(ResolvedUrl))
+{
+    <img src="@ResolvedUrl"
+         alt="@(string.IsNullOrWhiteSpace(Alt) ? $"{Abbreviation} logo" : Alt)"
+         width="@Size"
+         height="@Size"
+         class="cb-team-logo @Class"
+         loading="lazy"
+         decoding="async" />
+}
+
+@code {
+    [Parameter] public SportKind Sport { get; set; } = SportKind.Nba;
+    [Parameter] public string? Abbreviation { get; set; }
+    [Parameter] public int? TeamId { get; set; }
+    [Parameter] public string? LogoUrl { get; set; }
+    [Parameter] public string? LogoDarkUrl { get; set; }
+    [Parameter] public int Size { get; set; } = 24;
+    [Parameter] public string? Alt { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private string? ResolvedUrl =>
+        TeamLogoUrls.ForTeam(Sport, Abbreviation, ThemeState.IsDark, TeamId, LogoUrl, LogoDarkUrl);
+
+    protected override void OnInitialized()
+    {
+        ThemeState.OnChanged += HandleThemeChanged;
+    }
+
+    private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        ThemeState.OnChanged -= HandleThemeChanged;
+    }
+}

@@ -190,6 +190,7 @@
                     <div class="tonight-hero-matchup">
                         <div class="tonight-hero-team">
                             <div class="tonight-team-line">
+                                <TeamLogo Sport="@SportState.ActiveSport" Abbreviation="@favGame.AwayTeam" Size="32" />
                                 @if (favGame.AwayConferenceRank > 0) { <span class="tonight-seed">#@favGame.AwayConferenceRank</span> }
                                 <span class="tonight-abbr">@favGame.AwayTeam</span>
                                 <span class="tonight-rec">@favGame.AwayRecord</span>
@@ -222,6 +223,7 @@
                                 <span class="tonight-rec">@favGame.HomeRecord</span>
                                 <span class="tonight-abbr">@favGame.HomeTeam</span>
                                 @if (favGame.HomeConferenceRank > 0) { <span class="tonight-seed">#@favGame.HomeConferenceRank</span> }
+                                <TeamLogo Sport="@SportState.ActiveSport" Abbreviation="@favGame.HomeTeam" Size="32" />
                             </div>
                             <div class="tonight-dna-tagline">@favGame.Clash.HomeDna.SummaryTagline</div>
                             @if (favGame.HomeScore.HasValue)
@@ -279,6 +281,7 @@
                         <div class="trow-matchup">
                             <div class="trow-teams">
                                 <span class="trow-team">
+                                    <TeamLogo Sport="@SportState.ActiveSport" Abbreviation="@g.AwayTeam" Size="22" />
                                     @if (g.AwayConferenceRank > 0) { <span class="tonight-seed">#@g.AwayConferenceRank</span> }
                                     <strong>@g.AwayTeam</strong>
                                     <small>@g.AwayRecord</small>
@@ -288,6 +291,7 @@
                                 </span>
                                 <span class="trow-at">@@</span>
                                 <span class="trow-team">
+                                    <TeamLogo Sport="@SportState.ActiveSport" Abbreviation="@g.HomeTeam" Size="22" />
                                     @if (g.HomeConferenceRank > 0) { <span class="tonight-seed">#@g.HomeConferenceRank</span> }
                                     <strong>@g.HomeTeam</strong>
                                     <small>@g.HomeRecord</small>

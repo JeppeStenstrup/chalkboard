@@ -16,7 +16,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226182813_AddNhlFullMirrorDatasets";
+    public override string LastMigrationId => "20261226205727_AddTeamLogosAndThemePreference";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1382,6 +1382,14 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("L10Wins")
                     .HasColumnType("integer");
 
+                b.Property<string>("LogoDarkUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<string>("LogoUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
                 b.Property<int>("Losses")
                     .HasColumnType("integer");
 
@@ -2737,6 +2745,10 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)");
 
+                b.Property<string>("LogoUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
                 b.Property<string>("Nickname")
                     .IsRequired()
                     .HasMaxLength(64)
@@ -2837,6 +2849,13 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(8)
                     .HasColumnType("character varying(8)");
+
+                b.Property<string>("Theme")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("dark");
 
                 b.Property<string>("TimeZoneId")
                     .IsRequired()

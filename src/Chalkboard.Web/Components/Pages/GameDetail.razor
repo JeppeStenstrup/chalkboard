@@ -73,6 +73,7 @@ else if (HasHeroData)
     <section class="gdetail-hero">
         <div class="gdetail-hero-team">
             <div class="gdetail-abbr-row">
+                <TeamLogo Sport="@_activeSport" Abbreviation="@HeroAwayTeam" Size="38" />
                 @if (HeroAwayRank > 0) { <span class="gdetail-seed">#@HeroAwayRank</span> }
                 <a class="gdetail-abbr gdetail-team-link" href="@($"/teams/{HeroAwayTeam.ToLowerInvariant()}")" title="View @HeroAwayTeam roster">@HeroAwayTeam</a>
                 @if (!string.IsNullOrWhiteSpace(HeroAwayRecord)) { <span class="gdetail-rec">@HeroAwayRecord</span> }
@@ -117,6 +118,7 @@ else if (HasHeroData)
                 @if (!string.IsNullOrWhiteSpace(HeroHomeRecord)) { <span class="gdetail-rec">@HeroHomeRecord</span> }
                 <a class="gdetail-abbr gdetail-team-link" href="@($"/teams/{HeroHomeTeam.ToLowerInvariant()}")" title="View @HeroHomeTeam roster">@HeroHomeTeam</a>
                 @if (HeroHomeRank > 0) { <span class="gdetail-seed">#@HeroHomeRank</span> }
+                <TeamLogo Sport="@_activeSport" Abbreviation="@HeroHomeTeam" Size="38" />
             </div>
             @if (!string.IsNullOrWhiteSpace(HeroHomeFullName))
             {

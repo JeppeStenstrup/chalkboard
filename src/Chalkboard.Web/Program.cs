@@ -76,6 +76,7 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<CbToastService>();
 builder.Services.AddScoped<SportState>();
+builder.Services.AddScoped<ThemeState>();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 

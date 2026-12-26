@@ -67,6 +67,7 @@ else
                 <div class="nhl-pulse-head">
                     <div>
                         <div class="nhl-pulse-title-row">
+                            <TeamLogo Sport="SportKind.Nhl" Abbreviation="@pulse.TeamAbbreviation" Size="38" />
                             <a class="nhl-pulse-link" href="@($"/teams/{pulse.TeamAbbreviation.ToLowerInvariant()}")">@pulse.FullName</a>
                             @if (!string.IsNullOrWhiteSpace(pulse.CurrentStreak))
                             {

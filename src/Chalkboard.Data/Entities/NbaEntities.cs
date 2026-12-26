@@ -9,6 +9,7 @@ public sealed class TeamEntity
     public string City { get; set; } = string.Empty;
     public string State { get; set; } = string.Empty;
     public int? YearFounded { get; set; }
+    public string? LogoUrl { get; set; }
 }
 
 public sealed class PlayerEntity

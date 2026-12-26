@@ -11,12 +11,14 @@
 @using Chalkboard.Web.State
 @using Microsoft.AspNetCore.Http
 @inject SportState SportState
+@inject ThemeState ThemeState
 @inject IngestionOptions IngestionOptions
 @inject UserSettingsService SettingsService
 @inject FeatureFlagCache FeatureFlags
 @inject FeatureFlagService FeatureFlagService
 @inject NavigationManager Navigation
 
+<div class="cb-theme-root" data-theme="@ThemeState.ActiveTheme.ToCode()">
 <CbShell>
     <Sidebar>
         <div class="cb-brand">
@@ -157,6 +159,7 @@
         <CbToastContainer />
     </ChildContent>
 </CbShell>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
@@ -179,6 +182,7 @@
     protected override void OnInitialized()
     {
         SportState.OnChanged += HandleSportChanged;
+        ThemeState.OnChanged += HandleThemeChanged;
         FeatureFlags.OnChanged += HandleFeatureFlagsChanged;
         Navigation.LocationChanged += HandleLocationChanged;
     }
@@ -206,7 +210,9 @@
 
         var settingsRes = await SettingsService.GetSettingsAsync(_userId);
         var favSport = settingsRes.TryGetValue(out var settings) ? settings.FavoriteSport : SportKind.Nba;
+        var preferredTheme = settingsRes.TryGetValue(out var themeSettings) ? themeSettings.Theme : ThemeMode.Dark;
         SportState.InitializeForUser(_isAdmin, favSport);
+        ThemeState.InitializeForUser(preferredTheme);
         _preferencesReady = true;
     }
 
@@ -266,6 +272,7 @@
     }
 
     private void HandleSportChanged() => _ = InvokeAsync(StateHasChanged);
+    private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleFeatureFlagsChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
         _ = InvokeAsync(StateHasChanged);
@@ -273,6 +280,7 @@
     public void Dispose()
     {
         SportState.OnChanged -= HandleSportChanged;
+        ThemeState.OnChanged -= HandleThemeChanged;
         FeatureFlags.OnChanged -= HandleFeatureFlagsChanged;
         Navigation.LocationChanged -= HandleLocationChanged;
     }

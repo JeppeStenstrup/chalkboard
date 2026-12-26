@@ -21,6 +21,26 @@ body {
     background-color: var(--ec-bg-canvas);
     color: var(--ec-text-primary);
     -webkit-font-smoothing: antialiased;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+body:has(.cb-theme-root[data-theme="light"]) {
+    background-color: #f8fafc;
+    color: #0f172a;
+    color-scheme: light;
+}
+
+body:has(.cb-theme-root[data-theme="dark"]) {
+    background-color: #0b0f19;
+    color: #f8fafc;
+    color-scheme: dark;
+}
+
+.cb-theme-root {
+    min-height: 100vh;
+    background-color: var(--ec-bg-canvas);
+    color: var(--ec-text-primary);
+    transition: background-color 150ms ease, color 150ms ease;
 }
 
 a {

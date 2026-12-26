@@ -27,7 +27,8 @@ internal sealed record TeamRecord(
     [property: JsonPropertyName("nickname")] string Nickname,
     [property: JsonPropertyName("city")] string City,
     [property: JsonPropertyName("state")] string State,
-    [property: JsonPropertyName("year_founded")] int? YearFounded);
+    [property: JsonPropertyName("year_founded")] int? YearFounded,
+    [property: JsonPropertyName("logo_url")] string? LogoUrl = null);
 
 internal sealed record PlayersFile(
     [property: JsonPropertyName("season")] string Season,

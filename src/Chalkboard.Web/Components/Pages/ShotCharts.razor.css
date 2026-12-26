@@ -48,9 +48,9 @@
 }
 
 .cb-outcome-pill.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-outcome-pill.active.is-made {

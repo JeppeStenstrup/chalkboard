@@ -26,9 +26,9 @@
 }
 
 .cb-settings-tab.active {
-    background: #0f172a;
-    border-color: #0f172a;
-    color: #f8fafc;
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
 }
 
 .cb-settings-tab-meta {
@@ -179,4 +179,14 @@
     overflow-y: auto;
     white-space: pre-wrap;
     word-break: break-word;
+}
+
+.cb-settings-team-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.cb-settings-team-row .cb-native-select {
+    flex: 1;
 }

@@ -11,6 +11,7 @@
             <div class="nhl-hub-head">
                 <div>
                     <div class="nhl-hub-title-row">
+                        <TeamLogo Sport="SportKind.Nhl" Abbreviation="@Hub.Team.Abbreviation" LogoUrl="@Hub.Team.LogoUrl" LogoDarkUrl="@Hub.Team.LogoDarkUrl" Size="38" />
                         <h2 class="nhl-hub-name">@Hub.Team.FullName</h2>
                         <CbBadge Variant="CbVariant.Primary">@Hub.Team.Abbreviation</CbBadge>
                         @if (!string.IsNullOrWhiteSpace(Hub.Team.StreakCode))

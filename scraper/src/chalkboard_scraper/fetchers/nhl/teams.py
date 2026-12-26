@@ -110,6 +110,8 @@ def fetch_nhl_teams_and_players(
                 "streak_count": _int(row.get("streakCount")),
                 "conference_rank": _int(row.get("conferenceSequence"), idx),
                 "division_rank": _int(row.get("divisionSequence"), idx),
+                "logo_url": str(row.get("teamLogo") or "") or f"https://assets.nhle.com/logos/nhl/svg/{abbr}_light.svg",
+                "logo_dark_url": str(row.get("teamLogoDark") or "") or f"https://assets.nhle.com/logos/nhl/svg/{abbr}_dark.svg",
             }
         )
 
