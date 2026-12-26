@@ -1,0 +1,163 @@
+.evo-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ec-spacing-5, 1.25rem);
+    margin-top: var(--ec-spacing-4, 1rem);
+}
+
+.evo-shell .cb-native-select {
+    height: 34px;
+    padding: 0 0.7rem;
+    border-radius: var(--ec-radius-md, 8px);
+    border: 1px solid var(--ec-input-border, #cbd5e1);
+    background: var(--ec-input-bg, #ffffff);
+    color: var(--ec-text-primary, #0f172a);
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    font-weight: var(--ec-font-weight-medium, 500);
+    cursor: pointer;
+}
+
+.evo-muted {
+    color: var(--ec-text-muted, #64748b);
+    margin: 0;
+}
+
+.evo-shift-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.65rem;
+}
+
+.evo-shift-card {
+    text-align: left;
+    padding: 0.75rem 0.85rem;
+    border-radius: var(--ec-radius-md, 8px);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    background: var(--ec-bg-canvas, #f8fafc);
+    color: var(--ec-text-primary, #0f172a);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    transition: border-color var(--ec-transition), background-color var(--ec-transition);
+}
+
+.evo-shift-card:hover,
+.evo-shift-card.is-selected {
+    border-color: var(--ec-primary, #4f46e5);
+    background: var(--ec-primary-subtle, #eef2ff);
+}
+
+.evo-shift-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.95rem;
+}
+
+.evo-drift-pill {
+    font-size: 0.72rem;
+    font-weight: var(--ec-font-weight-bold, 700);
+    color: var(--ec-warning-text, #b45309);
+}
+
+.evo-shift-name {
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-secondary, #475569);
+}
+
+.evo-shift-axis {
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.evo-shift-dates {
+    font-size: 0.7rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.evo-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.evo-snap-row {
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: var(--ec-radius-md, 8px);
+    padding: 0.7rem 0.85rem;
+    background: var(--ec-bg-canvas, #f8fafc);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.evo-snap-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.evo-snap-tagline {
+    font-size: var(--ec-font-size-base, 0.875rem);
+    font-weight: var(--ec-font-weight-semibold, 600);
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.evo-snap-axes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.evo-axis-chip {
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    padding: 0.2rem 0.5rem;
+    border-radius: var(--ec-radius-sm, 6px);
+    background: var(--ec-bg-surface, #ffffff);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    color: var(--ec-text-secondary, #475569);
+}
+
+.evo-axis-chip strong {
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.evo-axis-chip small {
+    color: var(--ec-text-muted, #64748b);
+}
+
+.evo-ledger-table {
+    display: flex;
+    flex-direction: column;
+}
+
+.evo-ledger-head,
+.evo-ledger-row {
+    display: grid;
+    grid-template-columns: 105px 140px 145px 140px 1fr;
+    gap: 0.6rem;
+    align-items: center;
+    padding: 0.55rem 0.5rem;
+    border-bottom: 1px solid var(--ec-border-subtle, #f1f5f9);
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.evo-ledger-head {
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    font-weight: var(--ec-font-weight-bold, 700);
+    text-transform: uppercase;
+    color: var(--ec-text-muted, #64748b);
+    border-bottom-color: var(--ec-border, #e2e8f0);
+}
+
+.evo-ledger-row {
+    text-decoration: none;
+    transition: background-color var(--ec-transition);
+}
+
+.evo-ledger-row:hover {
+    background: var(--ec-bg-hover, #f8fafc);
+}

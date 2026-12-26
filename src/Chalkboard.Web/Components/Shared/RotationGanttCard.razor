@@ -4,26 +4,29 @@
 <div class="cb-rg-card">
     <div class="cb-rg-head">
         <div>
-            <span class="cb-rg-eyebrow">Rotation &amp; Stints</span>
+            <span class="cb-rg-eyebrow">Rotation &amp; Stints • <CbAbbr Term="@ActiveTeam" /></span>
             <h4 class="cb-rg-title">Minute-by-Minute Stint Timeline</h4>
         </div>
 
-        <div class="cb-rg-flip" role="tablist" aria-label="Team rotation toggle">
-            <button type="button"
-                    role="tab"
-                    aria-selected="@(!_showHome)"
-                    class="cb-rg-flip-btn @(!_showHome ? "active" : "")"
-                    @onclick="@(() => SwitchTeam(false))">
-                <CbAbbr Term="@AwayTeam" />
-            </button>
-            <button type="button"
-                    role="tab"
-                    aria-selected="@_showHome"
-                    class="cb-rg-flip-btn @(_showHome ? "active" : "")"
-                    @onclick="@(() => SwitchTeam(true))">
-                <CbAbbr Term="@HomeTeam" />
-            </button>
-        </div>
+        @if (!ForcedShowHome.HasValue)
+        {
+            <div class="cb-rg-flip" role="tablist" aria-label="Team rotation toggle">
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(!EffectiveShowHome)"
+                        class="cb-rg-flip-btn @(!EffectiveShowHome ? "active" : "")"
+                        @onclick="@(() => SwitchTeam(false))">
+                    <CbAbbr Term="@AwayTeam" />
+                </button>
+                <button type="button"
+                        role="tab"
+                        aria-selected="@EffectiveShowHome"
+                        class="cb-rg-flip-btn @(EffectiveShowHome ? "active" : "")"
+                        @onclick="@(() => SwitchTeam(true))">
+                    <CbAbbr Term="@HomeTeam" />
+                </button>
+            </div>
+        }
     </div>
 
     @if (ActiveRows.Count == 0)
@@ -45,7 +48,7 @@
             var polyPts = string.Join(" ", ScoreFlow.Points.Select(p =>
             {
                 var px = Math.Clamp(p.ElapsedSeconds / totalSec, 0.0, 1.0) * w;
-                var marginForTeam = _showHome ? p.HomeMargin : -p.HomeMargin;
+                var marginForTeam = EffectiveShowHome ? p.HomeMargin : -p.HomeMargin;
                 var py = zeroY - (marginForTeam / (double)maxMargin) * halfH;
                 return $"{Fmt(px)},{Fmt(py)}";
             }));
@@ -253,6 +256,7 @@
     [Parameter] public ScoreFlowRiverDto? ScoreFlow { get; set; }
     [Parameter] public string AwayTeam { get; set; } = string.Empty;
     [Parameter] public string HomeTeam { get; set; } = string.Empty;
+    [Parameter] public bool? ForcedShowHome { get; set; }
 
     private sealed record SelectedStintInfo(string PlayerKey, string PlayerName, int Index, PlayerStintDto Stint);
 
@@ -262,11 +266,12 @@
     private SelectedStintInfo? _selectedStint;
     private string? _selectedUnitLabel;
 
-    private string ActiveTeam => _showHome ? HomeTeam : AwayTeam;
+    private bool EffectiveShowHome => ForcedShowHome ?? _showHome;
+    private string ActiveTeam => EffectiveShowHome ? HomeTeam : AwayTeam;
     private IReadOnlyList<PlayerRotationRowDto> ActiveRows =>
-        _showHome ? Rotations.HomeRows : Rotations.AwayRows;
+        EffectiveShowHome ? Rotations.HomeRows : Rotations.AwayRows;
     private TeamRotationSummaryDto ActiveSummary =>
-        _showHome ? Rotations.HomeSummary : Rotations.AwaySummary;
+        EffectiveShowHome ? Rotations.HomeSummary : Rotations.AwaySummary;
 
     private void SwitchTeam(bool showHome)
     {

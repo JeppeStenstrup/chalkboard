@@ -33,7 +33,9 @@ public sealed record TonightSlateGameItemDto(
     string? Broadcaster,
     bool InvolvesFavoriteTeam,
     MatchupDnaClashDto Clash,
-    PostGameAutopsyDto? Autopsy);
+    PostGameAutopsyDto? Autopsy,
+    int AwayConferenceRank = 0,
+    int HomeConferenceRank = 0);
 
 public sealed record TonightSlateDto(
     SportKind Sport,
@@ -70,7 +72,9 @@ public sealed record UnifiedGameDetailDto(
     string? ArenaName,
     string? Broadcaster,
     MatchupDnaClashDto Clash,
-    PostGameAutopsyDto? Autopsy);
+    PostGameAutopsyDto? Autopsy,
+    int AwayConferenceRank = 0,
+    int HomeConferenceRank = 0);
 
 public sealed record TeamDnaEvolutionPointDto(
     string SnapshotDate,
@@ -295,8 +299,7 @@ public sealed class TeamDnaService(
             .Where(g => string.IsNullOrEmpty(season) || g.Season == season)
             .Select(g => g.GameDate)
             .Distinct()
-            .OrderByDescending(d => d)
-            .Take(45)
+            .OrderBy(d => d)
             .ToListAsync(cancellationToken);
 
         var gameDates = await dbContext.Games
@@ -304,18 +307,17 @@ public sealed class TeamDnaService(
             .Where(g => string.IsNullOrEmpty(season) || g.Season == season)
             .Select(g => g.GameDate)
             .Distinct()
-            .OrderByDescending(d => d)
-            .Take(30)
+            .OrderBy(d => d)
             .ToListAsync(cancellationToken);
 
         var availableDates = scheduledDates.Concat(gameDates)
             .Where(d => !string.IsNullOrWhiteSpace(d))
             .Distinct(StringComparer.Ordinal)
             .OrderByDescending(d => d, StringComparer.Ordinal)
-            .Take(45)
             .ToList();
 
-        var selectedDate = ResolveTargetDate(dateOverride, availableDates, scheduledDates);
+        var localToday = GetLocalTodayDateString();
+        var selectedDate = ResolveTargetDate(dateOverride, localToday, availableDates, scheduledDates);
         if (string.IsNullOrEmpty(selectedDate))
         {
             return Result.Success(new TonightSlateDto(
@@ -410,6 +412,10 @@ public sealed class TeamDnaService(
             autopsy = await BuildAndGradeNbaAutopsyAsync(gameId, gameDate, awayAbbr, homeAbbr, game.AwayScore.Value, game.HomeScore.Value, clash, cancellationToken);
         }
 
+        var confRanks = ComputeNbaConferenceRanks(rawInputs.Values);
+        confRanks.TryGetValue(awayAbbr, out var awayRank);
+        confRanks.TryGetValue(homeAbbr, out var homeRank);
+
         return Result.Success(new UnifiedGameDetailDto(
             GameId: gameId,
             Sport: SportKind.Nba,
@@ -436,7 +442,9 @@ public sealed class TeamDnaService(
             ArenaName: sched?.ArenaName,
             Broadcaster: sched?.Broadcaster,
             Clash: clash,
-            Autopsy: autopsy));
+            Autopsy: autopsy,
+            AwayConferenceRank: awayRank,
+            HomeConferenceRank: homeRank));
     }
 
     private async Task<TonightSlateGameItemDto?> BuildNbaSlateItemAsync(
@@ -461,6 +469,10 @@ public sealed class TeamDnaService(
         {
             autopsy = await BuildAndGradeNbaAutopsyAsync(gameId, gameDate, awayAbbr, homeAbbr, awayScore.Value, homeScore.Value, clash, cancellationToken);
         }
+
+        var confRanks = ComputeNbaConferenceRanks(rawInputs.Values);
+        confRanks.TryGetValue(awayAbbr, out var awayRank);
+        confRanks.TryGetValue(homeAbbr, out var homeRank);
 
         return new TonightSlateGameItemDto(
             GameId: gameId,
@@ -488,7 +500,9 @@ public sealed class TeamDnaService(
             InvolvesFavoriteTeam: string.Equals(awayAbbr, favAbbr, StringComparison.OrdinalIgnoreCase)
                                   || string.Equals(homeAbbr, favAbbr, StringComparison.OrdinalIgnoreCase),
             Clash: clash,
-            Autopsy: autopsy);
+            Autopsy: autopsy,
+            AwayConferenceRank: awayRank,
+            HomeConferenceRank: homeRank);
     }
 
     private async Task<(Dictionary<string, NbaTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildAndSnapshotNbaLeagueDnaAsync(
@@ -549,6 +563,10 @@ public sealed class TeamDnaService(
             .GroupBy(x => x.Team)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.GameDate).ToList());
 
+        var gamesById = teamGames
+            .GroupBy(x => x.GameId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
         var targetDt = DateOnly.TryParse(targetDate, out var parsedDt) ? parsedDt : DateOnly.FromDateTime(DateTime.UtcNow);
         var rawList = new List<NbaTeamDnaRawInput>();
 
@@ -596,15 +614,45 @@ public sealed class TeamDnaService(
                 })
                 .ToList();
 
-            // Compute fallback metrics from game logs if team_dna.json hasn't been scraped yet
+            // Compute real fallback metrics from team + opponent game logs when team_dna.json isn't scraped yet
             var totalFga = tGames.Sum(g => g.Fga);
+            var totalFta = tGames.Sum(g => g.Fta);
+            var totalTov = tGames.Sum(g => g.Tov);
+            var totalOreb = tGames.Sum(g => g.Oreb);
+            var totalDreb = tGames.Sum(g => g.Dreb);
+            var totalPoss = tGames.Count > 0
+                ? tGames.Sum(g => g.Fga + 0.44 * g.Fta - g.Oreb + g.Tov)
+                : 0.0;
+
+            var fallbackPace = tGames.Count > 0 ? totalPoss / tGames.Count : 99.0;
             var fallbackEfg = totalFga > 0 ? (tGames.Sum(g => g.Fgm) + 0.5 * tGames.Sum(g => g.Fg3m)) / totalFga * 100.0 : 54.0;
             var fallback3aRate = totalFga > 0 ? (double)tGames.Sum(g => g.Fg3a) / totalFga * 100.0 : 38.0;
             var totalFg3a = tGames.Sum(g => g.Fg3a);
             var fallback3Pct = totalFg3a > 0 ? (double)tGames.Sum(g => g.Fg3m) / totalFg3a * 100.0 : 36.0;
-            var fallbackFtRate = totalFga > 0 ? (double)tGames.Sum(g => g.Fta) / totalFga * 100.0 : 25.0;
+            var fallbackFtRate = totalFga > 0 ? (double)totalFta / totalFga * 100.0 : 25.0;
             var fallbackAstPct = tGames.Sum(g => g.Fgm) > 0 ? (double)tGames.Sum(g => g.Ast) / tGames.Sum(g => g.Fgm) * 100.0 : 62.0;
+            var fallbackTovPct = totalPoss > 0 ? totalTov / totalPoss * 100.0 : 13.5;
             var fallbackNet = tGames.Count > 0 ? tGames.Average(g => g.PlusMinus) : 0.0;
+
+            // Match opponent box-score totals by GameId for real defensive fallback stats
+            var oppGames = tGames
+                .Select(g => gamesById.TryGetValue(g.GameId, out var pair)
+                    ? pair.FirstOrDefault(x => !string.Equals(x.Team, abbr, StringComparison.OrdinalIgnoreCase))
+                    : null)
+                .Where(x => x is not null)
+                .ToList();
+
+            var oppFga = oppGames.Sum(x => x!.Fga);
+            var oppFg3a = oppGames.Sum(x => x!.Fg3a);
+            var oppDreb = oppGames.Sum(x => x!.Dreb);
+            var oppOreb = oppGames.Sum(x => x!.Oreb);
+            var fallbackOrebPct = (totalOreb + oppDreb) > 0 ? (double)totalOreb / (totalOreb + oppDreb) * 100.0 : 28.0;
+            var fallbackDrebPct = (totalDreb + oppOreb) > 0 ? (double)totalDreb / (totalDreb + oppOreb) * 100.0 : 72.0;
+            var fallbackOppEfg = oppFga > 0 ? (oppGames.Sum(x => x!.Fgm) + 0.5 * oppGames.Sum(x => x!.Fg3m)) / oppFga * 100.0 : 54.0;
+            var fallbackOpp3aRate = oppFga > 0 ? (double)oppFg3a / oppFga * 100.0 : 38.0;
+            var fallbackOpp3Pct = oppFg3a > 0 ? (double)oppGames.Sum(x => x!.Fg3m) / oppFg3a * 100.0 : 36.0;
+            var fallbackOppFtRate = oppFga > 0 ? (double)oppGames.Sum(x => x!.Fta) / oppFga * 100.0 : 25.0;
+            var fallbackOppTovPg = oppGames.Count > 0 ? (double)oppGames.Sum(x => x!.Tov) / oppGames.Count : 14.0;
 
             rawList.Add(new NbaTeamDnaRawInput(
                 TeamAbbreviation: abbr,
@@ -615,24 +663,24 @@ public sealed class TeamDnaService(
                 OffRating: stat?.OffRating ?? (113.5 + fallbackNet * 0.5),
                 DefRating: stat?.DefRating ?? (113.5 - fallbackNet * 0.5),
                 NetRating: stat?.NetRating ?? fallbackNet,
-                Pace: stat?.Pace ?? 99.0,
+                Pace: stat?.Pace ?? fallbackPace,
                 EfgPct: stat?.EfgPct ?? fallbackEfg,
                 Fg3aRatePct: stat?.Fg3aRatePct ?? fallback3aRate,
                 Fg3Pct: stat?.Fg3Pct ?? fallback3Pct,
                 FtRatePct: stat?.FtRatePct ?? fallbackFtRate,
-                OrebPct: stat?.OrebPct ?? 28.0,
-                DrebPct: stat?.DrebPct ?? 72.0,
-                TovPct: stat?.TovPct ?? 13.5,
+                OrebPct: stat?.OrebPct ?? fallbackOrebPct,
+                DrebPct: stat?.DrebPct ?? fallbackDrebPct,
+                TovPct: stat?.TovPct ?? fallbackTovPct,
                 AstPct: stat?.AstPct ?? fallbackAstPct,
-                OppEfgPct: stat?.OppEfgPct ?? 54.0,
-                OppFg3aRatePct: stat?.OppFg3aRatePct ?? 38.0,
-                OppFg3Pct: stat?.OppFg3Pct ?? 36.0,
-                OppFtRatePct: stat?.OppFtRatePct ?? 25.0,
-                OppTovPerGame: stat?.OppTovPerGame ?? 14.0,
-                OffRimFreqPct: stat?.OffRimFreqPct ?? 29.0,
-                OffRimFgPct: stat?.OffRimFgPct ?? 65.0,
-                OppRimFreqPct: stat?.OppRimFreqPct ?? 29.0,
-                OppRimFgPct: stat?.OppRimFgPct ?? 65.0,
+                OppEfgPct: stat?.OppEfgPct ?? fallbackOppEfg,
+                OppFg3aRatePct: stat?.OppFg3aRatePct ?? fallbackOpp3aRate,
+                OppFg3Pct: stat?.OppFg3Pct ?? fallbackOpp3Pct,
+                OppFtRatePct: stat?.OppFtRatePct ?? fallbackOppFtRate,
+                OppTovPerGame: stat?.OppTovPerGame ?? fallbackOppTovPg,
+                OffRimFreqPct: stat?.OffRimFreqPct,
+                OffRimFgPct: stat?.OffRimFgPct,
+                OppRimFreqPct: stat?.OppRimFreqPct,
+                OppRimFgPct: stat?.OppRimFgPct,
                 Last10PointDiff: l10Diff,
                 Last10Wins: l10Wins,
                 Last10Losses: l10Losses,
@@ -707,12 +755,12 @@ public sealed class TeamDnaService(
         {
             var awayExp3 = fallbackClash.AwayDna.Axes.FirstOrDefault(a => a.Key == "three_acc")?.FormattedActive ?? "—";
             var homeExp3 = fallbackClash.HomeDna.Axes.FirstOrDefault(a => a.Key == "three_acc")?.FormattedActive ?? "—";
-            comparisons.Add(new("3PT%", awayExp3, $"{actual.AwayFg3Pct:0.1}%", homeExp3, $"{actual.HomeFg3Pct:0.1}%",
+            comparisons.Add(new("3PT%", awayExp3, $"{actual.AwayFg3Pct:0.0}%", homeExp3, $"{actual.HomeFg3Pct:0.0}%",
                 actual.HomeFg3Pct >= actual.AwayFg3Pct ? $"{homeAbbr} edge" : $"{awayAbbr} edge"));
         }
         if (actual.AwayEfgPct.HasValue && actual.HomeEfgPct.HasValue)
         {
-            comparisons.Add(new("eFG%", "—", $"{actual.AwayEfgPct:0.1}%", "—", $"{actual.HomeEfgPct:0.1}%",
+            comparisons.Add(new("eFG%", "—", $"{actual.AwayEfgPct:0.0}%", "—", $"{actual.HomeEfgPct:0.0}%",
                 actual.HomeEfgPct >= actual.AwayEfgPct ? $"{homeAbbr} edge" : $"{awayAbbr} edge"));
         }
         if (actual.AwayTov.HasValue && actual.HomeTov.HasValue)
@@ -754,7 +802,6 @@ public sealed class TeamDnaService(
             .Select(g => g.GameDate)
             .Distinct()
             .OrderByDescending(d => d)
-            .Take(45)
             .ToListAsync(cancellationToken);
 
         var upcomingDates = await dbContext.NhlGames
@@ -765,7 +812,8 @@ public sealed class TeamDnaService(
             .OrderBy(d => d)
             .ToListAsync(cancellationToken);
 
-        var selectedDate = ResolveTargetDate(dateOverride, availableDates, upcomingDates);
+        var localToday = GetLocalTodayDateString();
+        var selectedDate = ResolveTargetDate(dateOverride, localToday, availableDates, upcomingDates);
         if (string.IsNullOrEmpty(selectedDate))
         {
             return Result.Success(new TonightSlateDto(
@@ -781,6 +829,10 @@ public sealed class TeamDnaService(
             .OrderBy(g => g.GameTimeUtc ?? g.GameDate)
             .ThenBy(g => g.GameId)
             .ToListAsync(cancellationToken);
+
+        var nhlTeamsByAbbr = await dbContext.NhlTeams
+            .AsNoTracking()
+            .ToDictionaryAsync(t => t.Abbreviation.ToUpperInvariant(), StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         var items = new List<TonightSlateGameItemDto>();
         foreach (var g in gamesOnDate)
@@ -801,6 +853,9 @@ public sealed class TeamDnaService(
             {
                 autopsy = await BuildAndGradeNhlAutopsyAsync(g, clash, cancellationToken);
             }
+
+            nhlTeamsByAbbr.TryGetValue(awayAbbr, out var awayEnt);
+            nhlTeamsByAbbr.TryGetValue(homeAbbr, out var homeEnt);
 
             items.Add(new TonightSlateGameItemDto(
                 GameId: g.GameId,
@@ -828,7 +883,9 @@ public sealed class TeamDnaService(
                 InvolvesFavoriteTeam: string.Equals(awayAbbr, favAbbr, StringComparison.OrdinalIgnoreCase)
                                       || string.Equals(homeAbbr, favAbbr, StringComparison.OrdinalIgnoreCase),
                 Clash: clash,
-                Autopsy: autopsy));
+                Autopsy: autopsy,
+                AwayConferenceRank: awayEnt?.ConferenceRank ?? 0,
+                HomeConferenceRank: homeEnt?.ConferenceRank ?? 0));
         }
 
         return Result.Success(new TonightSlateDto(
@@ -863,6 +920,9 @@ public sealed class TeamDnaService(
             autopsy = await BuildAndGradeNhlAutopsyAsync(g, clash, cancellationToken);
         }
 
+        var nhlAway = await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == awayAbbr, cancellationToken);
+        var nhlHome = await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == homeAbbr, cancellationToken);
+
         return Result.Success(new UnifiedGameDetailDto(
             GameId: g.GameId,
             Sport: SportKind.Nhl,
@@ -889,7 +949,9 @@ public sealed class TeamDnaService(
             ArenaName: g.ArenaName,
             Broadcaster: g.Broadcaster,
             Clash: clash,
-            Autopsy: autopsy));
+            Autopsy: autopsy,
+            AwayConferenceRank: nhlAway?.ConferenceRank ?? 0,
+            HomeConferenceRank: nhlHome?.ConferenceRank ?? 0));
     }
 
     private async Task<(Dictionary<string, NhlTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildAndSnapshotNhlLeagueDnaAsync(
@@ -1211,24 +1273,49 @@ public sealed class TeamDnaService(
     private async Task<string> ResolveLatestNhlSeasonAsync(CancellationToken cancellationToken) =>
         await dbContext.NhlGames.AsNoTracking().OrderByDescending(g => g.Season).Select(g => g.Season).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
 
+    private string GetLocalTodayDateString()
+    {
+        var tz = GameTimeFormatter.ResolveTimeZone(preferences.TimeZoneId);
+        return TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz)
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
     private static string ResolveTargetDate(
         string? dateOverride,
+        string localToday,
         IReadOnlyList<string> availableDates,
         IReadOnlyList<string> upcomingDates)
     {
         if (!string.IsNullOrWhiteSpace(dateOverride))
             return dateOverride.Trim();
 
-        var today = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        if (availableDates.Contains(today, StringComparer.Ordinal))
-            return today;
+        if (availableDates.Contains(localToday, StringComparer.Ordinal))
+            return localToday;
 
         var nextUpcoming = upcomingDates
-            .Where(d => string.Compare(d, today, StringComparison.Ordinal) >= 0)
+            .Where(d => string.Compare(d, localToday, StringComparison.Ordinal) >= 0)
             .OrderBy(d => d, StringComparer.Ordinal)
             .FirstOrDefault();
 
-        return nextUpcoming ?? availableDates.FirstOrDefault() ?? today;
+        return nextUpcoming ?? availableDates.FirstOrDefault() ?? localToday;
+    }
+
+    private static Dictionary<string, int> ComputeNbaConferenceRanks(IEnumerable<NbaTeamDnaRawInput> teams)
+    {
+        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var confGroup in teams.GroupBy(t => NbaConferenceCatalog.GetAlignment(t.TeamAbbreviation).Conference))
+        {
+            var ordered = confGroup
+                .OrderByDescending(t => t.GamesPlayed > 0 ? (double)t.Wins / t.GamesPlayed : 0.0)
+                .ThenByDescending(t => t.NetRating)
+                .ThenByDescending(t => t.Wins)
+                .ToList();
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                map[ordered[i].TeamAbbreviation] = i + 1;
+            }
+        }
+        return map;
     }
 
     private static double StdDev(IReadOnlyList<double> values)

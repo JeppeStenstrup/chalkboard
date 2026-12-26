@@ -3,53 +3,83 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: flex-end;
-    gap: 1rem;
-    margin-bottom: 1.25rem;
+    gap: var(--ec-spacing-4, 1rem);
+    margin: var(--ec-spacing-4, 1rem) 0 var(--ec-spacing-5, 1.25rem);
 }
 
 .tonight-date-label {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: var(--cb-text-muted, #94a3b8);
+    gap: 0.35rem;
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    font-weight: var(--ec-font-weight-bold, 700);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.tonight-date-row {
+    display: flex;
+    align-items: center;
+    gap: var(--ec-spacing-2, 0.5rem);
+    flex-wrap: wrap;
+}
+
+.tonight-date-label .cb-native-date {
+    height: 32px;
+    padding: 0 0.65rem;
+    border-radius: var(--ec-radius-md, 8px);
+    border: 1px solid var(--ec-input-border, #cbd5e1);
+    background: var(--ec-input-bg, #ffffff);
+    color: var(--ec-text-primary, #0f172a);
+    font-family: var(--ec-font-family);
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    font-weight: var(--ec-font-weight-semibold, 600);
+    cursor: pointer;
+    box-shadow: var(--ec-shadow-xs);
+}
+
+.tonight-date-label .cb-native-date:hover {
+    border-color: var(--ec-input-border-hover, #94a3b8);
 }
 
 .tonight-layout-toggle {
     display: flex;
-    gap: 0.45rem;
+    gap: var(--ec-spacing-2, 0.5rem);
 }
 
 .tonight-section-label {
-    font-size: 0.78rem;
-    font-weight: 800;
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    font-weight: var(--ec-font-weight-bold, 700);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--cb-text-muted, #94a3b8);
-    margin: 0 0 0.65rem;
+    letter-spacing: 0.05em;
+    color: var(--ec-text-muted, #64748b);
+    margin: 0 0 var(--ec-spacing-3, 0.75rem);
 }
 
 .tonight-spotlight {
-    margin-bottom: 1.5rem;
+    margin-bottom: var(--ec-spacing-6, 1.5rem);
 }
 
 .tonight-hero-card {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
-    padding: 1.15rem 1.25rem;
-    border-radius: 12px;
-    border: 1px solid rgba(245, 158, 11, 0.55);
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.09), rgba(56, 189, 248, 0.06));
-    color: inherit;
+    gap: var(--ec-spacing-4, 1rem);
+    padding: var(--ec-spacing-5, 1.25rem);
+    border-radius: var(--ec-radius-lg, 12px);
+    border: 1px solid var(--ec-warning-border, #fde68a);
+    border-left: 4px solid var(--ec-warning, #d97706);
+    background: var(--ec-bg-surface, #ffffff);
+    box-shadow: var(--ec-shadow-sm);
+    color: var(--ec-text-primary, #0f172a);
     text-decoration: none;
-    transition: transform 0.14s ease, border-color 0.14s ease;
+    transition: transform var(--ec-transition), box-shadow var(--ec-transition), border-color var(--ec-transition);
 }
 
 .tonight-hero-card:hover {
     transform: translateY(-2px);
-    border-color: #f59e0b;
+    box-shadow: var(--ec-shadow-md);
+    border-color: var(--ec-warning, #d97706);
 }
 
 .tonight-hero-top {
@@ -57,37 +87,38 @@
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: var(--ec-spacing-2, 0.5rem);
 }
 
 .tonight-hero-time,
 .tonight-hero-badges {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--ec-spacing-2, 0.5rem);
 }
 
 .tonight-clock {
-    font-weight: 700;
-    font-size: 0.88rem;
+    font-weight: var(--ec-font-weight-bold, 700);
+    font-size: var(--ec-font-size-base, 0.875rem);
+    color: var(--ec-text-primary, #0f172a);
 }
 
 .tonight-tv {
-    font-size: 0.78rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .tonight-open-cta {
-    font-size: 0.82rem;
-    font-weight: 700;
-    color: #38bdf8;
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    font-weight: var(--ec-font-weight-bold, 700);
+    color: var(--ec-primary, #4f46e5);
 }
 
 .tonight-hero-matchup {
     display: grid;
     grid-template-columns: 1fr 220px 1fr;
     align-items: center;
-    gap: 1rem;
+    gap: var(--ec-spacing-4, 1rem);
 }
 
 .tonight-hero-team {
@@ -111,25 +142,40 @@
 }
 
 .tonight-abbr {
-    font-size: 1.55rem;
-    font-weight: 900;
-    letter-spacing: 0.02em;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.tonight-seed {
+    font-size: 0.7rem;
+    font-weight: var(--ec-font-weight-bold, 700);
+    font-variant-numeric: tabular-nums;
+    color: var(--ec-text-muted, #64748b);
+    background: var(--ec-bg-subtle, #f1f5f9);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: var(--ec-radius-sm, 6px);
+    padding: 0.05rem 0.35rem;
+    line-height: 1.3;
 }
 
 .tonight-rec {
-    font-size: 0.85rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    font-weight: var(--ec-font-weight-medium, 500);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .tonight-dna-tagline {
-    font-size: 0.8rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-secondary, #475569);
 }
 
 .tonight-hero-score {
-    font-size: 1.8rem;
-    font-weight: 900;
+    font-size: 1.75rem;
+    font-weight: 800;
     font-variant-numeric: tabular-nums;
+    color: var(--ec-primary, #4f46e5);
 }
 
 .tonight-hero-center {
@@ -140,15 +186,20 @@
 }
 
 .tonight-vs {
-    font-size: 0.85rem;
-    font-weight: 800;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    font-weight: var(--ec-font-weight-bold, 700);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .tonight-prob-pill {
-    font-size: 0.86rem;
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    color: var(--ec-text-primary, #0f172a);
     display: flex;
     gap: 0.3rem;
+}
+
+.tonight-prob-pill span {
+    color: var(--ec-text-muted, #64748b);
 }
 
 .tonight-mini-bar,
@@ -156,48 +207,55 @@
     display: flex;
     width: 100%;
     height: 7px;
-    border-radius: 999px;
+    border-radius: var(--ec-radius-full, 9999px);
     overflow: hidden;
-    background: rgba(148, 163, 184, 0.2);
+    background: var(--ec-bg-subtle, #f1f5f9);
 }
 
 .tonight-mini-bar .away,
-.trow-mini-bar .away { background: #f59e0b; }
+.trow-mini-bar .away { background: var(--ec-warning, #d97706); }
 
 .tonight-mini-bar .home,
-.trow-mini-bar .home { background: #38bdf8; }
+.trow-mini-bar .home { background: var(--ec-primary, #4f46e5); }
 
 .tonight-hero-alerts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 0.55rem;
+    gap: var(--ec-spacing-2, 0.5rem);
 }
 
 .tonight-alert-chip {
-    font-size: 0.78rem;
-    padding: 0.45rem 0.65rem;
-    border-radius: 7px;
-    background: rgba(15, 23, 42, 0.35);
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    line-height: 1.35;
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--ec-radius-md, 8px);
+    background: var(--ec-bg-subtle, #f1f5f9);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    color: var(--ec-text-secondary, #475569);
+    line-height: 1.4;
+}
+
+.tonight-alert-chip strong {
+    color: var(--ec-text-primary, #0f172a);
 }
 
 .tonight-flag {
     font-size: 0.68rem;
-    font-weight: 800;
-    padding: 0.1rem 0.38rem;
-    border-radius: 4px;
+    font-weight: var(--ec-font-weight-bold, 700);
+    padding: 0.12rem 0.42rem;
+    border-radius: var(--ec-radius-sm, 6px);
     letter-spacing: 0.03em;
 }
 
 .tonight-flag.b2b {
-    background: rgba(245, 158, 11, 0.2);
-    color: #fbbf24;
+    background: var(--ec-warning-subtle, #fffbeb);
+    border: 1px solid var(--ec-warning-border, #fde68a);
+    color: var(--ec-warning-text, #b45309);
 }
 
 .tonight-flag.inj {
-    background: rgba(239, 68, 68, 0.2);
-    color: #f87171;
+    background: var(--ec-danger-subtle, #fef2f2);
+    border: 1px solid var(--ec-danger-border, #fecaca);
+    color: var(--ec-danger, #dc2626);
 }
 
 .tonight-slate-list {
@@ -208,26 +266,29 @@
 
 .tonight-game-row {
     display: grid;
-    grid-template-columns: 105px 1fr 165px;
+    grid-template-columns: 110px 1fr 175px;
     align-items: center;
-    gap: 1rem;
-    padding: 0.85rem 1rem;
-    border-radius: 10px;
-    border: 1px solid var(--cb-border, rgba(148, 163, 184, 0.22));
-    background: rgba(15, 23, 42, 0.25);
-    color: inherit;
+    gap: var(--ec-spacing-4, 1rem);
+    padding: 0.9rem 1.1rem;
+    border-radius: var(--ec-radius-lg, 12px);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    background: var(--ec-bg-surface, #ffffff);
+    box-shadow: var(--ec-shadow-xs);
+    color: var(--ec-text-primary, #0f172a);
     text-decoration: none;
-    transition: transform 0.12s ease, border-color 0.12s ease;
+    transition: transform var(--ec-transition), border-color var(--ec-transition), box-shadow var(--ec-transition);
 }
 
 .tonight-game-row:hover {
     transform: translateY(-1px);
-    border-color: #38bdf8;
+    border-color: var(--ec-primary-border, #c7d2fe);
+    box-shadow: var(--ec-shadow-sm);
+    background: var(--ec-bg-hover, #f8fafc);
 }
 
 .tonight-game-row.is-favorite {
-    border-left: 4px solid #f59e0b;
-    background: rgba(245, 158, 11, 0.07);
+    border-left: 4px solid var(--ec-warning, #d97706);
+    background: var(--ec-warning-subtle, #fffbeb);
 }
 
 .trow-time {
@@ -237,30 +298,31 @@
 }
 
 .trow-clock {
-    font-weight: 700;
-    font-size: 0.84rem;
+    font-weight: var(--ec-font-weight-bold, 700);
+    font-size: var(--ec-font-size-sm, 0.8125rem);
     font-variant-numeric: tabular-nums;
+    color: var(--ec-text-primary, #0f172a);
 }
 
 .trow-status {
     font-size: 0.72rem;
-    font-weight: 800;
+    font-weight: var(--ec-font-weight-bold, 700);
     letter-spacing: 0.05em;
 }
 
-.trow-status.final { color: #22c55e; }
-.trow-status.live { color: #ef4444; }
+.trow-status.final { color: var(--ec-success, #059669); }
+.trow-status.live { color: var(--ec-danger, #dc2626); }
 
 .trow-fav-star {
     font-size: 0.7rem;
-    font-weight: 800;
-    color: #fbbf24;
+    font-weight: var(--ec-font-weight-bold, 700);
+    color: var(--ec-warning-text, #b45309);
 }
 
 .trow-matchup {
     display: flex;
     flex-direction: column;
-    gap: 0.28rem;
+    gap: 0.3rem;
 }
 
 .trow-teams {
@@ -275,72 +337,79 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    color: var(--ec-text-primary, #0f172a);
 }
 
 .trow-team small {
-    font-size: 0.78rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .trow-score {
-    font-weight: 900;
+    font-weight: 800;
     font-variant-numeric: tabular-nums;
-    color: #38bdf8;
+    color: var(--ec-primary, #4f46e5);
 }
 
 .trow-at {
-    font-size: 0.78rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .trow-dna {
-    font-size: 0.76rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-muted, #64748b);
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
 }
 
 .trow-alert {
-    font-size: 0.76rem;
-    color: #e2e8f0;
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-secondary, #475569);
+    line-height: 1.4;
+}
+
+.trow-alert strong {
+    color: var(--ec-text-primary, #0f172a);
 }
 
 .trow-pred {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 0.28rem;
+    gap: 0.3rem;
 }
 
 .trow-prob {
     display: flex;
     gap: 0.35rem;
     align-items: baseline;
-    font-size: 0.84rem;
+    font-size: var(--ec-font-size-sm, 0.8125rem);
     font-variant-numeric: tabular-nums;
+    color: var(--ec-text-primary, #0f172a);
 }
 
 .trow-prob small {
-    color: var(--cb-text-muted, #94a3b8);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .trow-vol {
     font-size: 0.72rem;
-    color: var(--cb-text-muted, #94a3b8);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .trow-verdict {
     font-size: 0.72rem;
-    font-weight: 800;
+    font-weight: var(--ec-font-weight-bold, 700);
 }
 
-.trow-verdict.held { color: #22c55e; }
-.trow-verdict.upset { color: #fbbf24; }
-.trow-verdict.flip { color: #38bdf8; }
+.trow-verdict.held { color: var(--ec-success, #059669); }
+.trow-verdict.upset { color: var(--ec-warning-text, #b45309); }
+.trow-verdict.flip { color: var(--ec-primary, #4f46e5); }
 
 .tonight-muted {
-    color: var(--cb-text-muted, #94a3b8);
+    color: var(--ec-text-muted, #64748b);
     margin: 0;
 }
 

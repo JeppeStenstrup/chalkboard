@@ -1,0 +1,231 @@
+@page "/dna-evolution"
+@using Chalkboard.Core.Common
+@using Chalkboard.Core.Dna
+@using Chalkboard.Data
+@using Chalkboard.Data.Dna
+@using Chalkboard.Web.State
+@inject TeamDnaService DnaService
+@inject ChalkboardPreferences Preferences
+@inject SportState SportState
+
+<PageTitle>DNA Evolution &amp; Prediction Ledger — Chalkboard (@SportState.ActiveSport.DisplayName())</PageTitle>
+
+<CbPageHeader Title="@($"{SportState.ActiveSport.DisplayName()} — DNA Evolution & Prediction Ledger")"
+              Subtitle="Track how team identities drift across the season (trades, injuries, scheme changes) and audit frozen pre-game predictions.">
+    <Badges>
+        <CbBadge Variant="CbVariant.Primary">@SportState.ActiveSport.DisplayName()</CbBadge>
+        @if (_ledger is not null)
+        {
+            <CbBadge Variant="CbVariant.Success">@($"{_ledger.AccuracyPct:0.0}%") Accuracy (@_ledger.CorrectCount/@_ledger.GradedCount)</CbBadge>
+            <CbBadge Variant="CbVariant.Warning">@_ledger.UpsetCount Upsets</CbBadge>
+        }
+    </Badges>
+</CbPageHeader>
+
+@if (_loading)
+{
+    <CbCard><CbCardBody><p class="evo-muted">Loading historical DNA snapshots and prediction ledger...</p></CbCardBody></CbCard>
+}
+else
+{
+    <div class="evo-shell">
+        <!-- 1. League-Wide Biggest Identity Shifts -->
+        <CbCard>
+            <CbCardHeader Title="League-Wide Biggest Identity Shifts">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Neutral">@_shifts.Count teams tracked</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                @if (_shifts.Count == 0)
+                {
+                    <p class="evo-muted">No DNA snapshots captured yet. Visit <a href="/">Tonight's Slate</a> to start capturing daily DNA snapshots automatically.</p>
+                }
+                else
+                {
+                    <div class="evo-shift-grid">
+                        @foreach (var s in _shifts.Take(12))
+                        {
+                            var isSelected = string.Equals(s.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase);
+                            <button type="button"
+                                    class="evo-shift-card @(isSelected ? "is-selected" : "")"
+                                    @onclick="@(() => SelectTeamAsync(s.TeamAbbreviation))">
+                                <div class="evo-shift-top">
+                                    <strong>@s.TeamAbbreviation</strong>
+                                    <span class="evo-drift-pill">Drift @($"{s.TotalDriftScore:0}")</span>
+                                </div>
+                                <div class="evo-shift-name">@s.TeamFullName</div>
+                                <div class="evo-shift-axis">
+                                    Top Move: <strong>@s.BiggestAxisLabel</strong>
+                                    (@(s.BiggestAxisDelta >= 0 ? $"+{s.BiggestAxisDelta:0}" : $"{s.BiggestAxisDelta:0}") %ile)
+                                </div>
+                                <div class="evo-shift-dates">@s.FirstDate → @s.LatestDate (@s.SnapshotCount snaps)</div>
+                            </button>
+                        }
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+
+        <!-- 2. Team DNA Timeline -->
+        <CbCard>
+            <CbCardHeader Title="@($"Team DNA Timeline — {_selectedTeam}")">
+                <Actions>
+                    @if (_shifts.Count > 0)
+                    {
+                        <select class="cb-native-select" value="@_selectedTeam" @onchange="OnTeamDropdownChanged">
+                            @foreach (var t in _shifts.OrderBy(x => x.TeamAbbreviation))
+                            {
+                                <option value="@t.TeamAbbreviation">@t.TeamAbbreviation — @t.TeamFullName</option>
+                            }
+                        </select>
+                    }
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                @if (_evolution.Count == 0)
+                {
+                    <p class="evo-muted">No snapshots recorded for @_selectedTeam yet.</p>
+                }
+                else
+                {
+                    <div class="evo-timeline">
+                        @foreach (var pt in _evolution.OrderByDescending(x => x.SnapshotDate))
+                        {
+                            <div class="evo-snap-row">
+                                <div class="evo-snap-meta">
+                                    <strong>@pt.SnapshotDate</strong>
+                                    <CbBadge Variant="@(pt.VolatilityScore >= 65 ? CbVariant.Warning : CbVariant.Info)">
+                                        @pt.VolatilityLabel (@($"{pt.VolatilityScore:0}"))
+                                    </CbBadge>
+                                </div>
+                                <div class="evo-snap-tagline">@pt.SummaryTagline</div>
+                                <div class="evo-snap-axes">
+                                    @foreach (var ax in pt.Axes.Take(6))
+                                    {
+                                        <span class="evo-axis-chip">
+                                            @ax.Label: <strong>@ax.FormattedBaseline</strong>@if (ax.LeagueRank.HasValue){ <small> #@ax.LeagueRank</small> }
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+
+        <!-- 3. Prediction Calibration & Upset Ledger -->
+        <CbCard>
+            <CbCardHeader Title="Frozen Pre-Game Prediction Ledger">
+                <Actions>
+                    @if (_ledger is not null)
+                    {
+                        <CbBadge Variant="CbVariant.Neutral">@_ledger.TotalSnapshots snapshots</CbBadge>
+                    }
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                @if (_ledger is null || _ledger.Items.Count == 0)
+                {
+                    <p class="evo-muted">No pre-game prediction snapshots recorded yet. Open <a href="/">Tonight's Slate</a> to freeze pre-game predictions automatically.</p>
+                }
+                else
+                {
+                    <div class="evo-ledger-table">
+                        <div class="evo-ledger-head">
+                            <span>Date</span>
+                            <span>Matchup</span>
+                            <span>Pre-Game Pick</span>
+                            <span>Volatility</span>
+                            <span>Result</span>
+                        </div>
+                        @foreach (var item in _ledger.Items)
+                        {
+                            var sportCode = SportState.IsNhl ? "nhl" : "nba";
+                            <a class="evo-ledger-row" href="/game/@item.GameId?sport=@sportCode&from=%2Fdna-evolution">
+                                <span>@item.GameDate</span>
+                                <strong>@item.AwayTeam @@ @item.HomeTeam</strong>
+                                <span>@item.FavoredTeam (@($"{item.FavoredWinPct:0.0}%"))</span>
+                                <span class="evo-muted">@item.VolatilityLabel</span>
+                                <span>
+                                    @if (!item.IsGraded)
+                                    {
+                                        <CbBadge Variant="CbVariant.Neutral">Pending</CbBadge>
+                                    }
+                                    else if (item.WasUpset == true)
+                                    {
+                                        <CbBadge Variant="CbVariant.Warning">Upset (@item.ActualAwayScore–@item.ActualHomeScore)</CbBadge>
+                                    }
+                                    else if (item.PredictionCorrect == true)
+                                    {
+                                        <CbBadge Variant="CbVariant.Success">Held (@item.ActualAwayScore–@item.ActualHomeScore)</CbBadge>
+                                    }
+                                    else
+                                    {
+                                        <CbBadge Variant="CbVariant.Info">Flip (@item.ActualAwayScore–@item.ActualHomeScore)</CbBadge>
+                                    }
+                                </span>
+                            </a>
+                        }
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<TeamDnaShiftSummaryDto> _shifts = [];
+    private IReadOnlyList<TeamDnaEvolutionPointDto> _evolution = [];
+    private PredictionLedgerSummaryDto? _ledger;
+    private string _selectedTeam = string.Empty;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _selectedTeam = SportState.IsNhl
+            ? Preferences.DefaultNhlTeamAbbreviation
+            : Preferences.DefaultTeamAbbreviation;
+
+        var shiftsRes = await DnaService.GetBiggestDnaShiftsAsync(SportState.ActiveSport);
+        if (shiftsRes.TryGetValue(out var shifts)) _shifts = shifts;
+
+        var ledgerRes = await DnaService.GetPredictionLedgerAsync(SportState.ActiveSport);
+        if (ledgerRes.TryGetValue(out var ledger)) _ledger = ledger;
+
+        if (_shifts.Count > 0 && !_shifts.Any(s => string.Equals(s.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedTeam = _shifts[0].TeamAbbreviation;
+        }
+
+        await LoadTeamEvolutionAsync();
+        _loading = false;
+    }
+
+    private async Task SelectTeamAsync(string abbr)
+    {
+        _selectedTeam = abbr;
+        await LoadTeamEvolutionAsync();
+    }
+
+    private async Task OnTeamDropdownChanged(ChangeEventArgs e)
+    {
+        var next = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(next))
+        {
+            await SelectTeamAsync(next);
+        }
+    }
+
+    private async Task LoadTeamEvolutionAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedTeam))
+        {
+            _evolution = [];
+            return;
+        }
+        var res = await DnaService.GetTeamDnaEvolutionAsync(SportState.ActiveSport, _selectedTeam);
+        _evolution = res.TryGetValue(out var pts) ? pts : [];
+    }
+}

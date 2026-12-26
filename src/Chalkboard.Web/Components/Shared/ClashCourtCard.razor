@@ -5,35 +5,17 @@
 <div class="cb-cc-card">
     <div class="cb-cc-head">
         <div>
-            <span class="cb-cc-eyebrow">Spatial Mismatch Court</span>
+            <span class="cb-cc-eyebrow">Spatial Mismatch Courts — Side by Side</span>
             <h4 class="cb-cc-title">
-                @if (ActiveClash is not null)
-                {
-                    <span><CbAbbr Term="@ActiveClash.AttackingTeam" /> <CbAbbr Term="Off" /> vs <CbAbbr Term="@ActiveClash.DefendingTeam" /> <CbAbbr Term="Def" /></span>
-                }
-                else
-                {
-                    <span>Clash Court</span>
-                }
+                <CbAbbr Term="@FavoriteTeam" /> vs <CbAbbr Term="@OpponentTeam" /> Shot-Zone Clash
             </h4>
         </div>
 
         <div class="cb-cc-controls">
-            <div class="cb-cc-flip" role="tablist" aria-label="Court matchup direction">
-                <button type="button"
-                        role="tab"
-                        aria-selected="@(!_flipped)"
-                        class="cb-cc-flip-btn @(!_flipped ? "active" : "")"
-                        @onclick="@(() => SetFlipped(false))">
-                    <CbAbbr Term="@FavoriteTeam" /> <CbAbbr Term="Off" />
-                </button>
-                <button type="button"
-                        role="tab"
-                        aria-selected="@_flipped"
-                        class="cb-cc-flip-btn @(_flipped ? "active" : "")"
-                        @onclick="@(() => SetFlipped(true))">
-                    <CbAbbr Term="@OpponentTeam" /> <CbAbbr Term="Off" />
-                </button>
+            <div class="cb-cc-legend">
+                <span class="cb-cc-leg"><i class="is-edge"></i> Edge</span>
+                <span class="cb-cc-leg"><i class="is-neutral"></i> Even</span>
+                <span class="cb-cc-leg"><i class="is-wall"></i> Wall</span>
             </div>
             <button type="button"
                     class="cb-cc-theme-btn"
@@ -44,64 +26,16 @@
         </div>
     </div>
 
-    @if (ActiveClash is null)
+    @if (FavoriteAttack is null && OpponentAttack is null)
     {
         <p class="cb-cc-empty">Insufficient PBP shot coordinates for this matchup.</p>
     }
     else
     {
-        <div class="cb-cc-court-wrap">
-            <HalfCourt Theme="@_theme" MarkerPrefix="clash" AriaLabel="@($"{ActiveClash.AttackingTeam} offense vs {ActiveClash.DefendingTeam} defense clash court")">
-                @foreach (var zone in ActiveClash.Zones)
-                {
-                    var geom = GetZoneGeometry(zone.ZoneId);
-                    var isSelected = string.Equals(SelectedZone?.ZoneId, zone.ZoneId, StringComparison.OrdinalIgnoreCase);
-                    var tierCss = GetTierClass(zone.Tier);
-                    var edgeStr = zone.EdgeVsLeaguePct >= 0
-                        ? $"+{zone.EdgeVsLeaguePct:0.0}%"
-                        : $"{zone.EdgeVsLeaguePct:0.0}%";
-                    <g class="cb-clash-zone @tierCss @(isSelected ? "is-selected" : "")"
-                       @onclick="@(() => _selectedZoneId = zone.ZoneId)">
-                        <title>@zone.Label — @zone.Summary</title>
-                        <path d="@geom.Path" class="cb-clash-path" />
-                        <g transform="translate(@geom.BadgeX, @geom.BadgeY)" class="cb-clash-badge">
-                            <rect x="-27" y="-14" width="54" height="28" rx="6" class="cb-clash-pill" />
-                            <text x="0" y="-2" text-anchor="middle" class="cb-clash-edge">@edgeStr</text>
-                            <text x="0" y="10" text-anchor="middle" class="cb-clash-freq">@zone.AttackFreqPct.ToString("0")% fga</text>
-                        </g>
-                    </g>
-                }
-            </HalfCourt>
+        <div class="cb-cc-dual-grid">
+            @RenderCourtColumn(FavoriteAttack, "clash-left", isLeft: true)
+            @RenderCourtColumn(OpponentAttack, "clash-right", isLeft: false)
         </div>
-
-        <div class="cb-cc-legend">
-            <span class="cb-cc-leg"><i class="is-edge"></i> Exploitable Edge</span>
-            <span class="cb-cc-leg"><i class="is-neutral"></i> Even</span>
-            <span class="cb-cc-leg"><i class="is-wall"></i> Defensive Wall</span>
-            <span class="cb-cc-net @(ActiveClash.NetEdgePtsPer100 >= 0 ? "is-pos" : "is-neg")">
-                <CbAbbr Term="NET" Label="Net" />: @(ActiveClash.NetEdgePtsPer100 >= 0 ? $"+{ActiveClash.NetEdgePtsPer100:0.0}" : $"{ActiveClash.NetEdgePtsPer100:0.0}") <CbAbbr Term="pts/100" />
-            </span>
-        </div>
-
-        @if (SelectedZone is not null)
-        {
-            <div class="cb-cc-inspector">
-                <div class="cb-cc-insp-top">
-                    <strong>@SelectedZone.Label</strong>
-                    <span class="cb-cc-insp-proj">
-                        <CbAbbr Term="Proj" /> <strong>@SelectedZone.ProjectedFgPct.ToString("0.0")%</strong>
-                        <span class="@(SelectedZone.EdgeVsLeaguePct >= 0 ? "is-pos" : "is-neg")">
-                            (@(SelectedZone.EdgeVsLeaguePct >= 0 ? $"+{SelectedZone.EdgeVsLeaguePct:0.0}" : $"{SelectedZone.EdgeVsLeaguePct:0.0}")% <CbAbbr Term="vs lg" />)
-                        </span>
-                    </span>
-                </div>
-                <div class="cb-cc-insp-sub">
-                    <span><CbAbbr Term="@ActiveClash.AttackingTeam" /> <CbAbbr Term="Off" />: <strong>@SelectedZone.AttackFgPct.ToString("0.0")%</strong> (#@SelectedZone.AttackRank • @SelectedZone.AttackFreqPct.ToString("0.0")% <CbAbbr Term="Freq" Label="freq" />)</span>
-                    <span>•</span>
-                    <span><CbAbbr Term="@ActiveClash.DefendingTeam" /> <CbAbbr Term="Def" />: <strong>@SelectedZone.DefenseFgPctAllowed.ToString("0.0")%</strong> allowed (#@SelectedZone.DefenseRank)</span>
-                </div>
-            </div>
-        }
 
         @if (FavoriteSpatial is not null && OpponentSpatial is not null)
         {
@@ -127,43 +61,95 @@
     [Parameter] public string FavoriteTeam { get; set; } = string.Empty;
     [Parameter] public string OpponentTeam { get; set; } = string.Empty;
 
-    private bool _flipped;
-    private string? _selectedZoneId;
+    private string? _selectedLeftZoneId;
+    private string? _selectedRightZoneId;
     private CourtTheme _theme = CourtTheme.Chalkboard;
-
-    private CourtClashDto? ActiveClash => _flipped ? OpponentAttack : FavoriteAttack;
-
-    private ZoneClashDto? SelectedZone
-    {
-        get
-        {
-            if (ActiveClash is null || ActiveClash.Zones.Count == 0)
-            {
-                return null;
-            }
-
-            if (!string.IsNullOrWhiteSpace(_selectedZoneId))
-            {
-                var found = ActiveClash.Zones.FirstOrDefault(z =>
-                    string.Equals(z.ZoneId, _selectedZoneId, StringComparison.OrdinalIgnoreCase));
-                if (found is not null)
-                {
-                    return found;
-                }
-            }
-
-            return ActiveClash.BiggestEdge ?? ActiveClash.Zones[0];
-        }
-    }
-
-    private void SetFlipped(bool flipped)
-    {
-        _flipped = flipped;
-        _selectedZoneId = null;
-    }
 
     private void ToggleTheme() =>
         _theme = _theme == CourtTheme.Chalkboard ? CourtTheme.Hardwood : CourtTheme.Chalkboard;
+
+    private ZoneClashDto? ResolveSelectedZone(CourtClashDto? clash, string? selectedId)
+    {
+        if (clash is null || clash.Zones.Count == 0)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(selectedId))
+        {
+            var found = clash.Zones.FirstOrDefault(z =>
+                string.Equals(z.ZoneId, selectedId, StringComparison.OrdinalIgnoreCase));
+            if (found is not null)
+                return found;
+        }
+
+        return clash.BiggestEdge ?? clash.Zones[0];
+    }
+
+    private RenderFragment RenderCourtColumn(CourtClashDto? clash, string markerPrefix, bool isLeft) => __builder =>
+    {
+        <div class="cb-cc-col">
+            @if (clash is null)
+            {
+                <p class="cb-cc-empty">Insufficient spatial data.</p>
+            }
+            else
+            {
+                var selected = ResolveSelectedZone(clash, isLeft ? _selectedLeftZoneId : _selectedRightZoneId);
+                <div class="cb-cc-col-head">
+                    <span class="cb-cc-col-title">
+                        <CbAbbr Term="@clash.AttackingTeam" /> <CbAbbr Term="Off" /> vs <CbAbbr Term="@clash.DefendingTeam" /> <CbAbbr Term="Def" />
+                    </span>
+                    <span class="cb-cc-net @(clash.NetEdgePtsPer100 >= 0 ? "is-pos" : "is-neg")">
+                        <CbAbbr Term="NET" Label="Net" />: @(clash.NetEdgePtsPer100 >= 0 ? $"+{clash.NetEdgePtsPer100:0.0}" : $"{clash.NetEdgePtsPer100:0.0}") <CbAbbr Term="pts/100" />
+                    </span>
+                </div>
+
+                <div class="cb-cc-court-wrap">
+                    <HalfCourt Theme="@_theme" MarkerPrefix="@markerPrefix" AriaLabel="@($"{clash.AttackingTeam} offense vs {clash.DefendingTeam} defense clash court")">
+                        @foreach (var zone in clash.Zones)
+                        {
+                            var geom = GetZoneGeometry(zone.ZoneId);
+                            var isSelected = string.Equals(selected?.ZoneId, zone.ZoneId, StringComparison.OrdinalIgnoreCase);
+                            var tierCss = GetTierClass(zone.Tier);
+                            var edgeStr = zone.EdgeVsLeaguePct >= 0
+                                ? $"+{zone.EdgeVsLeaguePct:0.0}%"
+                                : $"{zone.EdgeVsLeaguePct:0.0}%";
+                            var zId = zone.ZoneId;
+                            <g class="cb-clash-zone @tierCss @(isSelected ? "is-selected" : "")"
+                               @onclick="@(() => { if (isLeft) _selectedLeftZoneId = zId; else _selectedRightZoneId = zId; })">
+                                <title>@zone.Label — @zone.Summary</title>
+                                <path d="@geom.Path" class="cb-clash-path" />
+                                <g transform="translate(@geom.BadgeX, @geom.BadgeY)" class="cb-clash-badge">
+                                    <rect x="-27" y="-14" width="54" height="28" rx="6" class="cb-clash-pill" />
+                                    <text x="0" y="-2" text-anchor="middle" class="cb-clash-edge">@edgeStr</text>
+                                    <text x="0" y="10" text-anchor="middle" class="cb-clash-freq">@zone.AttackFreqPct.ToString("0")% fga</text>
+                                </g>
+                            </g>
+                        }
+                    </HalfCourt>
+                </div>
+
+                @if (selected is not null)
+                {
+                    <div class="cb-cc-inspector">
+                        <div class="cb-cc-insp-top">
+                            <strong>@selected.Label</strong>
+                            <span class="cb-cc-insp-proj">
+                                <CbAbbr Term="Proj" /> <strong>@selected.ProjectedFgPct.ToString("0.0")%</strong>
+                                <span class="@(selected.EdgeVsLeaguePct >= 0 ? "is-pos" : "is-neg")">
+                                    (@(selected.EdgeVsLeaguePct >= 0 ? $"+{selected.EdgeVsLeaguePct:0.0}" : $"{selected.EdgeVsLeaguePct:0.0}")% <CbAbbr Term="vs lg" />)
+                                </span>
+                            </span>
+                        </div>
+                        <div class="cb-cc-insp-sub">
+                            <span><CbAbbr Term="@clash.AttackingTeam" /> <CbAbbr Term="Off" />: <strong>@selected.AttackFgPct.ToString("0.0")%</strong> (#@selected.AttackRank • @selected.AttackFreqPct.ToString("0.0")% <CbAbbr Term="Freq" Label="freq" />)</span>
+                            <span>•</span>
+                            <span><CbAbbr Term="@clash.DefendingTeam" /> <CbAbbr Term="Def" />: <strong>@selected.DefenseFgPctAllowed.ToString("0.0")%</strong> (#@selected.DefenseRank)</span>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    };
 
     private static string GetTierClass(string tier) => tier switch
     {

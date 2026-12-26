@@ -1,26 +1,19 @@
 .cb-gdna-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: var(--ec-spacing-4, 1rem);
     width: 100%;
 }
 
-.cb-gdna-grid {
+.cb-gdna-split {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
-    gap: 0.85rem;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--ec-spacing-4, 1rem);
     align-items: start;
 }
 
-.cb-gdna-left,
-.cb-gdna-right {
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
-}
-
-@media (max-width: 1024px) {
-    .cb-gdna-grid {
+@media (max-width: 1100px) {
+    .cb-gdna-split {
         grid-template-columns: 1fr;
     }
 }

@@ -8,11 +8,11 @@
                 <Actions>
                     @if (Autopsy.WasUpset)
                     {
-                        <CbBadge Variant="CbVariant.Warning">Upset ⚡</CbBadge>
+                        <CbBadge Variant="CbVariant.Warning">Upset</CbBadge>
                     }
                     else if (Autopsy.PredictionCorrect)
                     {
-                        <CbBadge Variant="CbVariant.Success">Script Held ✅</CbBadge>
+                        <CbBadge Variant="CbVariant.Success">Script Held</CbBadge>
                     }
                     else
                     {
@@ -33,11 +33,11 @@
                 <div class="autopsy-summary-strip">
                     <div class="autopsy-stat-box">
                         <span class="autopsy-stat-label">Pre-Game Favorite</span>
-                        <strong>@Autopsy.PreGamePrediction.FavoredTeamAbbreviation (@($"{Math.Max(Autopsy.PreGamePrediction.HomeWinProbabilityPct, Autopsy.PreGamePrediction.AwayWinProbabilityPct):0.1}%"))</strong>
+                        <strong>@Autopsy.PreGamePrediction.FavoredTeamAbbreviation (@($"{Math.Max(Autopsy.PreGamePrediction.HomeWinProbabilityPct, Autopsy.PreGamePrediction.AwayWinProbabilityPct):0.0}%"))</strong>
                     </div>
                     <div class="autopsy-stat-box">
                         <span class="autopsy-stat-label">Pre-Game Margin</span>
-                        <strong>@Autopsy.PreGamePrediction.FavoredTeamAbbreviation by @($"{Math.Abs(Autopsy.PreGamePrediction.ProjectedHomeMargin):0.1}") @Autopsy.PreGamePrediction.MarginUnit</strong>
+                        <strong>@Autopsy.PreGamePrediction.FavoredTeamAbbreviation by @($"{Math.Abs(Autopsy.PreGamePrediction.ProjectedHomeMargin):0.0}") @Autopsy.PreGamePrediction.MarginUnit</strong>
                     </div>
                     <div class="autopsy-stat-box">
                         <span class="autopsy-stat-label">Final Score</span>
@@ -59,7 +59,7 @@
                                 <div class="autopsy-key-top">
                                     <span><strong>@gk.Key.TeamAbbreviation</strong> • @gk.Key.Title</span>
                                     <CbBadge Variant="@(gk.Verdict == "Held" ? CbVariant.Success : gk.Verdict == "Broke" ? CbVariant.Danger : CbVariant.Neutral)">
-                                        @(gk.Verdict == "Held" ? "✅ Held" : gk.Verdict == "Broke" ? "❌ Broke" : gk.Verdict)
+                                        @gk.Verdict
                                     </CbBadge>
                                 </div>
                                 <div class="autopsy-key-metrics">

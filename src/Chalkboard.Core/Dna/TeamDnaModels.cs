@@ -6,26 +6,27 @@ public sealed record TeamDnaAxisDto(
     string Key,
     string Label,
     string Category,
-    double BaselineValue,
-    double ActiveValue,
+    double? BaselineValue,
+    double? ActiveValue,
     string Unit,
-    int LeagueRank,
+    int? LeagueRank,
     int LeagueSize,
     double Percentile,
     bool HigherIsBetter,
     string? AdjustmentNote = null)
 {
-    public bool IsAdjusted => Math.Abs(ActiveValue - BaselineValue) >= 0.05;
-    public string FormattedBaseline => FormatVal(BaselineValue, Unit);
-    public string FormattedActive => FormatVal(ActiveValue, Unit);
+    public bool HasData => BaselineValue.HasValue && ActiveValue.HasValue;
+    public bool IsAdjusted => HasData && Math.Abs(ActiveValue!.Value - BaselineValue!.Value) >= 0.05;
+    public string FormattedBaseline => BaselineValue.HasValue ? FormatVal(BaselineValue.Value, Unit) : "—";
+    public string FormattedActive => ActiveValue.HasValue ? FormatVal(ActiveValue.Value, Unit) : "—";
 
     private static string FormatVal(double v, string unit) => unit switch
     {
         "%" => $"{v:0.0}%",
         "sv%" => $"{v:.000}",
-        "pts" => $"{v:0.1}",
-        "g" => $"{v:0.2}",
-        _ => $"{v:0.1}"
+        "pts" => $"{v:0.0}",
+        "g" => $"{v:0.00}",
+        _ => $"{v:0.0}"
     };
 }
 
@@ -168,10 +169,10 @@ public sealed record NbaTeamDnaRawInput(
     double OppFg3Pct,
     double OppFtRatePct,
     double OppTovPerGame,
-    double OffRimFreqPct,
-    double OffRimFgPct,
-    double OppRimFreqPct,
-    double OppRimFgPct,
+    double? OffRimFreqPct,
+    double? OffRimFgPct,
+    double? OppRimFreqPct,
+    double? OppRimFgPct,
     double Last10PointDiff,
     int Last10Wins,
     int Last10Losses,

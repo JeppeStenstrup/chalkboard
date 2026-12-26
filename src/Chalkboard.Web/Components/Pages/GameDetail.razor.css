@@ -3,43 +3,46 @@
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
+    gap: var(--ec-spacing-3, 0.75rem);
+    margin-bottom: var(--ec-spacing-4, 1rem);
 }
 
 .gdetail-back-link {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.86rem;
-    font-weight: 700;
-    color: #38bdf8;
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    font-weight: var(--ec-font-weight-semibold, 600);
+    color: var(--ec-primary, #4f46e5);
     text-decoration: none;
-    padding: 0.35rem 0.65rem;
-    border-radius: 7px;
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    background: rgba(56, 189, 248, 0.08);
+    padding: 0.4rem 0.75rem;
+    border-radius: var(--ec-radius-md, 8px);
+    border: 1px solid var(--ec-primary-border, #c7d2fe);
+    background: var(--ec-primary-subtle, #eef2ff);
+    transition: background-color var(--ec-transition);
 }
 
 .gdetail-back-link:hover {
-    background: rgba(56, 189, 248, 0.16);
+    background: var(--ec-bg-active, #eef2ff);
+    border-color: var(--ec-primary, #4f46e5);
 }
 
 .gdetail-mode-badges {
     display: flex;
-    gap: 0.45rem;
+    gap: var(--ec-spacing-2, 0.5rem);
 }
 
 .gdetail-hero {
     display: grid;
     grid-template-columns: 1fr 220px 1fr;
     align-items: center;
-    gap: 1rem;
-    padding: 1.2rem 1.3rem;
-    border-radius: 12px;
-    border: 1px solid var(--cb-border, rgba(148, 163, 184, 0.25));
-    background: rgba(15, 23, 42, 0.35);
-    margin-bottom: 1.25rem;
+    gap: var(--ec-spacing-4, 1rem);
+    padding: var(--ec-spacing-5, 1.25rem);
+    border-radius: var(--ec-radius-lg, 12px);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    background: var(--ec-bg-surface, #ffffff);
+    box-shadow: var(--ec-shadow-xs);
+    margin-bottom: var(--ec-spacing-5, 1.25rem);
 }
 
 .gdetail-hero-team {
@@ -55,7 +58,7 @@
 .gdetail-abbr-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--ec-spacing-2, 0.5rem);
 }
 
 .gdetail-abbr-row.right {
@@ -63,30 +66,43 @@
 }
 
 .gdetail-abbr {
-    font-size: 1.7rem;
-    font-weight: 900;
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.gdetail-seed {
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    font-weight: var(--ec-font-weight-bold, 700);
+    font-variant-numeric: tabular-nums;
+    color: var(--ec-text-muted, #64748b);
+    background: var(--ec-bg-subtle, #f1f5f9);
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: var(--ec-radius-sm, 6px);
+    padding: 0.1rem 0.42rem;
 }
 
 .gdetail-rec {
-    font-size: 0.9rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-base, 0.875rem);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .gdetail-fullname {
-    font-size: 0.92rem;
-    font-weight: 600;
+    font-size: var(--ec-font-size-base, 0.875rem);
+    font-weight: var(--ec-font-weight-semibold, 600);
+    color: var(--ec-text-primary, #0f172a);
 }
 
 .gdetail-tagline {
-    font-size: 0.8rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-secondary, #475569);
 }
 
 .gdetail-score {
-    font-size: 2.1rem;
-    font-weight: 900;
+    font-size: 2rem;
+    font-weight: 800;
     font-variant-numeric: tabular-nums;
-    color: #38bdf8;
+    color: var(--ec-primary, #4f46e5);
     margin-top: 0.2rem;
 }
 
@@ -98,24 +114,25 @@
 }
 
 .gdetail-date {
-    font-size: 0.82rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .gdetail-time {
-    font-size: 1rem;
-    font-weight: 800;
+    font-size: var(--ec-font-size-lg, 1rem);
+    font-weight: var(--ec-font-weight-bold, 700);
+    color: var(--ec-text-primary, #0f172a);
 }
 
 .gdetail-meta {
-    font-size: 0.76rem;
-    color: var(--cb-text-muted, #94a3b8);
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    color: var(--ec-text-muted, #64748b);
 }
 
 .gdetail-stack {
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: var(--ec-spacing-5, 1.25rem);
 }
 
 .gdetail-toggle-row {
@@ -124,7 +141,7 @@
 }
 
 .gdetail-muted {
-    color: var(--cb-text-muted, #94a3b8);
+    color: var(--ec-text-muted, #64748b);
     margin: 0;
 }
 

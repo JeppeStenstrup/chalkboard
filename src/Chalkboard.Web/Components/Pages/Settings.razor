@@ -39,7 +39,35 @@ else if (_statusMessage is not null)
     </CbCallout>
 }
 
-<div class="cb-settings-grid">
+<div class="cb-settings-tabs" role="tablist" aria-label="Settings sections">
+    <button type="button"
+            role="tab"
+            aria-selected="@(_activeTab == SettingsTab.General)"
+            class="cb-settings-tab @(_activeTab == SettingsTab.General ? "active" : "")"
+            @onclick="@(() => _activeTab = SettingsTab.General)">
+        General
+    </button>
+    <button type="button"
+            role="tab"
+            aria-selected="@(_activeTab == SettingsTab.Nba)"
+            class="cb-settings-tab @(_activeTab == SettingsTab.Nba ? "active" : "")"
+            @onclick="@(() => _activeTab = SettingsTab.Nba)">
+        NBA
+        <span class="cb-settings-tab-meta">@_selectedTeam</span>
+    </button>
+    <button type="button"
+            role="tab"
+            aria-selected="@(_activeTab == SettingsTab.Nhl)"
+            class="cb-settings-tab @(_activeTab == SettingsTab.Nhl ? "active" : "")"
+            @onclick="@(() => _activeTab = SettingsTab.Nhl)">
+        NHL
+        <span class="cb-settings-tab-meta">@_selectedNhlTeam</span>
+    </button>
+</div>
+
+<div class="cb-settings-grid" role="tabpanel">
+    @if (_activeTab == SettingsTab.General)
+    {
     <!-- Default / Favorite Sport -->
     <CbCard>
         <CbCardHeader Title="Favorite Sport" />
@@ -70,12 +98,12 @@ else if (_statusMessage is not null)
                     <CbButton Variant="@(_tonightSlateLayout == TonightSlateLayout.FavoriteSpotlight ? CbVariant.Primary : CbVariant.Neutral)"
                               Size="CbSize.Sm"
                               OnClick="@(() => _tonightSlateLayout = TonightSlateLayout.FavoriteSpotlight)">
-                        ★ Favorite Spotlight + Slate
+                        Favorite Spotlight + Slate
                     </CbButton>
                     <CbButton Variant="@(_tonightSlateLayout == TonightSlateLayout.ChronologicalList ? CbVariant.Primary : CbVariant.Neutral)"
                               Size="CbSize.Sm"
                               OnClick="@(() => _tonightSlateLayout = TonightSlateLayout.ChronologicalList)">
-                        🕒 Chronological List (Favorite Marked)
+                        Chronological List (Favorite Marked)
                     </CbButton>
                 </div>
             </div>
@@ -133,7 +161,9 @@ else if (_statusMessage is not null)
             </div>
         </CbCardBody>
     </CbCard>
-
+    }
+    else if (_activeTab == SettingsTab.Nba)
+    {
     <!-- Favorite NBA Team -->
     <CbCard>
         <CbCardHeader Title="Favorite NBA Team" />
@@ -148,39 +178,6 @@ else if (_statusMessage is not null)
                     @foreach (var team in _teams)
                     {
                         <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
-                    }
-                </select>
-            </label>
-
-            <div class="cb-settings-actions">
-                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
-                    @(_isSaving ? "Saving..." : "Save Favorites")
-                </CbButton>
-            </div>
-        </CbCardBody>
-    </CbCard>
-
-    <!-- Favorite NHL Team -->
-    <CbCard>
-        <CbCardHeader Title="Favorite NHL Team" />
-        <CbCardBody>
-            <p class="cb-settings-desc">
-                Your default NHL team across Today, Game Prep, Games, Skaters/Goalies, Rink Shot Charts, and Goal Replays.
-            </p>
-
-            <label class="cb-settings-field">
-                <span>Favorite NHL Team</span>
-                <select class="cb-native-select" @bind="_selectedNhlTeam">
-                    @if (_nhlTeams.Count == 0)
-                    {
-                        <option value="@_selectedNhlTeam">@_selectedNhlTeam (ingest NHL data to load all 32 teams)</option>
-                    }
-                    else
-                    {
-                        @foreach (var team in _nhlTeams)
-                        {
-                            <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
-                        }
                     }
                 </select>
             </label>
@@ -250,6 +247,83 @@ else if (_statusMessage is not null)
         </CbCardBody>
     </CbCard>
 
+    <!-- NBA Scraper & Ingestion -->
+    <CbCard>
+        <CbCardHeader Title="NBA Data Scraper &amp; Ingestion" />
+        <CbCardBody>
+            <p class="cb-settings-desc">
+                Fetch fresh NBA data via <code>./scraper/run</code> and re-ingest into SQLite, or re-ingest existing files from disk.
+            </p>
+
+            @if (_scrapeSummary is not null)
+            {
+                <CbCallout Variant="CbVariant.Success" Title="@($"Scraped & Re-Ingested NBA {_scrapeSummary.Season}")">
+                    Scraper finished in @_scrapeSummary.ScrapeDuration.TotalSeconds.ToString("0.0")s •
+                    Ingested @_scrapeSummary.Ingestion.FilesIngested files (<strong>@_scrapeSummary.Ingestion.RecordsUpserted.ToString("N0")</strong> records upserted).
+                </CbCallout>
+            }
+            else if (_ingestSummary is not null)
+            {
+                <CbCallout Variant="CbVariant.Success" Title="@($"Ingested NBA {_ingestSummary.Season}")">
+                    @_ingestSummary.FilesIngested ingested, @_ingestSummary.FilesSkipped skipped —
+                    <strong>@_ingestSummary.RecordsUpserted.ToString("N0")</strong> records upserted.
+                </CbCallout>
+            }
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@RunFullScrapeAndIngestAsync">
+                    @(_isScraping ? "Running NBA Scraper..." : "Run NBA Scraper & Re-Ingest")
+                </CbButton>
+                <CbButton Variant="CbVariant.Neutral" Disabled="@_isIngesting" OnClick="@(() => RunIngestAsync(force: false))">
+                    Ingest New / Changed
+                </CbButton>
+                <CbButton Variant="CbVariant.Warning" Disabled="@_isIngesting" OnClick="@(() => RunIngestAsync(force: true))">
+                    Force Re-Ingest
+                </CbButton>
+            </div>
+
+            @if (_scraperLogs.Count > 0)
+            {
+                <pre class="cb-scraper-log">@string.Join("\n", _scraperLogs)</pre>
+            }
+        </CbCardBody>
+    </CbCard>
+    }
+    else if (_activeTab == SettingsTab.Nhl)
+    {
+    <!-- Favorite NHL Team -->
+    <CbCard>
+        <CbCardHeader Title="Favorite NHL Team" />
+        <CbCardBody>
+            <p class="cb-settings-desc">
+                Your default NHL team across Today, Game Prep, Games, Skaters/Goalies, Rink Shot Charts, and Goal Replays.
+            </p>
+
+            <label class="cb-settings-field">
+                <span>Favorite NHL Team</span>
+                <select class="cb-native-select" @bind="_selectedNhlTeam">
+                    @if (_nhlTeams.Count == 0)
+                    {
+                        <option value="@_selectedNhlTeam">@_selectedNhlTeam (ingest NHL data to load all 32 teams)</option>
+                    }
+                    else
+                    {
+                        @foreach (var team in _nhlTeams)
+                        {
+                            <option value="@team.Abbreviation">@team.FullName (@team.Abbreviation)</option>
+                        }
+                    }
+                </select>
+            </label>
+
+            <div class="cb-settings-actions">
+                <CbButton Variant="CbVariant.Primary" Disabled="@_isSaving" OnClick="@SaveAsync">
+                    @(_isSaving ? "Saving..." : "Save Favorites")
+                </CbButton>
+            </div>
+        </CbCardBody>
+    </CbCard>
+
     <!-- Favorite NHL Players -->
     <CbCard>
         <CbCardHeader Title="Favorite NHL Players">
@@ -307,48 +381,6 @@ else if (_statusMessage is not null)
         </CbCardBody>
     </CbCard>
 
-    <!-- NBA Scraper & Ingestion -->
-    <CbCard>
-        <CbCardHeader Title="NBA Data Scraper &amp; Ingestion" />
-        <CbCardBody>
-            <p class="cb-settings-desc">
-                Fetch fresh NBA data via <code>./scraper/run</code> and re-ingest into SQLite, or re-ingest existing files from disk.
-            </p>
-
-            @if (_scrapeSummary is not null)
-            {
-                <CbCallout Variant="CbVariant.Success" Title="@($"Scraped & Re-Ingested NBA {_scrapeSummary.Season}")">
-                    Scraper finished in @_scrapeSummary.ScrapeDuration.TotalSeconds.ToString("0.0")s •
-                    Ingested @_scrapeSummary.Ingestion.FilesIngested files (<strong>@_scrapeSummary.Ingestion.RecordsUpserted.ToString("N0")</strong> records upserted).
-                </CbCallout>
-            }
-            else if (_ingestSummary is not null)
-            {
-                <CbCallout Variant="CbVariant.Success" Title="@($"Ingested NBA {_ingestSummary.Season}")">
-                    @_ingestSummary.FilesIngested ingested, @_ingestSummary.FilesSkipped skipped —
-                    <strong>@_ingestSummary.RecordsUpserted.ToString("N0")</strong> records upserted.
-                </CbCallout>
-            }
-
-            <div class="cb-settings-actions">
-                <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@RunFullScrapeAndIngestAsync">
-                    @(_isScraping ? "Running NBA Scraper..." : "Run NBA Scraper & Re-Ingest")
-                </CbButton>
-                <CbButton Variant="CbVariant.Neutral" Disabled="@_isIngesting" OnClick="@(() => RunIngestAsync(force: false))">
-                    Ingest New / Changed
-                </CbButton>
-                <CbButton Variant="CbVariant.Warning" Disabled="@_isIngesting" OnClick="@(() => RunIngestAsync(force: true))">
-                    Force Re-Ingest
-                </CbButton>
-            </div>
-
-            @if (_scraperLogs.Count > 0)
-            {
-                <pre class="cb-scraper-log">@string.Join("\n", _scraperLogs)</pre>
-            }
-        </CbCardBody>
-    </CbCard>
-
     <!-- NHL Scraper & Ingestion -->
     <CbCard>
         <CbCardHeader Title="NHL Data Scraper &amp; Ingestion" />
@@ -390,9 +422,16 @@ else if (_statusMessage is not null)
             }
         </CbCardBody>
     </CbCard>
+    }
 </div>
 
 @code {
+    private enum SettingsTab { General, Nba, Nhl }
+
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? TabQuery { get; set; }
+
+    private SettingsTab _activeTab = SettingsTab.General;
     private SportKind _favoriteSport = SportKind.Nba;
     private IReadOnlyList<SettingsTeamOption> _teams = [];
     private IReadOnlyList<SettingsPlayerOption> _players = [];
@@ -462,6 +501,16 @@ else if (_statusMessage is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        if (!string.IsNullOrWhiteSpace(TabQuery))
+        {
+            _activeTab = TabQuery.Trim().ToLowerInvariant() switch
+            {
+                "nba" => SettingsTab.Nba,
+                "nhl" => SettingsTab.Nhl,
+                _ => SettingsTab.General
+            };
+        }
+
         await LoadOptionsAsync();
 
         var settingsRes = await SettingsService.GetSettingsAsync();

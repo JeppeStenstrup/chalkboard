@@ -55,13 +55,15 @@ public static class TeamDnaEngine
             if (team.IsBackToBack)
                 notes.Add("B2B fatigue: slower pace (−1.4), softer perimeter closeouts (+1.2% opp 3PA), tired legs (−0.9% 3P%)");
             if (rimProtectorLoss >= 0.7)
-                notes.Add($"Rim protector injury impact: Opp Rim FG% +{Math.Min(4.5, rimProtectorLoss * 1.8):0.1}%");
+                notes.Add($"Rim protector injury impact: Opp Rim FG% +{Math.Min(4.5, rimProtectorLoss * 1.8):0.0}%");
             if (threePtShooterLoss >= 2.0)
-                notes.Add($"3PT shooter injury impact: 3PA Rate −{Math.Min(4.0, threePtShooterLoss * 0.45):0.1}%");
+                notes.Add($"3PT shooter injury impact: 3PA Rate −{Math.Min(4.0, threePtShooterLoss * 0.45):0.0}%");
             if (playmakerLoss >= 2.0)
-                notes.Add($"Creator injury impact: AST% −{Math.Min(5.0, playmakerLoss * 0.7):0.1}%");
+                notes.Add($"Creator injury impact: AST% −{Math.Min(5.0, playmakerLoss * 0.7):0.0}%");
 
-            var activeRimDeter = team.OppRimFgPct + Math.Min(4.5, rimProtectorLoss * 1.8);
+            double? activeRimDeter = team.OppRimFgPct.HasValue
+                ? team.OppRimFgPct.Value + Math.Min(4.5, rimProtectorLoss * 1.8)
+                : null;
             var activeFg3aRate = Math.Max(20.0, team.Fg3aRatePct - Math.Min(4.0, threePtShooterLoss * 0.45));
             var activeFg3Pct = Math.Max(25.0, team.Fg3Pct + b2bShootingDelta - Math.Min(1.5, threePtShooterLoss * 0.15));
             var activeAstPct = Math.Max(40.0, team.AstPct - Math.Min(5.0, playmakerLoss * 0.7));
@@ -98,7 +100,7 @@ public static class TeamDnaEngine
             };
 
             // Volatility score: high 3PA rate + high margin std dev
-            var threeVolPct = PercentileFromRank(fg3aRateRanks[abbr], n);
+            var threeVolPct = fg3aRateRanks[abbr].Percentile;
             var stdComponent = Math.Clamp((team.MarginStdDev - 9.0) * 6.5, 0, 100);
             var volatility = Math.Round(Math.Clamp(threeVolPct * 0.55 + stdComponent * 0.45, 10, 95), 0);
             var volLabel = volatility >= 68 ? "High Variance" : volatility >= 42 ? "Balanced" : "Low Variance";
@@ -238,6 +240,9 @@ public static class TeamDnaEngine
         var homeWall = Axis(homeDna, "paint_wall");
         var homeDeter = Axis(homeDna, "rim_deter");
         if (awayWall is not null && awayDeter is not null && homeWall is not null && homeDeter is not null
+            && awayWall.HasData && awayDeter.HasData && homeWall.HasData && homeDeter.HasData
+            && awayWall.LeagueRank.HasValue && awayDeter.LeagueRank.HasValue
+            && homeWall.LeagueRank.HasValue && homeDeter.LeagueRank.HasValue
             && (awayWall.Percentile >= 65 || awayDeter.Percentile >= 65)
             && (homeWall.Percentile >= 65 || homeDeter.Percentile >= 65))
         {
@@ -256,8 +261,8 @@ public static class TeamDnaEngine
                 ImpactScore: 1.1,
                 Severity: "Watch",
                 Detail: $"Two strong interior defenses with distinct styles: {awayRaw.TeamAbbreviation} relies on {awayStyle}, while {homeRaw.TeamAbbreviation} relies on {homeStyle}.",
-                AwayStatBacking: $"{awayRaw.TeamAbbreviation}: DefRtg {awayRaw.DefRating:0.1} • {awayStyle}",
-                HomeStatBacking: $"{homeRaw.TeamAbbreviation}: DefRtg {homeRaw.DefRating:0.1} • {homeStyle}"));
+                AwayStatBacking: $"{awayRaw.TeamAbbreviation}: DefRtg {awayRaw.DefRating:0.0} • {awayStyle}",
+                HomeStatBacking: $"{homeRaw.TeamAbbreviation}: DefRtg {homeRaw.DefRating:0.0} • {homeStyle}"));
         }
 
         // 4. Offensive Glass battle
@@ -305,7 +310,7 @@ public static class TeamDnaEngine
             new("Recent Form (L10)", formDelta, $"{homeRaw.TeamAbbreviation} {homeRaw.Last10Wins}-{homeRaw.Last10Losses} ({Signed(homeRaw.Last10PointDiff)}) vs {awayRaw.TeamAbbreviation} {awayRaw.Last10Wins}-{awayRaw.Last10Losses} ({Signed(awayRaw.Last10PointDiff)})"),
             new("Home Court", homeCourtDelta, $"{homeRaw.TeamAbbreviation} at home (+2.5)"),
             new("Rest & Schedule", restDelta, restSummary),
-            new("Injury Impact", injDelta, $"{homeRaw.TeamAbbreviation} −{homeInjPen:0.1} ({homeRaw.Injuries.Count}) vs {awayRaw.TeamAbbreviation} −{awayInjPen:0.1} ({awayRaw.Injuries.Count})"),
+            new("Injury Impact", injDelta, $"{homeRaw.TeamAbbreviation} −{homeInjPen:0.0} ({homeRaw.Injuries.Count}) vs {awayRaw.TeamAbbreviation} −{awayInjPen:0.0} ({awayRaw.Injuries.Count})"),
             new("Matchup DNA Clash", dnaHomeDelta, dnaHomeDelta >= 0.4 ? $"Style clash favors {homeRaw.TeamAbbreviation} ({Signed(dnaHomeDelta)})" : dnaHomeDelta <= -0.4 ? $"Style clash favors {awayRaw.TeamAbbreviation} ({Signed(dnaHomeDelta)})" : "Balanced style matchup")
         };
 
@@ -360,11 +365,13 @@ public static class TeamDnaEngine
 
         var homeSv = Axis(homeDna, "goaltending");
         var awaySv = Axis(awayDna, "goaltending");
-        if (homeSv is not null && awaySv is not null)
+        if (homeSv is not null && awaySv is not null && homeSv.ActiveValue.HasValue && awaySv.ActiveValue.HasValue)
         {
-            var svDiff = (homeSv.ActiveValue - awaySv.ActiveValue) * 28.0;
+            var svDiff = (homeSv.ActiveValue.Value - awaySv.ActiveValue.Value) * 28.0;
             dnaHomeDelta += Math.Clamp(svDiff, -0.35, 0.35);
             var advTeam = svDiff >= 0 ? homeRaw.TeamAbbreviation : awayRaw.TeamAbbreviation;
+            var homeSvRank = homeSv.LeagueRank.HasValue ? $" (#{homeSv.LeagueRank.Value})" : "";
+            var awaySvRank = awaySv.LeagueRank.HasValue ? $" (#{awaySv.LeagueRank.Value})" : "";
             clashes.Add(new StyleClashItemDto(
                 Key: "nhl_goalie",
                 Title: "Goaltending Edge",
@@ -372,7 +379,7 @@ public static class TeamDnaEngine
                 AdvantageTeam: advTeam,
                 ImpactScore: Math.Round(Math.Abs(svDiff), 2),
                 Severity: Math.Abs(svDiff) >= 0.20 ? "High" : "Watch",
-                Detail: $"{homeRaw.TeamAbbreviation} active SV% {homeSv.FormattedActive} (#{homeSv.LeagueRank}) vs {awayRaw.TeamAbbreviation} {awaySv.FormattedActive} (#{awaySv.LeagueRank}).",
+                Detail: $"{homeRaw.TeamAbbreviation} active SV% {homeSv.FormattedActive}{homeSvRank} vs {awayRaw.TeamAbbreviation} {awaySv.FormattedActive}{awaySvRank}.",
                 AwayStatBacking: $"{awayRaw.TeamAbbreviation}: {awaySv.FormattedActive} SV%{(awayRaw.IsBackToBack ? " (B2B backup risk)" : "")}",
                 HomeStatBacking: $"{homeRaw.TeamAbbreviation}: {homeSv.FormattedActive} SV%{(homeRaw.IsBackToBack ? " (B2B backup risk)" : "")}"));
         }
@@ -446,9 +453,9 @@ public static class TeamDnaEngine
         var graded = preGameKeys.Select(k => GradeKey(k, awayTeam, homeTeam, actual)).ToList();
 
         var headline = wasUpset
-            ? $"Upset ⚡ {winner} won by {margin} despite {preGamePrediction.FavoredTeamAbbreviation} entering as a {favProb:0.0}% favorite"
+            ? $"Upset — {winner} won by {margin} despite {preGamePrediction.FavoredTeamAbbreviation} entering as a {favProb:0.0}% favorite"
             : correct
-                ? $"Script Held ✅ {winner} covered the pre-game lean ({favProb:0.0}% favorite) by {margin}"
+                ? $"Script Held — {winner} covered the pre-game lean ({favProb:0.0}% favorite) by {margin}"
                 : $"Toss-Up Flip — {winner} took a close one by {margin}";
 
         var heldCount = graded.Count(g => g.Verdict == "Held");
@@ -521,7 +528,7 @@ public static class TeamDnaEngine
         var display = key.MetricKey.Contains("sv_pct")
             ? $"{val.Value:.000}"
             : key.MetricKey.Contains("pct") || key.MetricKey.Contains("rate")
-                ? $"{val.Value:0.1}%"
+                ? $"{val.Value:0.0}%"
                 : $"{val.Value:0.0}";
 
         var verdict = passed ? "Held" : "Broke";
@@ -548,11 +555,11 @@ public static class TeamDnaEngine
             KeyId: $"{abbr}_opp3",
             TeamAbbreviation: abbr,
             Title: $"Contain {oppAbbr} from 3",
-            TargetDescription: $"Opp 3P% ≤ {opp3Target:0.1}%",
+            TargetDescription: $"Opp 3P% ≤ {opp3Target:0.0}%",
             MetricKey: "opp_fg3_pct",
             TargetThreshold: opp3Target,
             GreaterOrEqual: false,
-            BackingContext: $"{oppAbbr} shoots {opp.Fg3Pct:0.1}% on {opp.Fg3aRatePct:0.1}% 3PA rate."));
+            BackingContext: $"{oppAbbr} shoots {opp.Fg3Pct:0.0}% on {opp.Fg3aRatePct:0.0}% 3PA rate."));
 
         // Key 2: Efficiency / Shot-making
         var efgTarget = Math.Round(Math.Clamp(team.EfgPct, 51.0, 57.0), 1);
@@ -560,11 +567,11 @@ public static class TeamDnaEngine
             KeyId: $"{abbr}_efg",
             TeamAbbreviation: abbr,
             Title: "Hit Baseline Shot Efficiency",
-            TargetDescription: $"Team eFG% ≥ {efgTarget:0.1}%",
+            TargetDescription: $"Team eFG% ≥ {efgTarget:0.0}%",
             MetricKey: "team_efg_pct",
             TargetThreshold: efgTarget,
             GreaterOrEqual: true,
-            BackingContext: $"{abbr} season eFG% {team.EfgPct:0.1}% vs {oppAbbr} opp eFG% {opp.OppEfgPct:0.1}%."));
+            BackingContext: $"{abbr} season eFG% {team.EfgPct:0.0}% vs {oppAbbr} opp eFG% {opp.OppEfgPct:0.0}%."));
 
         // Key 3: Ball security vs havoc
         var tovTarget = Math.Round(Math.Clamp(opp.OppTovPerGame - 0.5, 11.0, 15.0), 0);
@@ -576,7 +583,7 @@ public static class TeamDnaEngine
             MetricKey: "team_tov",
             TargetThreshold: tovTarget,
             GreaterOrEqual: false,
-            BackingContext: $"{oppAbbr} forces {opp.OppTovPerGame:0.1} TOV/G (#{Axis(oppDna, "havoc")?.LeagueRank ?? 15})."));
+            BackingContext: $"{oppAbbr} forces {opp.OppTovPerGame:0.0} TOV/G (#{Axis(oppDna, "havoc")?.LeagueRank ?? 15})."));
 
         return keys;
     }
@@ -596,9 +603,9 @@ public static class TeamDnaEngine
             new($"{abbr}_sv", abbr, "Goaltending Benchmark", $"Team SV% ≥ {svTarget:.000}", "team_sv_pct", svTarget, true,
                 $"{abbr} averages {team.TeamSavePct:.000} SV%{(team.IsBackToBack ? " (B2B backup risk)" : "")}."),
             new($"{abbr}_shots", abbr, "Drive Shot Volume", $"Shots ≥ {shotTarget:0}", "team_shots", shotTarget, true,
-                $"{abbr} averages {team.ShotsForPerGame:0.1} SF/G vs {oppAbbr} {opp.ShotsAgainstPerGame:0.1} SA/G."),
+                $"{abbr} averages {team.ShotsForPerGame:0.0} SF/G vs {oppAbbr} {opp.ShotsAgainstPerGame:0.0} SA/G."),
             new($"{abbr}_ga", abbr, $"Limit {oppAbbr} Scoring", $"Goals Allowed ≤ {goalLimit:0}", "opp_goals", goalLimit, false,
-                $"{oppAbbr} averages {opp.GoalsForPerGame:0.2} GF/G.")
+                $"{oppAbbr} averages {opp.GoalsForPerGame:0.00} GF/G.")
         ];
     }
 
@@ -620,7 +627,7 @@ public static class TeamDnaEngine
     {
         var atk = Axis(attackDna, attackAxisKey);
         var def = Axis(defenseDna, defenseAxisKey);
-        if (atk is null || def is null)
+        if (atk is null || def is null || !atk.HasData || !def.HasData || !atk.LeagueRank.HasValue || !def.LeagueRank.HasValue)
             return;
 
         // Positive clashScore = attack dominates defense weakness (e.g., 85th pct offense vs 20th pct defense)
@@ -689,7 +696,7 @@ public static class TeamDnaEngine
             badges.Add(new("Glass Crasher", "Offense", "info", $"#{byKey["oreb"].LeagueRank} ORB% ({byKey["oreb"].FormattedActive})"));
 
         if (badges.Count < 3)
-            badges.Add(new(volLabel, "Volatility", volatility >= 68 ? "warning" : "neutral", $"Volatility {volatility:0}/100 (σ {raw.MarginStdDev:0.1} pts)"));
+            badges.Add(new(volLabel, "Volatility", volatility >= 68 ? "warning" : "neutral", $"Volatility {volatility:0}/100 (σ {raw.MarginStdDev:0.0} pts)"));
 
         return badges.Take(3).ToList();
     }
@@ -726,33 +733,77 @@ public static class TeamDnaEngine
         dna.Axes.FirstOrDefault(a => a.Key == key);
 
     private static TeamDnaAxisDto MakeAxis(
-        string key, string label, string category, double baseline, double active,
-        string unit, int rank, int leagueSize, bool higherIsBetter, string? adjustmentNote = null) =>
-        new(key, label, category, Math.Round(baseline, 3), Math.Round(active, 3), unit,
-            rank, leagueSize, PercentileFromRank(rank, leagueSize), higherIsBetter, adjustmentNote);
+        string key, string label, string category, double? baseline, double? active,
+        string unit, (int? Rank, double Percentile) ranking, int leagueSize, bool higherIsBetter, string? adjustmentNote = null) =>
+        new(key, label, category,
+            baseline.HasValue ? Math.Round(baseline.Value, 3) : null,
+            active.HasValue ? Math.Round(active.Value, 3) : null,
+            unit,
+            ranking.Rank, leagueSize, ranking.Percentile, higherIsBetter, adjustmentNote);
 
-    private static double PercentileFromRank(int rank, int total) =>
-        total <= 1 ? 50.0 : Math.Round((1.0 - (rank - 1.0) / (total - 1.0)) * 100.0, 0);
-
-    private static Dictionary<string, int> Rank<T>(
+    private static Dictionary<string, (int? Rank, double Percentile)> Rank<T>(
         IReadOnlyList<T> items,
-        Func<T, double> selector,
+        Func<T, double?> selector,
         bool higherIsBetter) where T : class
     {
-        var ordered = higherIsBetter
-            ? items.OrderByDescending(selector).ToList()
-            : items.OrderBy(selector).ToList();
+        var map = new Dictionary<string, (int? Rank, double Percentile)>(StringComparer.OrdinalIgnoreCase);
+        if (items.Count == 0)
+            return map;
 
-        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < ordered.Count; i++)
+        static string GetAbbr(T item, int fallbackIdx) => item switch
         {
-            var abbr = ordered[i] switch
+            NbaTeamDnaRawInput nba => nba.TeamAbbreviation.ToUpperInvariant(),
+            NhlTeamDnaRawInput nhl => nhl.TeamAbbreviation.ToUpperInvariant(),
+            _ => fallbackIdx.ToString()
+        };
+
+        var valid = new List<(T Item, double Value)>(items.Count);
+        for (int idx = 0; idx < items.Count; idx++)
+        {
+            var val = selector(items[idx]);
+            if (val.HasValue)
+                valid.Add((items[idx], val.Value));
+            else
+                map[GetAbbr(items[idx], idx)] = (null, 0.0);
+        }
+
+        if (valid.Count == 0)
+            return map;
+
+        var ordered = (higherIsBetter
+                ? valid.OrderByDescending(x => x.Value)
+                : valid.OrderBy(x => x.Value))
+            .ToList();
+
+        var minVal = ordered.Min(x => x.Value);
+        var maxVal = ordered.Max(x => x.Value);
+        var allTied = Math.Abs(maxVal - minVal) < 0.001;
+
+        int i = 0;
+        while (i < ordered.Count)
+        {
+            int j = i;
+            while (j + 1 < ordered.Count && Math.Abs(ordered[j + 1].Value - ordered[i].Value) < 0.001)
+                j++;
+
+            int? rank = allTied || ordered.Count <= 1 ? null : i + 1;
+            double pct;
+            if (allTied || ordered.Count <= 1)
             {
-                NbaTeamDnaRawInput nba => nba.TeamAbbreviation.ToUpperInvariant(),
-                NhlTeamDnaRawInput nhl => nhl.TeamAbbreviation.ToUpperInvariant(),
-                _ => i.ToString()
-            };
-            map[abbr] = i + 1;
+                pct = 50.0;
+            }
+            else
+            {
+                var avgIdx = (i + j) / 2.0;
+                pct = Math.Round((1.0 - avgIdx / (ordered.Count - 1.0)) * 100.0, 0);
+            }
+
+            for (int k = i; k <= j; k++)
+            {
+                map[GetAbbr(ordered[k].Item, k)] = (rank, pct);
+            }
+
+            i = j + 1;
         }
         return map;
     }
@@ -794,5 +845,5 @@ public static class TeamDnaEngine
         };
     }
 
-    private static string Signed(double v) => v >= 0 ? $"+{v:0.1}" : $"{v:0.1}";
+    private static string Signed(double v) => v >= 0 ? $"+{v:0.0}" : $"{v:0.0}";
 }
