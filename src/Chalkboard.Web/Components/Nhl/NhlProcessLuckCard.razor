@@ -1,0 +1,38 @@
+@using Chalkboard.Core.Nhl
+
+<CbCard>
+    <CbCardHeader Title="Process vs. Luck (Expected Goals)">
+        <Actions>
+            <CbBadge Variant="CbVariant.Warning">@ProcessLuck.VerdictBadge</CbBadge>
+        </Actions>
+    </CbCardHeader>
+    <CbCardBody>
+        <p class="nhl-pl-detail">@ProcessLuck.VerdictDetail</p>
+
+        <div class="nhl-pl-grid">
+            @RenderTeamBox(ProcessLuck.Away)
+            @RenderTeamBox(ProcessLuck.Home)
+        </div>
+    </CbCardBody>
+</CbCard>
+
+@code {
+    [Parameter, EditorRequired] public NhlProcessLuckSummaryDto ProcessLuck { get; set; } = default!;
+
+    private static RenderFragment RenderTeamBox(NhlTeamProcessLuckDto t) => __builder =>
+    {
+        <div class="nhl-pl-box">
+            <div class="nhl-pl-head">
+                <strong>@t.TeamAbbreviation</strong>
+                <span>@t.Goals G vs @t.ExpectedGoals.ToString("0.00") <CbAbbr Term="xG" Hockey="true" /></span>
+            </div>
+            <div class="nhl-pl-sub">
+                <span><CbAbbr Term="SOG" Hockey="true" />: @t.ShotsOnGoal</span>
+                <span>•</span>
+                <span><CbAbbr Term="SH%" Hockey="true" />: @t.ActualShPct.ToString("0.0")% (x @t.ExpectedShPct.ToString("0.0")%)</span>
+                <span>•</span>
+                <span><CbAbbr Term="GSAx" Hockey="true" />: @(t.GoalieGsax >= 0 ? "+" : "")@t.GoalieGsax.ToString("0.00")</span>
+            </div>
+        </div>
+    };
+}

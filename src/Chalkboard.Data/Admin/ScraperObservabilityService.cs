@@ -236,6 +236,8 @@ public sealed class ScraperObservabilityService(
             NbaTeamDnaStats: await dbContext.NbaTeamDnaStats.CountAsync(cancellationToken),
             NhlTeams: await dbContext.NhlTeams.CountAsync(cancellationToken),
             NhlGames: await dbContext.NhlGames.CountAsync(cancellationToken),
+            NhlPlayerGameLogs: await dbContext.NhlSkaterGameLogs.CountAsync(cancellationToken) + await dbContext.NhlGoalieGameLogs.CountAsync(cancellationToken),
+            NhlShots: await dbContext.NhlShots.CountAsync(cancellationToken),
             NhlGoalReplays: await dbContext.NhlGoalReplays.CountAsync(cancellationToken),
             PredictionSnapshots: await dbContext.GamePredictionSnapshots.CountAsync(cancellationToken));
 

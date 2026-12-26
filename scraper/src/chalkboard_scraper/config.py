@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import os
 
-ALL_JOBS = ("teams", "shots", "playtypes", "pbp", "player_stats", "passing", "team_dna", "schedule", "injuries", "highlights")
-NHL_JOBS = ("teams", "schedule", "player_stats", "pbp")
+ALL_JOBS = ("teams", "shots", "playtypes", "pbp", "player_stats", "passing", "team_dna", "schedule", "injuries", "highlights", "team_stats", "game_logs")
+NHL_JOBS = ("teams", "schedule", "player_stats", "team_stats", "game_logs", "pbp", "injuries", "highlights")
 SUPPORTED_SPORTS = ("nba", "nhl")
 
 

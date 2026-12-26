@@ -1,0 +1,94 @@
+@using System.Globalization
+@using Chalkboard.Core.Nhl
+
+<CbCard>
+    <CbCardHeader Title="Score-Flow River &amp; Goal Runs">
+        <Actions>
+            <CbBadge Variant="CbVariant.Neutral">@AwayTeam @AwayScore – @HomeScore @HomeTeam</CbBadge>
+        </Actions>
+    </CbCardHeader>
+    <CbCardBody>
+        @{
+            var xL = 36.0;
+            var xR = 684.0;
+            var yT = 18.0;
+            var yB = 166.0;
+            var midY = (yT + yB) * 0.5;
+            var totalSec = Math.Max(3600.0, River.TotalGameSeconds);
+            var maxMargin = Math.Max(2, River.MaxAbsMargin);
+
+            double MapX(double sec) => xL + Math.Clamp(sec / totalSec, 0, 1) * (xR - xL);
+            double MapY(int margin) => midY - (margin / (double)maxMargin) * ((yB - yT) * 0.44);
+
+            var pts = River.Points.Select(p => $"{MapX(p.ElapsedSeconds).ToString("0.0", CultureInfo.InvariantCulture)},{MapY(p.HomeMargin).ToString("0.0", CultureInfo.InvariantCulture)}");
+        }
+        <svg class="nhl-river-svg" viewBox="0 0 700 192" role="img" aria-label="NHL Score-Flow River">
+            @if (River.ClutchStartSec.HasValue && River.ClutchEndSec.HasValue)
+            {
+                var cx1 = MapX(River.ClutchStartSec.Value);
+                var cx2 = MapX(River.ClutchEndSec.Value);
+                <rect x="@cx1.ToString("0.0", CultureInfo.InvariantCulture)" y="@yT" width="@Math.Max(4, cx2 - cx1).ToString("0.0", CultureInfo.InvariantCulture)" height="@(yB - yT)" fill="rgba(245,158,11,0.10)" />
+            }
+
+            <line x1="@xL" y1="@midY" x2="@xR" y2="@midY" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3" />
+            @foreach (var pEnd in new[] { 1200.0, 2400.0, 3600.0 })
+            {
+                if (pEnd <= totalSec)
+                {
+                    var px = MapX(pEnd);
+                    <line x1="@px.ToString("0.0", CultureInfo.InvariantCulture)" y1="@yT" x2="@px.ToString("0.0", CultureInfo.InvariantCulture)" y2="@yB" stroke="#cbd5e1" stroke-width="1" />
+                }
+            }
+
+            <text x="6" y="@(yT + 10)" class="nhl-river-lbl">@HomeTeam +</text>
+            <text x="6" y="@(yB - 4)" class="nhl-river-lbl">@AwayTeam +</text>
+
+            <polyline points="@string.Join(" ", pts)" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+
+            @foreach (var pt in River.Points.Where(p => p.ClockDisplay != "00:00" && p.ClockDisplay != "END"))
+            {
+                <circle cx="@MapX(pt.ElapsedSeconds).ToString("0.0", CultureInfo.InvariantCulture)"
+                        cy="@MapY(pt.HomeMargin).ToString("0.0", CultureInfo.InvariantCulture)"
+                        r="4.2" fill="#0284c7" stroke="#ffffff" stroke-width="1.3">
+                    <title>@NhlSituationFormatter.FormatPeriod(pt.Period) @pt.ClockDisplay • @AwayTeam @pt.ScoreAway – @pt.ScoreHome @HomeTeam</title>
+                </circle>
+            }
+
+            @foreach (var pin in River.Pins)
+            {
+                var px = MapX(pin.ElapsedSeconds);
+                var py = pin.PinKind == "PP" ? yT + 8 : pin.PinKind == "EN" ? yT + 16 : yB - 8;
+                var color = pin.PinKind == "PP" ? "#16a34a" : pin.PinKind == "EN" ? "#eab308" : "#ef4444";
+                <circle cx="@px.ToString("0.0", CultureInfo.InvariantCulture)" cy="@py.ToString("0.0", CultureInfo.InvariantCulture)" r="3.2" fill="@color">
+                    <title>@pin.Label (@NhlSituationFormatter.FormatPeriod(pin.Period) @pin.ClockDisplay)</title>
+                </circle>
+            }
+
+            <text x="@MapX(600).ToString("0.0", CultureInfo.InvariantCulture)" y="184" text-anchor="middle" class="nhl-river-lbl">1st</text>
+            <text x="@MapX(1800).ToString("0.0", CultureInfo.InvariantCulture)" y="184" text-anchor="middle" class="nhl-river-lbl">2nd</text>
+            <text x="@MapX(3000).ToString("0.0", CultureInfo.InvariantCulture)" y="184" text-anchor="middle" class="nhl-river-lbl">3rd</text>
+            @if (River.MaxPeriod > 3)
+            {
+                <g><text x="@MapX(3600 + (totalSec - 3600) * 0.5).ToString("0.0", CultureInfo.InvariantCulture)" y="184" text-anchor="middle" class="nhl-river-lbl">OT</text></g>
+            }
+        </svg>
+
+        @if (River.Runs.Count > 0)
+        {
+            <div class="nhl-river-runs">
+                @foreach (var r in River.Runs)
+                {
+                    <CbBadge Variant="CbVariant.Info">@r.Label</CbBadge>
+                }
+            </div>
+        }
+    </CbCardBody>
+</CbCard>
+
+@code {
+    [Parameter, EditorRequired] public NhlScoreFlowRiverDto River { get; set; } = default!;
+    [Parameter, EditorRequired] public string AwayTeam { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string HomeTeam { get; set; } = string.Empty;
+    [Parameter] public int AwayScore { get; set; }
+    [Parameter] public int HomeScore { get; set; }
+}

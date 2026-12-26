@@ -925,13 +925,13 @@ public sealed class TeamDnaService(
                 AwayRecord: $"{awayRaw.Wins}-{awayRaw.Losses}-{awayRaw.OtLosses}",
                 AwayScore: g.AwayScore,
                 AwayIsBackToBack: awayRaw.IsBackToBack,
-                AwayInjuryCount: 0,
+                AwayInjuryCount: awayRaw.Injuries.Count,
                 HomeTeam: homeAbbr,
                 HomeFullName: homeRaw.TeamFullName,
                 HomeRecord: $"{homeRaw.Wins}-{homeRaw.Losses}-{homeRaw.OtLosses}",
                 HomeScore: g.HomeScore,
                 HomeIsBackToBack: homeRaw.IsBackToBack,
-                HomeInjuryCount: 0,
+                HomeInjuryCount: homeRaw.Injuries.Count,
                 ArenaName: g.ArenaName,
                 Broadcaster: g.Broadcaster,
                 InvolvesFavoriteTeam: string.Equals(awayAbbr, favAbbr, StringComparison.OrdinalIgnoreCase)
@@ -992,20 +992,22 @@ public sealed class TeamDnaService(
             AwayScore: g.AwayScore,
             AwayIsBackToBack: awayRaw.IsBackToBack,
             AwayRestDays: awayRaw.RestDays,
-            AwayInjuries: [],
+            AwayInjuries: awayRaw.Injuries,
             HomeTeam: homeAbbr,
             HomeFullName: homeRaw.TeamFullName,
             HomeRecord: $"{homeRaw.Wins}-{homeRaw.Losses}-{homeRaw.OtLosses}",
             HomeScore: g.HomeScore,
             HomeIsBackToBack: homeRaw.IsBackToBack,
             HomeRestDays: homeRaw.RestDays,
-            HomeInjuries: [],
+            HomeInjuries: homeRaw.Injuries,
             ArenaName: g.ArenaName,
             Broadcaster: g.Broadcaster,
             Clash: clash,
             Autopsy: autopsy,
             AwayConferenceRank: nhlAway?.ConferenceRank ?? 0,
-            HomeConferenceRank: nhlHome?.ConferenceRank ?? 0));
+            HomeConferenceRank: nhlHome?.ConferenceRank ?? 0,
+            HighlightVideoUrl: g.HighlightVideoUrl,
+            HighlightVideoTitle: g.HighlightVideoTitle));
     }
 
     private async Task<(Dictionary<string, NhlTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildNhlLeagueDnaAsync(
@@ -1029,6 +1031,32 @@ public sealed class TeamDnaService(
             .AsNoTracking()
             .Where(s => string.IsNullOrEmpty(season) || s.Season == season)
             .ToListAsync(cancellationToken);
+
+        var nhlInjuries = await dbContext.NhlPlayerInjuries.AsNoTracking().ToListAsync(cancellationToken);
+        var nhlShots = await dbContext.NhlShots
+            .AsNoTracking()
+            .Where(s => string.IsNullOrEmpty(season) || s.Season == season)
+            .Select(s => new { s.GameId, s.TeamAbbreviation, s.XCoord, s.YCoord })
+            .ToListAsync(cancellationToken);
+        var gamePairMap = games.ToDictionary(g => g.GameId, g => (g.HomeTeamAbbreviation, g.AwayTeamAbbreviation), StringComparer.OrdinalIgnoreCase);
+
+        var offSlotByTeam = new Dictionary<string, (int Slot, int Total)>(StringComparer.OrdinalIgnoreCase);
+        var defSlotByTeam = new Dictionary<string, (int Slot, int Total)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sh in nhlShots)
+        {
+            var isSlot = Chalkboard.Core.Court.NhlRinkGeometry.ClassifyDangerZone(sh.XCoord, sh.YCoord) is "High-Danger Crease" or "Slot";
+            var oCur = offSlotByTeam.GetValueOrDefault(sh.TeamAbbreviation);
+            offSlotByTeam[sh.TeamAbbreviation] = (oCur.Slot + (isSlot ? 1 : 0), oCur.Total + 1);
+
+            if (gamePairMap.TryGetValue(sh.GameId, out var pair))
+            {
+                var defTeam = string.Equals(sh.TeamAbbreviation, pair.HomeTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
+                    ? pair.AwayTeamAbbreviation
+                    : pair.HomeTeamAbbreviation;
+                var dCur = defSlotByTeam.GetValueOrDefault(defTeam);
+                defSlotByTeam[defTeam] = (dCur.Slot + (isSlot ? 1 : 0), dCur.Total + 1);
+            }
+        }
 
         var targetDt = DateOnly.TryParse(targetDate, out var parsedDt) ? parsedDt : DateOnly.FromDateTime(DateTime.UtcNow);
         var rawList = new List<NhlTeamDnaRawInput>();
@@ -1059,8 +1087,8 @@ public sealed class TeamDnaService(
 
             var totalShotsFor = teamSkaters.Sum(s => s.Shots);
             var totalShotsAgainst = teamGoalies.Sum(g => g.ShotsAgainst);
-            var sfPg = gp > 0 && totalShotsFor > 0 ? (double)totalShotsFor / gp : 29.5;
-            var saPg = gp > 0 && totalShotsAgainst > 0 ? (double)totalShotsAgainst / gp : 29.5;
+            var sfPg = t.ShotsForPerGame ?? (gp > 0 && totalShotsFor > 0 ? (double)totalShotsFor / gp : 29.5);
+            var saPg = t.ShotsAgainstPerGame ?? (gp > 0 && totalShotsAgainst > 0 ? (double)totalShotsAgainst / gp : 29.5);
 
             var totalSaves = teamGoalies.Sum(g => g.Saves);
             var teamSv = totalShotsAgainst > 0
@@ -1069,6 +1097,31 @@ public sealed class TeamDnaService(
 
             var ppGoals = teamSkaters.Sum(s => s.PowerPlayGoals);
             var ppPg = gp > 0 ? (double)ppGoals / gp : 0.65;
+
+            var hasRealSlot = offSlotByTeam.TryGetValue(abbr, out var offSlot) && offSlot.Total >= 20
+                              && defSlotByTeam.TryGetValue(abbr, out var defSlot) && defSlot.Total >= 20;
+            var offSlotPct = hasRealSlot
+                ? Math.Round((double)offSlot.Slot / offSlot.Total * 100.0, 1)
+                : Math.Clamp(28.0 + (gfPg - 3.0) * 4.5, 18.0, 42.0);
+            var defSlotPct = hasRealSlot && defSlotByTeam.TryGetValue(abbr, out var defS)
+                ? Math.Round((double)defS.Slot / defS.Total * 100.0, 1)
+                : Math.Clamp(28.0 + (gaPg - 3.0) * 4.5, 18.0, 42.0);
+
+            var teamInjInputs = nhlInjuries
+                .Where(i => string.Equals(i.TeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase))
+                .Select(i =>
+                {
+                    var missProb = i.Status.Contains("Out", StringComparison.OrdinalIgnoreCase) || i.Status.Contains("IR", StringComparison.OrdinalIgnoreCase) ? 1.0
+                        : i.Status.Contains("Day-To-Day", StringComparison.OrdinalIgnoreCase) ? 0.45 : 0.65;
+                    var isGoalie = string.Equals(i.Position, "G", StringComparison.OrdinalIgnoreCase);
+                    var matchedSkater = teamSkaters.FirstOrDefault(s => string.Equals(s.PlayerName, i.PlayerName, StringComparison.OrdinalIgnoreCase));
+                    var ppg = matchedSkater is { GamesPlayed: > 0 } ? (double)matchedSkater.Points / matchedSkater.GamesPlayed : 0.4;
+                    var impact = isGoalie ? 1.2 : Math.Clamp(ppg * 1.4, 0.2, 1.5);
+                    return new TeamDnaInputInjury(i.PlayerName, i.Status, missProb, impact, ppg, null, null, null, null, isGoalie);
+                })
+                .ToList();
+
+            var shPct = sfPg > 0 ? Math.Round(gfPg / sfPg * 100.0, 1) : 10.0;
 
             var l10 = tGames.Take(10).ToList();
             var l10Wins = t.L10Wins > 0 || t.L10Losses > 0
@@ -1100,8 +1153,8 @@ public sealed class TeamDnaService(
                 GoalsAgainstPerGame: gaPg,
                 ShotsForPerGame: sfPg,
                 ShotsAgainstPerGame: saPg,
-                SlotShotSharePct: Math.Clamp(28.0 + (gfPg - 3.0) * 4.5, 18.0, 42.0),
-                OppSlotShotSharePct: Math.Clamp(28.0 + (gaPg - 3.0) * 4.5, 18.0, 42.0),
+                SlotShotSharePct: offSlotPct,
+                OppSlotShotSharePct: defSlotPct,
                 TeamSavePct: teamSv,
                 PowerPlayGoalsPerGame: ppPg,
                 Last10GoalDiff: l10Diff,
@@ -1110,7 +1163,12 @@ public sealed class TeamDnaService(
                 MarginStdDev: margins.Count >= 4 ? StdDev(margins) : 2.1,
                 RestDays: restDays,
                 IsBackToBack: isB2b,
-                Injuries: []));
+                Injuries: teamInjInputs,
+                ShootingPct: shPct,
+                PowerPlayPct: t.PowerPlayPct,
+                PenaltyKillPct: t.PenaltyKillPct,
+                FaceoffWinPct: t.FaceoffWinPct,
+                HasRealSlotData: hasRealSlot));
         }
 
         var dnaByTeam = TeamDnaEngine.BuildNhlLeagueDna(season, targetDate, rawList);
@@ -1666,6 +1724,12 @@ public sealed class TeamDnaService(
             .Where(s => s.Season == season)
             .ToListAsync(cancellationToken);
 
+        var teamLogs = await dbContext.NhlTeamGameLogs
+            .AsNoTracking()
+            .Where(l => l.Season == season)
+            .OrderByDescending(l => l.GameDate)
+            .ToListAsync(cancellationToken);
+
         foreach (var checkpointDate in missingDates)
         {
             var rawList = new List<NhlTeamDnaRawInput>(teams.Count);
@@ -1673,6 +1737,65 @@ public sealed class TeamDnaService(
             foreach (var t in teams)
             {
                 var abbr = t.Abbreviation.ToUpperInvariant();
+                var cumLogs = teamLogs
+                    .Where(l => string.Equals(l.TeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase)
+                                && string.Compare(l.GameDate, checkpointDate, StringComparison.Ordinal) <= 0)
+                    .ToList();
+
+                if (cumLogs.Count >= 3)
+                {
+                    var logGp = cumLogs.Count;
+                    var logWins = cumLogs.Count(l => l.Won);
+                    var logOtl = cumLogs.Count(l => !l.Won && l.OtLoss);
+                    var logLosses = logGp - logWins - logOtl;
+                    var logGfPg = (double)cumLogs.Sum(l => l.GoalsFor) / logGp;
+                    var logGaPg = (double)cumLogs.Sum(l => l.GoalsAgainst) / logGp;
+                    var logTotalSf = cumLogs.Sum(l => l.ShotsFor);
+                    var logTotalSa = cumLogs.Sum(l => l.ShotsAgainst);
+                    var logSfPg = logTotalSf > 0 ? (double)logTotalSf / logGp : (t.ShotsForPerGame ?? 29.5);
+                    var logSaPg = logTotalSa > 0 ? (double)logTotalSa / logGp : (t.ShotsAgainstPerGame ?? 29.5);
+                    var logSv = logTotalSa > 0 ? Math.Clamp(1.0 - (double)cumLogs.Sum(l => l.GoalsAgainst) / logTotalSa, 0.850, 0.945) : 0.905;
+                    var logPpOpp = cumLogs.Sum(l => l.PpOpportunities);
+                    var logPpGoals = cumLogs.Sum(l => l.PpGoals);
+                    var logPpPct = logPpOpp > 0 ? Math.Round((double)logPpGoals / logPpOpp * 100.0, 1) : t.PowerPlayPct;
+                    var logPkTimes = cumLogs.Sum(l => l.PkTimesShorthanded);
+                    var logPkGa = cumLogs.Sum(l => l.PkGoalsAgainst);
+                    var logPkPct = logPkTimes > 0 ? Math.Round((1.0 - (double)logPkGa / logPkTimes) * 100.0, 1) : t.PenaltyKillPct;
+                    var logFoPct = cumLogs.Any(l => l.FaceoffWinPct.HasValue)
+                        ? Math.Round(cumLogs.Where(l => l.FaceoffWinPct.HasValue).Average(l => l.FaceoffWinPct!.Value), 1)
+                        : t.FaceoffWinPct;
+                    var logShPct = logSfPg > 0 ? Math.Round(logGfPg / logSfPg * 100.0, 1) : 10.0;
+                    var logMargins = cumLogs.Select(l => (double)(l.GoalsFor - l.GoalsAgainst)).ToList();
+                    var logL10 = cumLogs.Take(10).ToList();
+
+                    rawList.Add(new NhlTeamDnaRawInput(
+                        TeamAbbreviation: abbr,
+                        TeamFullName: t.FullName,
+                        GamesPlayed: logGp,
+                        Wins: logWins,
+                        Losses: logLosses,
+                        OtLosses: logOtl,
+                        GoalsForPerGame: logGfPg,
+                        GoalsAgainstPerGame: logGaPg,
+                        ShotsForPerGame: logSfPg,
+                        ShotsAgainstPerGame: logSaPg,
+                        SlotShotSharePct: Math.Clamp(28.0 + (logGfPg - 3.0) * 4.5, 18.0, 42.0),
+                        OppSlotShotSharePct: Math.Clamp(28.0 + (logGaPg - 3.0) * 4.5, 18.0, 42.0),
+                        TeamSavePct: logSv,
+                        PowerPlayGoalsPerGame: (double)logPpGoals / logGp,
+                        Last10GoalDiff: logL10.Count > 0 ? logL10.Average(l => l.GoalsFor - l.GoalsAgainst) : logGfPg - logGaPg,
+                        Last10Wins: logL10.Count(l => l.Won),
+                        Last10Losses: logL10.Count(l => !l.Won),
+                        MarginStdDev: logMargins.Count >= 4 ? StdDev(logMargins) : 2.1,
+                        RestDays: null,
+                        IsBackToBack: false,
+                        Injuries: [],
+                        ShootingPct: logShPct,
+                        PowerPlayPct: logPpPct,
+                        PenaltyKillPct: logPkPct,
+                        FaceoffWinPct: logFoPct));
+                    continue;
+                }
                 var fullSeasonCount = games.Count(g =>
                     string.Equals(g.HomeTeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(g.AwayTeamAbbreviation, abbr, StringComparison.OrdinalIgnoreCase));

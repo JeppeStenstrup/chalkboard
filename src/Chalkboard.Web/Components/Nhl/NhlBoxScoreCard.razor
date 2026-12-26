@@ -1,0 +1,113 @@
+@using Chalkboard.Core.Nhl
+
+<CbCard>
+    <CbCardHeader Title="Box Score (Skaters &amp; Goalies)">
+        <Actions>
+            <div style="display:flex;gap:0.35rem;">
+                <CbButton Variant="@(!_showHome ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _showHome = false)">
+                    @AwayTeam
+                </CbButton>
+                <CbButton Variant="@(_showHome ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _showHome = true)">
+                    @HomeTeam
+                </CbButton>
+            </div>
+        </Actions>
+    </CbCardHeader>
+    <CbCardBody>
+        @{
+            var skaters = _showHome ? HomeSkaters : AwaySkaters;
+            var goalies = _showHome ? HomeGoalies : AwayGoalies;
+        }
+        @if (skaters.Count == 0 && goalies.Count == 0)
+        {
+            <p class="nhl-box-empty">Skater and goalie game logs have not been synced for this game yet. Run <code>--jobs game_logs</code> to populate full box scores.</p>
+        }
+        else
+        {
+            @if (skaters.Count > 0)
+            {
+                <div style="overflow-x:auto;">
+                    <table class="nhl-box-table">
+                        <thead>
+                            <tr>
+                                <th>Skater</th>
+                                <th>Pos</th>
+                                <th class="num"><CbAbbr Term="G" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="A" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="PTS" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="+/-" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="SOG" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="PPG" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="PIM" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="TOI" Hockey="true" /></th>
+                                <th class="num">Shifts</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in skaters)
+                            {
+                                <tr>
+                                    <td><strong>@s.PlayerName</strong></td>
+                                    <td>@s.Position</td>
+                                    <td class="num">@s.Goals</td>
+                                    <td class="num">@s.Assists</td>
+                                    <td class="num"><strong>@s.Points</strong></td>
+                                    <td class="num @(s.PlusMinus >= 0 ? "pos" : "neg")">@(s.PlusMinus >= 0 ? "+" : "")@s.PlusMinus</td>
+                                    <td class="num">@s.Shots</td>
+                                    <td class="num">@s.PowerPlayGoals</td>
+                                    <td class="num">@s.PenaltyMinutes</td>
+                                    <td class="num">@s.ToiMinutes.ToString("0.0")</td>
+                                    <td class="num">@s.Shifts</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (goalies.Count > 0)
+            {
+                <div style="overflow-x:auto;margin-top:0.85rem;">
+                    <table class="nhl-box-table">
+                        <thead>
+                            <tr>
+                                <th>Goalie</th>
+                                <th>Dec</th>
+                                <th class="num"><CbAbbr Term="SA" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="SV" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="GA" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="SV%" Hockey="true" /></th>
+                                <th class="num"><CbAbbr Term="TOI" Hockey="true" /></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var g in goalies)
+                            {
+                                <tr>
+                                    <td><strong>@g.PlayerName</strong></td>
+                                    <td>@(string.IsNullOrWhiteSpace(g.Decision) ? "—" : g.Decision)</td>
+                                    <td class="num">@g.ShotsAgainst</td>
+                                    <td class="num">@g.Saves</td>
+                                    <td class="num">@g.GoalsAgainst</td>
+                                    <td class="num"><strong>@g.SavePct.ToString(".000")</strong></td>
+                                    <td class="num">@g.ToiMinutes.ToString("0.0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </CbCardBody>
+</CbCard>
+
+@code {
+    [Parameter, EditorRequired] public string AwayTeam { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string HomeTeam { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<NhlSkaterGameLogDto> AwaySkaters { get; set; } = [];
+    [Parameter] public IReadOnlyList<NhlSkaterGameLogDto> HomeSkaters { get; set; } = [];
+    [Parameter] public IReadOnlyList<NhlGoalieGameLogDto> AwayGoalies { get; set; } = [];
+    [Parameter] public IReadOnlyList<NhlGoalieGameLogDto> HomeGoalies { get; set; } = [];
+
+    private bool _showHome;
+}

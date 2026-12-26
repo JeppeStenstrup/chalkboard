@@ -142,9 +142,10 @@ def fetch_nhl_pbp_and_replays(
     session.headers.update(NHL_HEADERS)
 
     targets = completed_games[: config.max_games] if config.max_games >= 0 else completed_games
+    replay_limit = min(len(targets), 15) if config.max_games < 0 or config.max_games > 15 else len(targets)
     fetched_count = 0
 
-    for game in targets:
+    for target_idx, game in enumerate(targets):
         game_id = game["game_id"]
         pbp_path = config.output_dir / "pbp" / f"{game_id}.json"
 
@@ -277,7 +278,7 @@ def fetch_nhl_pbp_and_replays(
                     }
                 )
 
-            if event_type == "goal" and ppt_url:
+            if event_type == "goal" and ppt_url and target_idx < replay_limit:
                 try:
                     raw_sprite = requester.execute(
                         f"NHL.GoalReplay({game_id}, ev{event_id})",

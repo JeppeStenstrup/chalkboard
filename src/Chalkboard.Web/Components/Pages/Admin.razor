@@ -70,10 +70,7 @@ else
 {
     <div class="cb-admin-grid">
         @RenderSportCard(_dashboard.NbaStatus, isNba: true)
-        @if (IngestionOptions.EnableNhl)
-        {
-            @RenderSportCard(_dashboard.NhlStatus, isNba: false)
-        }
+        @RenderSportCard(_dashboard.NhlStatus, isNba: false)
     </div>
 
     <div class="cb-admin-section">
@@ -177,12 +174,11 @@ else
                     <div class="cb-admin-stat"><span>NBA Game Logs</span><strong>@_dashboard.DbCounts.NbaPlayerGameLogs.ToString("N0")</strong></div>
                     <div class="cb-admin-stat"><span>NBA Shots</span><strong>@_dashboard.DbCounts.NbaShots.ToString("N0")</strong></div>
                     <div class="cb-admin-stat"><span>NBA Team DNA</span><strong>@_dashboard.DbCounts.NbaTeamDnaStats</strong></div>
-                    @if (IngestionOptions.EnableNhl)
-                    {
-                        <div class="cb-admin-stat"><span>NHL Teams</span><strong>@_dashboard.DbCounts.NhlTeams</strong></div>
-                        <div class="cb-admin-stat"><span>NHL Games</span><strong>@_dashboard.DbCounts.NhlGames</strong></div>
-                        <div class="cb-admin-stat"><span>NHL Replays</span><strong>@_dashboard.DbCounts.NhlGoalReplays</strong></div>
-                    }
+                    <div class="cb-admin-stat"><span>NHL Teams</span><strong>@_dashboard.DbCounts.NhlTeams</strong></div>
+                    <div class="cb-admin-stat"><span>NHL Games</span><strong>@_dashboard.DbCounts.NhlGames</strong></div>
+                    <div class="cb-admin-stat"><span>NHL Game Logs</span><strong>@_dashboard.DbCounts.NhlPlayerGameLogs.ToString("N0")</strong></div>
+                    <div class="cb-admin-stat"><span>NHL Shots</span><strong>@_dashboard.DbCounts.NhlShots.ToString("N0")</strong></div>
+                    <div class="cb-admin-stat"><span>NHL Replays</span><strong>@_dashboard.DbCounts.NhlGoalReplays</strong></div>
                     <div class="cb-admin-stat"><span>Predictions</span><strong>@_dashboard.DbCounts.PredictionSnapshots</strong></div>
                 </div>
             </CbCardBody>
@@ -234,11 +230,7 @@ else
 
     <div class="cb-admin-section">
         @{
-            var visibleRuns = IngestionOptions.EnableNhl
-                ? _dashboard.RecentRuns
-                : _dashboard.RecentRuns
-                    .Where(r => !string.Equals(r.Sport, "NHL", StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+            var visibleRuns = _dashboard.RecentRuns;
         }
         <CbCard>
             <CbCardHeader Title="Recent Scraper Runs">
@@ -478,6 +470,14 @@ else
                     }
                     else
                     {
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy"
+                                  OnClick="@(() => TriggerNhlAsync("PreGameInjuries", DynamicSchedulePlanner.NhlInjuryJobs, force: false))">
+                            Injuries Now
+                        </CbButton>
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy"
+                                  OnClick="@(() => TriggerNhlAsync("Highlights", DynamicSchedulePlanner.NhlHighlightJobs, force: false))">
+                            Highlights
+                        </CbButton>
                         <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isBusy"
                                   OnClick="@(() => TriggerNhlAsync("PostGameWave", DynamicSchedulePlanner.NhlPartialJobs, force: false))">
                             Partial Wave

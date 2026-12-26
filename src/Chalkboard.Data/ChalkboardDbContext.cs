@@ -36,6 +36,10 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<NhlGoalReplayEntity> NhlGoalReplays => Set<NhlGoalReplayEntity>();
     public DbSet<NhlSkaterSeasonStatEntity> NhlSkaterSeasonStats => Set<NhlSkaterSeasonStatEntity>();
     public DbSet<NhlGoalieSeasonStatEntity> NhlGoalieSeasonStats => Set<NhlGoalieSeasonStatEntity>();
+    public DbSet<NhlTeamGameLogEntity> NhlTeamGameLogs => Set<NhlTeamGameLogEntity>();
+    public DbSet<NhlSkaterGameLogEntity> NhlSkaterGameLogs => Set<NhlSkaterGameLogEntity>();
+    public DbSet<NhlGoalieGameLogEntity> NhlGoalieGameLogs => Set<NhlGoalieGameLogEntity>();
+    public DbSet<NhlPlayerInjuryEntity> NhlPlayerInjuries => Set<NhlPlayerInjuryEntity>();
 
     // DNA & Prediction Snapshots (NBA + NHL)
     public DbSet<NbaTeamDnaStatEntity> NbaTeamDnaStats => Set<NbaTeamDnaStatEntity>();

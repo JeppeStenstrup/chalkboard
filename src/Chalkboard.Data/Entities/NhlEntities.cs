@@ -24,6 +24,17 @@ public sealed class NhlTeamEntity
     public int StreakCount { get; set; }
     public int ConferenceRank { get; set; }
     public int DivisionRank { get; set; }
+    public int HomeWins { get; set; }
+    public int HomeLosses { get; set; }
+    public int HomeOtLosses { get; set; }
+    public int AwayWins { get; set; }
+    public int AwayLosses { get; set; }
+    public int AwayOtLosses { get; set; }
+    public double? ShotsForPerGame { get; set; }
+    public double? ShotsAgainstPerGame { get; set; }
+    public double? PowerPlayPct { get; set; }
+    public double? PenaltyKillPct { get; set; }
+    public double? FaceoffWinPct { get; set; }
 }
 
 public sealed class NhlPlayerEntity
@@ -58,6 +69,8 @@ public sealed class NhlGameEntity
     public string? ArenaName { get; set; }
     public string? Broadcaster { get; set; }
     public string? LastPeriodType { get; set; }
+    public string? HighlightVideoUrl { get; set; }
+    public string? HighlightVideoTitle { get; set; }
 }
 
 public sealed class NhlShotEntity
@@ -195,4 +208,89 @@ public sealed class NhlGoalieSeasonStatEntity
     public int Shutouts { get; set; }
     public int ToiSeconds { get; set; }
     public string? HeadshotUrl { get; set; }
+}
+
+public sealed class NhlTeamGameLogEntity
+{
+    public long Id { get; set; }
+    public string Season { get; set; } = string.Empty;
+    public string GameId { get; set; } = string.Empty;
+    public string GameDate { get; set; } = string.Empty;
+    public string TeamAbbreviation { get; set; } = string.Empty;
+    public string OpponentAbbreviation { get; set; } = string.Empty;
+    public bool IsHome { get; set; }
+    public int GoalsFor { get; set; }
+    public int GoalsAgainst { get; set; }
+    public int ShotsFor { get; set; }
+    public int ShotsAgainst { get; set; }
+    public int PpGoals { get; set; }
+    public int PpOpportunities { get; set; }
+    public int PkGoalsAgainst { get; set; }
+    public int PkTimesShorthanded { get; set; }
+    public double? FaceoffWinPct { get; set; }
+    public bool Won { get; set; }
+    public bool OtLoss { get; set; }
+}
+
+public sealed class NhlSkaterGameLogEntity
+{
+    public long Id { get; set; }
+    public string Season { get; set; } = string.Empty;
+    public string GameId { get; set; } = string.Empty;
+    public string GameDate { get; set; } = string.Empty;
+    public int PlayerId { get; set; }
+    public string PlayerName { get; set; } = string.Empty;
+    public string TeamAbbreviation { get; set; } = string.Empty;
+    public string OpponentAbbreviation { get; set; } = string.Empty;
+    public bool IsHome { get; set; }
+    public string Position { get; set; } = string.Empty;
+    public int Goals { get; set; }
+    public int Assists { get; set; }
+    public int Points { get; set; }
+    public int PlusMinus { get; set; }
+    public int PenaltyMinutes { get; set; }
+    public int PowerPlayGoals { get; set; }
+    public int ShorthandedGoals { get; set; }
+    public int GameWinningGoals { get; set; }
+    public int Shots { get; set; }
+    public int ToiSeconds { get; set; }
+    public int Shifts { get; set; }
+    public double? FaceoffWinPct { get; set; }
+    public int Hits { get; set; }
+    public int BlockedShots { get; set; }
+}
+
+public sealed class NhlGoalieGameLogEntity
+{
+    public long Id { get; set; }
+    public string Season { get; set; } = string.Empty;
+    public string GameId { get; set; } = string.Empty;
+    public string GameDate { get; set; } = string.Empty;
+    public int PlayerId { get; set; }
+    public string PlayerName { get; set; } = string.Empty;
+    public string TeamAbbreviation { get; set; } = string.Empty;
+    public string OpponentAbbreviation { get; set; } = string.Empty;
+    public bool IsHome { get; set; }
+    public string Decision { get; set; } = string.Empty;
+    public int ShotsAgainst { get; set; }
+    public int Saves { get; set; }
+    public int GoalsAgainst { get; set; }
+    public double? SavePct { get; set; }
+    public bool Shutout { get; set; }
+    public int ToiSeconds { get; set; }
+}
+
+public sealed class NhlPlayerInjuryEntity
+{
+    public string InjuryId { get; set; } = string.Empty;
+    public string TeamAbbreviation { get; set; } = string.Empty;
+    public string TeamName { get; set; } = string.Empty;
+    public string PlayerName { get; set; } = string.Empty;
+    public string? Position { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string? InjuryType { get; set; }
+    public string? ReturnDate { get; set; }
+    public string? ShortComment { get; set; }
+    public string? UpdatedUtc { get; set; }
+    public DateTime IngestedUtc { get; set; }
 }

@@ -50,9 +50,9 @@ public static class ServiceCollectionExtensions
             EnableAutoScheduler = !bool.TryParse(
                 configuration[$"{IngestionOptions.SectionName}:EnableAutoScheduler"],
                 out var enableAuto) || enableAuto,
-            EnableNhl = bool.TryParse(
+            EnableNhl = !bool.TryParse(
                 configuration[$"{IngestionOptions.SectionName}:EnableNhl"],
-                out var enableNhl) && enableNhl
+                out var enableNhl) || enableNhl
         };
 
         var defaultTeam = configuration[$"{ChalkboardPreferences.SectionName}:DefaultTeamAbbreviation"];
@@ -91,6 +91,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<NhlDataIngestionService>();
         services.AddScoped<NhlScraperRunnerService>();
         services.AddScoped<NhlAnalyticsService>();
+        services.AddScoped<NhlStatsService>();
+        services.AddScoped<NhlGameOverviewService>();
+        services.AddScoped<NhlGamePrepService>();
+        services.AddScoped<NhlFilmStudyService>();
         services.AddScoped<PlaybookSeeder>();
         services.AddScoped<PlaybookService>();
         services.AddScoped<QuizProgressService>();

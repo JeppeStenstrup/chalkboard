@@ -1,0 +1,48 @@
+.nhl-tp-actions,
+.nhl-tp-filters,
+.nhl-rule-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    align-items: center;
+    margin-bottom: 0.85rem;
+}
+
+.nhl-mini-field {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.nhl-team-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+}
+
+.nhl-wl-mini {
+    display: flex;
+    gap: 0.2rem;
+}
+
+.nhl-wl-pill {
+    padding: 0.1rem 0.28rem;
+    border-radius: 3px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #fff;
+    text-decoration: none;
+}
+
+.nhl-wl-pill.is-w { background: #16a34a; }
+.nhl-wl-pill.is-otl { background: #f59e0b; }
+.nhl-wl-pill.is-l { background: #dc2626; }
+
+.pos { color: #16a34a; }
+.neg { color: #dc2626; }

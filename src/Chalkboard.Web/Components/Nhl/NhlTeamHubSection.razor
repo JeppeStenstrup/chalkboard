@@ -1,0 +1,168 @@
+@using System.Globalization
+@using Chalkboard.Core.Nba
+@using Chalkboard.Core.Nhl
+@using Chalkboard.Data
+@using Chalkboard.Data.Nhl
+@inject ChalkboardPreferences Preferences
+
+<section class="nhl-hub" aria-label="@($"{Hub.Team.FullName} NHL Team Hub")">
+    <CbCard>
+        <CbCardBody>
+            <div class="nhl-hub-head">
+                <div>
+                    <div class="nhl-hub-title-row">
+                        <h2 class="nhl-hub-name">@Hub.Team.FullName</h2>
+                        <CbBadge Variant="CbVariant.Primary">@Hub.Team.Abbreviation</CbBadge>
+                        @if (!string.IsNullOrWhiteSpace(Hub.Team.StreakCode))
+                        {
+                            <CbBadge Variant="@(Hub.Team.StreakCode == "W" ? CbVariant.Success : CbVariant.Warning)">
+                                Streak @Hub.Team.StreakCode@Hub.Team.StreakCount
+                            </CbBadge>
+                        }
+                    </div>
+                    <div class="nhl-hub-meta">
+                        <strong>@Hub.Team.Wins-@Hub.Team.Losses-@Hub.Team.OtLosses</strong> (@Hub.Team.Points PTS) •
+                        #@Hub.Team.ConferenceRank @Hub.Team.Conference (@Hub.Team.Division) •
+                        Home <strong>@Hub.Team.HomeWins-@Hub.Team.HomeLosses-@Hub.Team.HomeOtLosses</strong> •
+                        Road <strong>@Hub.Team.AwayWins-@Hub.Team.AwayLosses-@Hub.Team.AwayOtLosses</strong>
+                    </div>
+                </div>
+
+                <div class="nhl-hub-actions">
+                    @if (IsFavorite)
+                    {
+                        <CbButton Href="/game-prep" Variant="CbVariant.Primary" Size="CbSize.Sm">Open Game Prep ↗</CbButton>
+                    }
+                    <div class="nhl-hub-tabs">
+                        <CbButton Variant="@(_window == 0 ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _window = 0)">Season</CbButton>
+                        <CbButton Variant="@(_window == 1 ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _window = 1)">Last 10</CbButton>
+                        <CbButton Variant="@(_window == 2 ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _window = 2)">Last Game</CbButton>
+                    </div>
+                </div>
+            </div>
+
+            @{
+                var w = _window == 1 ? Hub.Last10Window : Hub.SeasonWindow;
+            }
+            @if (_window == 2 && Hub.LastGame is not null)
+            {
+                var lg = Hub.LastGame;
+                <div class="nhl-hub-grid">
+                    <div class="nhl-hub-tile"><span>Result</span><strong class="@(lg.Won ? "pos" : "neg")">@lg.ResultCode @lg.GoalsFor–@lg.GoalsAgainst</strong><small>@(lg.IsHome ? "vs" : "@") @lg.OpponentAbbreviation • @lg.GameDate</small></div>
+                    <div class="nhl-hub-tile"><span>GF / GA</span><strong>@lg.GoalsFor / @lg.GoalsAgainst</strong><small>Game score</small></div>
+                    <div class="nhl-hub-tile"><span>SOG / SA</span><strong>@lg.ShotsFor / @lg.ShotsAgainst</strong><small>Shots on goal</small></div>
+                </div>
+            }
+            else
+            {
+                <div class="nhl-hub-grid">
+                    <div class="nhl-hub-tile"><span>Record</span><strong>@w.Wins-@w.Losses-@w.OtLosses</strong><small>@w.PointPct.ToString("0.0")% P%</small></div>
+                    <div class="nhl-hub-tile"><span><CbAbbr Term="GF/G" Hockey="true" /></span><strong>@w.GoalsForPerGame.ToString("0.00")</strong><small>#@Hub.GoalsForRank in NHL</small></div>
+                    <div class="nhl-hub-tile"><span><CbAbbr Term="GA/G" Hockey="true" /></span><strong>@w.GoalsAgainstPerGame.ToString("0.00")</strong><small>#@Hub.GoalsAgainstRank in NHL</small></div>
+                    <div class="nhl-hub-tile"><span><CbAbbr Term="SF/G" Hockey="true" /> / <CbAbbr Term="SA/G" Hockey="true" /></span><strong>@w.ShotsForPerGame.ToString("0.0") / @w.ShotsAgainstPerGame.ToString("0.0")</strong><small>Shot differential</small></div>
+                    <div class="nhl-hub-tile"><span><CbAbbr Term="PP%" Hockey="true" /></span><strong>@w.PowerPlayPct.ToString("0.0")%</strong><small>#@Hub.PowerPlayRank in NHL</small></div>
+                    <div class="nhl-hub-tile"><span><CbAbbr Term="PK%" Hockey="true" /></span><strong>@w.PenaltyKillPct.ToString("0.0")%</strong><small>#@Hub.PenaltyKillRank in NHL</small></div>
+                    <div class="nhl-hub-tile"><span><CbAbbr Term="FO%" Hockey="true" /></span><strong>@w.FaceoffWinPct.ToString("0.0")%</strong><small>Faceoffs</small></div>
+                </div>
+            }
+        </CbCardBody>
+    </CbCard>
+
+    <div class="nhl-hub-two">
+        <CbCard>
+            <CbCardHeader Title="Goal Margin History (Last 20)" />
+            <CbCardBody>
+                @{
+                    var recent = Hub.GameHistory.Take(20).Reverse().ToList();
+                    var maxM = Math.Max(3, recent.Count > 0 ? recent.Max(g => Math.Abs(g.Margin)) : 3);
+                }
+                @if (recent.Count > 0)
+                {
+                    <div class="nhl-hub-bars">
+                        @foreach (var g in recent)
+                        {
+                            var hPct = Math.Clamp(Math.Abs(g.Margin) / (double)maxM * 100.0, 12, 100);
+                            <a href="@($"/game/{g.GameId}?sport=nhl")" class="nhl-hub-bar-col" title="@g.Tooltip">
+                                <span class="nhl-hub-bar @(g.Won ? "is-w" : g.OtLoss ? "is-otl" : "is-l")" style="height:@($"{hPct:0}%")"></span>
+                                <small>@g.OpponentAbbreviation</small>
+                            </a>
+                        }
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+
+        <CbCard>
+            <CbCardHeader Title="@($"Injuries ({Hub.Injuries.Count}) & Upcoming ({Hub.UpcomingGames.Count})")" />
+            <CbCardBody>
+                @if (Hub.Injuries.Count == 0)
+                {
+                    <p class="nhl-hub-ok">Healthy — 0 players on NHL injury report.</p>
+                }
+                else
+                {
+                    <div class="nhl-hub-inj">
+                        @foreach (var inj in Hub.Injuries.Take(6))
+                        {
+                            <div class="nhl-hub-inj-row">
+                                <strong>@inj.PlayerName</strong>
+                                <CbBadge Variant="CbVariant.Warning">@inj.Status</CbBadge>
+                            </div>
+                        }
+                    </div>
+                }
+                @if (Hub.UpcomingGames.Count > 0)
+                {
+                    <div class="nhl-hub-up">
+                        @foreach (var u in Hub.UpcomingGames.Take(4))
+                        {
+                            <a href="@($"/game/{u.GameId}?sport=nhl")" class="nhl-hub-up-row">
+                                <span>@u.AwayTeamAbbreviation @@ @u.HomeTeamAbbreviation</span>
+                                <small>@GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId)</small>
+                            </a>
+                        }
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+    </div>
+
+    @if (Hub.SeasonAssistWeb is not null || Hub.SkaterConsistency.Count > 0)
+    {
+        <div class="nhl-hub-two">
+            @if (Hub.SeasonAssistWeb is not null)
+            {
+                <NhlAssistWebCard AssistWeb="@Hub.SeasonAssistWeb"
+                                  AwayTeam="@Hub.Team.Abbreviation"
+                                  HomeTeam="@Hub.Team.Abbreviation"
+                                  SingleTeamMode="true"
+                                  CustomTitle="@($"{Hub.Team.Abbreviation} Season Goal Chemistry")" />
+            }
+            @if (Hub.SkaterConsistency.Count > 0)
+            {
+                <CbCard>
+                    <CbCardHeader Title="Skater Scoring Consistency (P20–P80)" />
+                    <CbCardBody>
+                        <div class="nhl-hub-cons">
+                            @foreach (var c in Hub.SkaterConsistency)
+                            {
+                                <div class="nhl-hub-cons-row">
+                                    <span><strong>@c.PlayerName</strong> <small>(@c.GamesCount GP)</small></span>
+                                    <span>@c.AvgPoints.ToString("0.00") P/G • Floor @c.FloorP20Points–@c.CeilingP80Points</span>
+                                    <CbBadge Variant="CbVariant.Info">@c.ProfileBadge</CbBadge>
+                                </div>
+                            }
+                        </div>
+                    </CbCardBody>
+                </CbCard>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public NhlTeamHubDto Hub { get; set; } = default!;
+    [Parameter] public bool IsFavorite { get; set; }
+
+    private int _window;
+}

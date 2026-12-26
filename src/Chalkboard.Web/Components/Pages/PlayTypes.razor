@@ -6,6 +6,14 @@
 @inject PlayTypePairingService PlayTypeService
 @inject NbaDataIngestionService IngestionService
 @inject ChalkboardPreferences Preferences
+@inject SportState SportState
+
+@if (SportState.IsNhl)
+{
+    <NhlShotProfileView />
+}
+else
+{
 
 <PageTitle>Play-Type Pairing — Chalkboard</PageTitle>
 
@@ -198,6 +206,7 @@ else if (_entities is not null)
         </div>
     }
 }
+}
 
 @code {
     private IReadOnlyList<PlayTypeEntityOption>? _entities;
@@ -216,6 +225,8 @@ else if (_entities is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        if (SportState.IsNhl) return;
+
         await LoadEntitiesAsync();
     }
 

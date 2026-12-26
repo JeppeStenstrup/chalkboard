@@ -708,6 +708,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (SportState.IsNhl) return;
+
         if (AuthStateTask is not null)
         {
             var authState = await AuthStateTask;
@@ -721,7 +723,7 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!_isInitialized || _games is null || _games.Count == 0)
+        if (SportState.IsNhl || !_isInitialized || _games is null || _games.Count == 0)
         {
             return;
         }

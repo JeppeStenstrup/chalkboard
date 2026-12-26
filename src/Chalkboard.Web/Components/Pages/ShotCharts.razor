@@ -271,6 +271,8 @@ else if (_options is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        if (SportState.IsNhl) return;
+
         await LoadOptionsAndShotsAsync();
     }
 

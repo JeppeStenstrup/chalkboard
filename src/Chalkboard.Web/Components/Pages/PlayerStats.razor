@@ -640,13 +640,15 @@ else if (_options is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        if (SportState.IsNhl) return;
+
         ApplyRouteParameters();
         await LoadOptionsAndStatsAsync();
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!_appliedDefaultTeam)
+        if (SportState.IsNhl || !_appliedDefaultTeam)
         {
             return;
         }

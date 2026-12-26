@@ -202,7 +202,12 @@ public sealed record NhlTeamDnaRawInput(
     double MarginStdDev,
     int? RestDays,
     bool IsBackToBack,
-    IReadOnlyList<TeamDnaInputInjury> Injuries);
+    IReadOnlyList<TeamDnaInputInjury> Injuries,
+    double? ShootingPct = null,
+    double? PowerPlayPct = null,
+    double? PenaltyKillPct = null,
+    double? FaceoffWinPct = null,
+    bool HasRealSlotData = false);
 
 public sealed record PostGameActualMetrics(
     int AwayScore,

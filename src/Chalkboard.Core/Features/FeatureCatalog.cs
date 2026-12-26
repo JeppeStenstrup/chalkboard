@@ -5,9 +5,12 @@ namespace Chalkboard.Core.Features;
 /// </summary>
 public static class FeatureKeys
 {
+    public const string GroupSports = "sports";
     public const string GroupDaily = "daily";
     public const string GroupAnalytics = "analytics";
     public const string GroupStudy = "study";
+
+    public const string SportNhl = "sports.nhl";
 
     public const string DailyGames = "daily.games";
     public const string DailyGamePrep = "daily.game-prep";
@@ -37,7 +40,8 @@ public sealed record FeatureDefinition(
     string Description,
     string DefaultHref,
     int SortOrder,
-    bool NbaOnly = false);
+    bool NbaOnly = false,
+    bool DefaultEnabled = true);
 
 public sealed record FeatureFlagAdminRow(
     string Key,
@@ -66,6 +70,7 @@ public static class FeatureCatalog
 {
     public static IReadOnlyList<FeatureGroupDefinition> Groups { get; } =
     [
+        new(FeatureKeys.GroupSports, "Sports", "Control which leagues are visible to normal users.", 0),
         new(FeatureKeys.GroupDaily, "Daily", "Daily slate, matchup previews, and game-day prep.", 1),
         new(FeatureKeys.GroupAnalytics, "Analytics", "Team, player, DNA evolution, shot charts, fun stats, play types, and film study.", 2),
         new(FeatureKeys.GroupStudy, "Study", "Interactive Playbook Sandbox and spaced-repetition Play Quizzes.", 3)
@@ -73,6 +78,8 @@ public static class FeatureCatalog
 
     public static IReadOnlyList<FeatureDefinition> Features { get; } =
     [
+        new(FeatureKeys.SportNhl, FeatureKeys.GroupSports, "NHL Hockey", "Enable NHL switcher, stats, DNA, shot charts, fun stats, and 10 FPS replays for normal users.", "/", 1, DefaultEnabled: false),
+
         new(FeatureKeys.DailyGames, FeatureKeys.GroupDaily, "Games", "Daily slate, season archive, and game recaps.", "/", 1),
         new(FeatureKeys.DailyGamePrep, FeatureKeys.GroupDaily, "Game Prep", "Pre-game scouting, injuries, and matchup prep.", "/game-prep", 2),
 
@@ -80,8 +87,8 @@ public static class FeatureCatalog
         new(FeatureKeys.AnalyticsDnaEvolution, FeatureKeys.GroupAnalytics, "DNA Evolution & Ledger", "Season DNA drift and prediction accuracy ledger.", "/dna-evolution", 2),
         new(FeatureKeys.AnalyticsPlayers, FeatureKeys.GroupAnalytics, "Players / Skaters & Goalies", "League-wide player stat explorer and CSV exports.", "/teams/all", 3),
         new(FeatureKeys.AnalyticsShots, FeatureKeys.GroupAnalytics, "Shot Charts", "Court and rink shot maps.", "/shots", 4),
-        new(FeatureKeys.AnalyticsFunStats, FeatureKeys.GroupAnalytics, "Fun Stats Lab", "Clutch, consistency, and specialty stat leaderboards.", "/fun-stats", 5, NbaOnly: true),
-        new(FeatureKeys.AnalyticsPlayTypes, FeatureKeys.GroupAnalytics, "Play-Type Pairing", "Synergy play-type efficiency and pairings.", "/play-types", 6, NbaOnly: true),
+        new(FeatureKeys.AnalyticsFunStats, FeatureKeys.GroupAnalytics, "Fun Stats Lab", "Clutch, consistency, and specialty stat leaderboards.", "/fun-stats", 5),
+        new(FeatureKeys.AnalyticsPlayTypes, FeatureKeys.GroupAnalytics, "Play-Types / Shot Profile", "NBA Synergy play-type pairing and NHL strength & shot-profile explorer.", "/play-types", 6),
         new(FeatureKeys.AnalyticsFilmStudy, FeatureKeys.GroupAnalytics, "Film Study & Replays", "Play-by-play breakdown, possession tagging, and goal replays.", "/film-study", 7),
 
         new(FeatureKeys.StudyPlaybook, FeatureKeys.GroupStudy, "Playbook Sandbox", "Interactive half-court play diagrams and coverage toggles.", "/playbook", 1, NbaOnly: true),

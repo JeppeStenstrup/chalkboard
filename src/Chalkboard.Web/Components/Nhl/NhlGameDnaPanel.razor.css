@@ -1,0 +1,11 @@
+.nhl-gdna-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.nhl-gdna-split {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 1rem;
+}

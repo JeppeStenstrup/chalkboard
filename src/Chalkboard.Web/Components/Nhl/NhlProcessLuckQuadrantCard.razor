@@ -1,0 +1,96 @@
+@using System.Globalization
+@using Chalkboard.Core.Nhl
+
+@if (Spatial is not null && Spatial.Teams.Count > 0)
+{
+    var teams = Spatial.Teams.Values.ToList();
+    var avgX = teams.Average(t => t.OffExpectedShPct);
+    var avgY = teams.Average(t => t.OffActualShPct);
+    var minX = Math.Floor(Math.Min(teams.Min(t => t.OffExpectedShPct), avgX) - 0.8);
+    var maxX = Math.Ceiling(Math.Max(teams.Max(t => t.OffExpectedShPct), avgX) + 0.8);
+    var minY = Math.Floor(Math.Min(teams.Min(t => t.OffActualShPct), avgY) - 1.0);
+    var maxY = Math.Ceiling(Math.Max(teams.Max(t => t.OffActualShPct), avgY) + 1.0);
+
+    const double xL = 46.0;
+    const double xR = 660.0;
+    const double yT = 22.0;
+    const double yB = 242.0;
+
+    double MapX(double val) => xL + (val - minX) / Math.Max(0.1, maxX - minX) * (xR - xL);
+    double MapY(double val) => yB - (val - minY) / Math.Max(0.1, maxY - minY) * (yB - yT);
+
+    var midX = MapX(avgX);
+    var midY = MapY(avgY);
+    var selected = teams.FirstOrDefault(t => string.Equals(t.TeamAbbreviation, _selectedAbbr ?? FocusTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+                   ?? teams[0];
+
+    <CbCard>
+        <CbCardHeader Title="NHL Process vs. Luck Quadrant (xSH% vs SH%)">
+            <Actions>
+                <CbBadge Variant="CbVariant.Neutral">@Spatial.TotalShots.ToString("N0") shots analyzed</CbBadge>
+            </Actions>
+        </CbCardHeader>
+        <CbCardBody>
+            <svg class="nhl-pq-svg" viewBox="0 0 680 272" role="img" aria-label="NHL Process vs Luck Quadrant">
+                <rect x="@Fmt(midX)" y="@Fmt(yT)" width="@Fmt(xR - midX)" height="@Fmt(midY - yT)" fill="rgba(22, 163, 74, 0.06)" />
+                <rect x="@Fmt(xL)" y="@Fmt(yT)" width="@Fmt(midX - xL)" height="@Fmt(midY - yT)" fill="rgba(245, 158, 11, 0.06)" />
+                <rect x="@Fmt(midX)" y="@Fmt(midY)" width="@Fmt(xR - midX)" height="@Fmt(yB - midY)" fill="rgba(37, 99, 235, 0.06)" />
+                <rect x="@Fmt(xL)" y="@Fmt(midY)" width="@Fmt(midX - xL)" height="@Fmt(yB - midY)" fill="rgba(100, 116, 139, 0.05)" />
+
+                <rect x="@Fmt(xL)" y="@Fmt(yT)" width="@Fmt(xR - xL)" height="@Fmt(yB - yT)" fill="none" stroke="#cbd5e1" stroke-width="1" />
+                <line x1="@Fmt(midX)" y1="@Fmt(yT)" x2="@Fmt(midX)" y2="@Fmt(yB)" stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="4 3" />
+                <line x1="@Fmt(xL)" y1="@Fmt(midY)" x2="@Fmt(xR)" y2="@Fmt(midY)" stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="4 3" />
+
+                <text x="@Fmt(xR - 6)" y="@Fmt(yT + 14)" text-anchor="end" class="nhl-pq-ql">CONTENDERS</text>
+                <text x="@Fmt(xL + 6)" y="@Fmt(yT + 14)" text-anchor="start" class="nhl-pq-ql">HOT FINISHING</text>
+                <text x="@Fmt(xR - 6)" y="@Fmt(yB - 8)" text-anchor="end" class="nhl-pq-ql">UNLUCKY</text>
+                <text x="@Fmt(xL + 6)" y="@Fmt(yB - 8)" text-anchor="start" class="nhl-pq-ql">STRUGGLING</text>
+
+                @foreach (var t in teams)
+                {
+                    var cx = MapX(t.OffExpectedShPct);
+                    var cy = MapY(t.OffActualShPct);
+                    var isFocus = string.Equals(t.TeamAbbreviation, FocusTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+                    var isSel = string.Equals(t.TeamAbbreviation, selected.TeamAbbreviation, StringComparison.OrdinalIgnoreCase);
+                    var dotColor = t.OffExpectedShPct >= avgX
+                        ? (t.OffActualShPct >= avgY ? "#16a34a" : "#2563eb")
+                        : (t.OffActualShPct >= avgY ? "#d97706" : "#64748b");
+                    <g style="cursor:pointer;" @onclick="@(() => _selectedAbbr = t.TeamAbbreviation)">
+                        <title>@($"{t.TeamAbbreviation}: SH% {t.OffActualShPct:0.0}% vs xSH% {t.OffExpectedShPct:0.0}%")</title>
+                        @if (isFocus || isSel)
+                        {
+                            <circle cx="@Fmt(cx)" cy="@Fmt(cy)" r="8.5" fill="none" stroke="@(isFocus ? "#f59e0b" : "#0f172a")" stroke-width="1.8" />
+                        }
+                        <circle cx="@Fmt(cx)" cy="@Fmt(cy)" r="@(isSel || isFocus ? "5.2" : "4.2")" fill="@dotColor" stroke="#ffffff" stroke-width="1" />
+                        <text x="@Fmt(cx)" y="@Fmt(cy - 7)" text-anchor="middle" class="nhl-pq-tl">@t.TeamAbbreviation</text>
+                    </g>
+                }
+            </svg>
+
+            <div class="nhl-pq-insp">
+                <span>
+                    <strong>@selected.TeamAbbreviation</strong> •
+                    <CbAbbr Term="SH%" Hockey="true" /> <strong>@selected.OffActualShPct.ToString("0.0")%</strong> vs
+                    <CbAbbr Term="xSH%" Hockey="true" /> <strong>@selected.OffExpectedShPct.ToString("0.0")%</strong>
+                    (@(selected.OffFinishingDelta >= 0 ? "+" : "")@selected.OffFinishingDelta.ToString("0.0")%)
+                </span>
+                @if (OnSelectTeam.HasDelegate)
+                {
+                    <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@(() => OnSelectTeam.InvokeAsync(selected.TeamAbbreviation))">
+                        Open @selected.TeamAbbreviation Hub ↗
+                    </CbButton>
+                }
+            </div>
+        </CbCardBody>
+    </CbCard>
+}
+
+@code {
+    [Parameter] public NhlLeagueSpatialSummaryDto? Spatial { get; set; }
+    [Parameter] public string FocusTeamAbbreviation { get; set; } = "NYR";
+    [Parameter] public EventCallback<string> OnSelectTeam { get; set; }
+
+    private string? _selectedAbbr;
+
+    private static string Fmt(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+}

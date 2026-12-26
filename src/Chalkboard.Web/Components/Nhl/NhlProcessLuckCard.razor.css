@@ -1,0 +1,32 @@
+.nhl-pl-detail {
+    margin: 0 0 0.75rem;
+    font-size: 0.85rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.nhl-pl-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.nhl-pl-box {
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 8px;
+}
+
+.nhl-pl-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.9rem;
+    margin-bottom: 0.25rem;
+}
+
+.nhl-pl-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+}
