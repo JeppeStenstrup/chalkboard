@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Chalkboard.Components;
+using Chalkboard.Core.Auth;
 using Chalkboard.Data;
 using Chalkboard.Data.Admin;
 using Chalkboard.Data.Auth;
@@ -98,8 +99,11 @@ app.MapDefaultEndpoints();
 
 static bool IsAuthorizedApiRequest(HttpContext ctx, IngestionOptions opts)
 {
-    if (string.IsNullOrWhiteSpace(opts.IngestApiKey))
+    if (ctx.User.IsInRole(UserRoles.Admin))
         return true;
+
+    if (string.IsNullOrWhiteSpace(opts.IngestApiKey))
+        return false;
 
     string? provided = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
     if (string.IsNullOrWhiteSpace(provided))

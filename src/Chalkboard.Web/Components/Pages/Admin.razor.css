@@ -194,3 +194,29 @@
     white-space: pre-wrap;
     word-break: break-word;
 }
+
+.cb-admin-users {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.cb-admin-user-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--ec-border-subtle, #e2e8f0);
+    background: var(--ec-bg-canvas, #f8fafc);
+}
+
+.cb-admin-user-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.86rem;
+}

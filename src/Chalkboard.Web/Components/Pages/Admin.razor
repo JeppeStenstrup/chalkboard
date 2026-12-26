@@ -1,11 +1,16 @@
 @page "/admin"
 @using Chalkboard.Core.Admin
+@using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Admin
+@using Chalkboard.Data.Auth
 @using Chalkboard.Data.Ingestion
+@using Chalkboard.Web.Http
+@attribute [Authorize(Roles = UserRoles.Admin)]
 @inject ScraperObservabilityService Observability
+@inject AuthService AuthService
 @inject NbaScraperRunnerService NbaRunner
 @inject NhlScraperRunnerService NhlRunner
 @inject ChalkboardPreferences Preferences
@@ -84,6 +89,49 @@ else
     </div>
 
     <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="User Management">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Info">@_users.Count users</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                @if (_users.Count == 0)
+                {
+                    <p class="cb-admin-muted">No registered users found.</p>
+                }
+                else
+                {
+                    <div class="cb-admin-users">
+                        @foreach (var user in _users)
+                        {
+                            var isAdmin = string.Equals(user.Role, UserRoles.Admin, StringComparison.Ordinal);
+                            var nextRole = isAdmin ? UserRoles.User : UserRoles.Admin;
+                            <div class="cb-admin-user-row">
+                                <div class="cb-admin-user-info">
+                                    <strong>@user.Username</strong>
+                                    @if (user.Id == _currentUserId)
+                                    {
+                                        <span class="cb-admin-pill">you</span>
+                                    }
+                                    <CbBadge Variant="@(isAdmin ? CbVariant.Warning : CbVariant.Neutral)">@user.Role</CbBadge>
+                                    <span class="cb-admin-run-meta">Joined @FormatLocal(user.CreatedUtc)</span>
+                                </div>
+                                <CbButton Variant="@(isAdmin ? CbVariant.Neutral : CbVariant.Primary)"
+                                          Size="CbSize.Sm"
+                                          Disabled="@_isBusy"
+                                          OnClick="@(() => ChangeUserRoleAsync(user, nextRole))">
+                                    @(isAdmin ? "Demote to User" : "Promote to Admin")
+                                </CbButton>
+                            </div>
+                        }
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+    </div>
+
+    <div class="cb-admin-section">
         @{
             var visibleRuns = IngestionOptions.EnableNhl
                 ? _dashboard.RecentRuns
@@ -151,7 +199,12 @@ else
 }
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
     private AdminObservabilityDashboardDto? _dashboard;
+    private IReadOnlyList<UserAccountDto> _users = [];
+    private int? _currentUserId;
     private bool _isLoading;
     private bool _isBusy;
     private string? _statusMessage;
@@ -165,15 +218,45 @@ else
         _errorMessage = null;
         try
         {
+            if (AuthStateTask is not null)
+            {
+                var authState = await AuthStateTask;
+                _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+            }
+
             var res = await Observability.GetAdminDashboardAsync();
             if (res.TryGetValue(out var data))
                 _dashboard = data;
             else
                 _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to load admin status.";
+
+            var usersRes = await AuthService.GetAllUsersAsync();
+            if (usersRes.TryGetValue(out var users))
+                _users = users;
         }
         finally
         {
             _isLoading = false;
+        }
+    }
+
+    private async Task ChangeUserRoleAsync(UserAccountDto user, string newRole)
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        try
+        {
+            var res = await AuthService.UpdateUserRoleAsync(user.Id, newRole);
+            if (res.TryGetValue(out var updated))
+                _statusMessage = $"Updated {updated.Username} to {updated.Role}.";
+            else
+                _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to update user role.";
+        }
+        finally
+        {
+            _isBusy = false;
+            await LoadAsync();
         }
     }
 
