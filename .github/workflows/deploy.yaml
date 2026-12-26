@@ -62,12 +62,16 @@ jobs:
           echo "=== Ensuring PostgreSQL is running ==="
           docker compose -f deploy/docker-compose.yml up -d postgres
 
+          WEB_PID=""
+          WORKER_PID=""
+
           if [ "$DEPLOY_WEB" = "true" ]; then
             echo "=== [Web] Building & recreating chalkboard-web ==="
             (
               docker compose -f deploy/docker-compose.yml build chalkboard-web
               docker compose -f deploy/docker-compose.yml up -d --no-deps --remove-orphans chalkboard-web
             ) &
+            WEB_PID=$!
           fi
 
           if [ "$DEPLOY_WORKER" = "true" ]; then
@@ -76,9 +80,11 @@ jobs:
               docker compose -f deploy/docker-compose.yml build chalkboard-worker
               docker compose -f deploy/docker-compose.yml up -d --no-deps chalkboard-worker
             ) &
+            WORKER_PID=$!
           fi
 
-          wait
+          if [ -n "$WEB_PID" ]; then wait "$WEB_PID"; fi
+          if [ -n "$WORKER_PID" ]; then wait "$WORKER_PID"; fi
 
           if [ "$DEPLOY_WEB" = "true" ]; then
             echo "=== Waiting for chalkboard-web healthcheck ==="

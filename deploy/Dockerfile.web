@@ -1,7 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
-COPY Directory.Packages.props Chalkboard.slnx ./
+COPY Directory.Build.props Directory.Packages.props Chalkboard.slnx ./
 COPY src/Chalkboard.Core/Chalkboard.Core.csproj src/Chalkboard.Core/
 COPY src/Chalkboard.ServiceDefaults/Chalkboard.ServiceDefaults.csproj src/Chalkboard.ServiceDefaults/
 COPY src/Chalkboard.Components/Chalkboard.Components.csproj src/Chalkboard.Components/
