@@ -213,7 +213,7 @@
 }
 
 .tonight-mini-bar .away,
-.trow-mini-bar .away { background: var(--ec-viz-away, #475569); }
+.trow-mini-bar .away { background: var(--ec-bar-trail, #c3d0e2); }
 
 .tonight-mini-bar .home,
 .trow-mini-bar .home { background: var(--ec-viz-home, #1d4ed8); }
