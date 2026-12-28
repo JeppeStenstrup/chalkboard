@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Chalkboard.Data.Ingestion;
 
 public sealed class NbaDataIngestionService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     IngestionOptions options,
     ILogger<NbaDataIngestionService> logger)
 {
@@ -54,6 +54,8 @@ public sealed class NbaDataIngestionService(
             return Result.Failure<IngestionSummary>(
                 Error.NotFound("Ingestion.FileNotFound", $"Expected scraper file not found: '{Path.Combine(dataDir, "manifest.json")}'."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var existingFiles = await dbContext.IngestedFiles
             .ToDictionaryAsync(x => x.RelativePath, StringComparer.OrdinalIgnoreCase, cancellationToken);
@@ -102,19 +104,19 @@ public sealed class NbaDataIngestionService(
                 var fullPath = Path.Combine(dir, entry.RelativePath);
                 var ingestResult = entry.Dataset switch
                 {
-                    "teams" => await IngestTeamsAsync(fullPath, cancellationToken),
-                    "players" => await IngestPlayersAsync(fullPath, cancellationToken),
-                    "shots" => await IngestShotsAsync(fullPath, cancellationToken),
-                    "play_types" => await IngestPlayTypesAsync(fullPath, cancellationToken),
-                    "games" => await IngestGamesAsync(fullPath, cancellationToken),
-                    "pbp" => await IngestPbpAsync(fullPath, manifest.Season, cancellationToken),
-                    "player_season_stats" => await IngestPlayerSeasonStatsAsync(fullPath, cancellationToken),
-                    "player_game_logs" => await IngestPlayerGameLogsAsync(fullPath, cancellationToken),
-                    "schedule" => await IngestScheduleAsync(fullPath, cancellationToken),
-                    "injuries" => await IngestInjuriesAsync(fullPath, cancellationToken),
-                    "player_passing_stats" => await IngestPlayerPassingStatsAsync(fullPath, cancellationToken),
-                    "team_dna" => await IngestTeamDnaStatsAsync(fullPath, cancellationToken),
-                    "highlights" => await IngestHighlightsAsync(fullPath, cancellationToken),
+                    "teams" => await IngestTeamsAsync(dbContext, fullPath, cancellationToken),
+                    "players" => await IngestPlayersAsync(dbContext, fullPath, cancellationToken),
+                    "shots" => await IngestShotsAsync(dbContext, fullPath, cancellationToken),
+                    "play_types" => await IngestPlayTypesAsync(dbContext, fullPath, cancellationToken),
+                    "games" => await IngestGamesAsync(dbContext, fullPath, cancellationToken),
+                    "pbp" => await IngestPbpAsync(dbContext, fullPath, manifest.Season, cancellationToken),
+                    "player_season_stats" => await IngestPlayerSeasonStatsAsync(dbContext, fullPath, cancellationToken),
+                    "player_game_logs" => await IngestPlayerGameLogsAsync(dbContext, fullPath, cancellationToken),
+                    "schedule" => await IngestScheduleAsync(dbContext, fullPath, cancellationToken),
+                    "injuries" => await IngestInjuriesAsync(dbContext, fullPath, cancellationToken),
+                    "player_passing_stats" => await IngestPlayerPassingStatsAsync(dbContext, fullPath, cancellationToken),
+                    "team_dna" => await IngestTeamDnaStatsAsync(dbContext, fullPath, cancellationToken),
+                    "highlights" => await IngestHighlightsAsync(dbContext, fullPath, cancellationToken),
                     _ => Result.Success(0)
                 };
 
@@ -171,7 +173,7 @@ public sealed class NbaDataIngestionService(
         return Result.Success(summary);
     }
 
-    private async Task<Result<int>> IngestTeamsAsync(string filePath, CancellationToken cancellationToken)
+    private async Task<Result<int>> IngestTeamsAsync(ChalkboardDbContext dbContext, string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<TeamsFile>(filePath, cancellationToken);
         if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Teams", "Failed to read teams."));
@@ -210,7 +212,7 @@ public sealed class NbaDataIngestionService(
         return Result.Success(file.Teams.Count);
     }
 
-    private async Task<Result<int>> IngestPlayersAsync(string filePath, CancellationToken cancellationToken)
+    private async Task<Result<int>> IngestPlayersAsync(ChalkboardDbContext dbContext, string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<PlayersFile>(filePath, cancellationToken);
         if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Players", "Failed to read players."));
@@ -246,7 +248,7 @@ public sealed class NbaDataIngestionService(
         return Result.Success(file.Players.Count);
     }
 
-    private async Task<Result<int>> IngestShotsAsync(string filePath, CancellationToken cancellationToken)
+    private async Task<Result<int>> IngestShotsAsync(ChalkboardDbContext dbContext, string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<ShotsFile>(filePath, cancellationToken);
         if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Shots", "Failed to read shots."));
@@ -290,7 +292,7 @@ public sealed class NbaDataIngestionService(
         return Result.Success(deduplicated.Count);
     }
 
-    private async Task<Result<int>> IngestPlayTypesAsync(string filePath, CancellationToken cancellationToken)
+    private async Task<Result<int>> IngestPlayTypesAsync(ChalkboardDbContext dbContext, string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<PlayTypesFile>(filePath, cancellationToken);
         if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.PlayTypes", "Failed to read play types."));
@@ -329,7 +331,7 @@ public sealed class NbaDataIngestionService(
         return Result.Success(entities.Count);
     }
 
-    private async Task<Result<int>> IngestGamesAsync(string filePath, CancellationToken cancellationToken)
+    private async Task<Result<int>> IngestGamesAsync(ChalkboardDbContext dbContext, string filePath, CancellationToken cancellationToken)
     {
         var read = await ReadJsonAsync<GamesFile>(filePath, cancellationToken);
         if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Games", "Failed to read games."));
@@ -372,6 +374,7 @@ public sealed class NbaDataIngestionService(
     }
 
     private async Task<Result<int>> IngestPbpAsync(
+        ChalkboardDbContext dbContext,
         string filePath,
         string season,
         CancellationToken cancellationToken)
@@ -435,6 +438,7 @@ public sealed class NbaDataIngestionService(
     }
 
     private async Task<Result<int>> IngestPlayerSeasonStatsAsync(
+        ChalkboardDbContext dbContext,
         string filePath,
         CancellationToken cancellationToken)
     {
@@ -523,6 +527,7 @@ public sealed class NbaDataIngestionService(
     }
 
     private async Task<Result<int>> IngestPlayerGameLogsAsync(
+        ChalkboardDbContext dbContext,
         string filePath,
         CancellationToken cancellationToken)
     {
@@ -581,6 +586,7 @@ public sealed class NbaDataIngestionService(
     }
 
     private async Task<Result<int>> IngestScheduleAsync(
+        ChalkboardDbContext dbContext,
         string filePath,
         CancellationToken cancellationToken)
     {
@@ -625,6 +631,7 @@ public sealed class NbaDataIngestionService(
     }
 
     private async Task<Result<int>> IngestInjuriesAsync(
+        ChalkboardDbContext dbContext,
         string filePath,
         CancellationToken cancellationToken)
     {
@@ -668,7 +675,7 @@ public sealed class NbaDataIngestionService(
         return Result.Success(entities.Count);
     }
 
-    private async Task<Result<int>> IngestPlayerPassingStatsAsync(string path, CancellationToken cancellationToken)
+    private async Task<Result<int>> IngestPlayerPassingStatsAsync(ChalkboardDbContext dbContext, string path, CancellationToken cancellationToken)
     {
         var fileRes = await ReadJsonAsync<PlayerPassingStatsFile>(path, cancellationToken);
         if (!fileRes.TryGetValue(out var file))
@@ -714,6 +721,7 @@ public sealed class NbaDataIngestionService(
     }
 
     private async Task<Result<int>> IngestTeamDnaStatsAsync(
+        ChalkboardDbContext dbContext,
         string filePath,
         CancellationToken cancellationToken)
     {
@@ -796,6 +804,7 @@ public sealed class NbaDataIngestionService(
     }
 
     private async Task<Result<int>> IngestHighlightsAsync(
+        ChalkboardDbContext dbContext,
         string filePath,
         CancellationToken cancellationToken)
     {

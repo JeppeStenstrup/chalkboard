@@ -47,7 +47,7 @@ public sealed record UpcomingMatchupPreviewResult(
     MatchupBlueprintDto? Blueprint = null);
 
 public sealed class GameOverviewService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     TeamStatsService teamStatsService,
     PlayerStatsService playerStatsService,
     PbpAnalyticsService pbpAnalyticsService,
@@ -56,6 +56,8 @@ public sealed class GameOverviewService(
     public async Task<Result<IReadOnlyList<GameListItemDto>>> GetGamesAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var games = await dbContext.Games
             .AsNoTracking()
             .OrderByDescending(g => g.GameDate)
@@ -111,6 +113,8 @@ public sealed class GameOverviewService(
             return Result.Failure<GameOverviewResult>(
                 Error.BadRequest("Games.InvalidGameId", "A game ID is required."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var game = await dbContext.Games
             .AsNoTracking()
@@ -298,6 +302,8 @@ public sealed class GameOverviewService(
     public async Task<Result<IReadOnlyList<UpcomingGameDto>>> GetUpcomingGamesAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var today = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd");
         var scheduled = await dbContext.ScheduledGames
             .AsNoTracking()
@@ -327,6 +333,8 @@ public sealed class GameOverviewService(
         string gameId,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var scheduled = await dbContext.ScheduledGames
             .AsNoTracking()
             .FirstOrDefaultAsync(g => g.GameId == gameId, cancellationToken);

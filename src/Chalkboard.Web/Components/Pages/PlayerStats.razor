@@ -4,15 +4,12 @@
 @page "/stats"
 @page "/stats/{TeamSlug}"
 @page "/stats/{TeamSlug}/{ViewSlug}"
+@using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Nba.PlayerStats
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
-@using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
-@inject PlayerStatsService PlayerStatsService
-@inject TeamStatsService TeamStatsService
-@inject TeamHubService TeamHubService
-@inject PbpAnalyticsService PbpAnalyticsService
-@inject NbaDataIngestionService IngestionService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
 @inject SportState SportState
@@ -730,61 +727,38 @@ else if (_options is not null)
         return changed;
     }
 
-    private async Task LoadOptionsAndStatsAsync()
+    private Task LoadOptionsAndStatsAsync()
     {
         _errorMessage = null;
-        var optResult = await PlayerStatsService.GetFilterOptionsAsync();
-        if (!optResult.TryGetValue(out var options))
-        {
-            _errorMessage = optResult.TryGetError(out var err) ? err.Description : "Failed to load player stats options.";
-            return;
-        }
-
-        _options = options;
-
-        if (!_appliedDefaultTeam && options.Teams.Count > 0)
-        {
-            _appliedDefaultTeam = true;
-            if (string.IsNullOrWhiteSpace(TeamSlug))
-            {
-                var hasDefault = options.Teams.Any(t =>
-                    string.Equals(t.Abbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase));
-                if (hasDefault)
+        return Mediator.Send(new GetPlayerStatsInitQuery(
+                TeamSlug, _selectedTeam, _appliedDefaultTeam, _topMode,
+                _selectedConference, _selectedDivision, _teamSearchTerm, _teamSortBy, _teamSortDescending,
+                _searchTerm, _minGp, _minMinutes, _rules, _sortBy, _sortDescending))
+            .HandleAsync(
+                onSuccess: vm =>
                 {
-                    _selectedTeam = Preferences.DefaultTeamAbbreviation;
-                }
-            }
-        }
-
-        await QueryTeamStatsAsync();
-        if (!string.IsNullOrWhiteSpace(options.Season))
-        {
-            var spatialRes = await PbpAnalyticsService.GetLeagueSpatialSummaryAsync(options.Season);
-            if (spatialRes.TryGetValue(out var sp))
-            {
-                _leagueSpatial = sp;
-            }
-        }
-        await QueryAsync();
+                    _options = vm.Options;
+                    if (!_appliedDefaultTeam && vm.Options.Teams.Count > 0)
+                        _appliedDefaultTeam = true;
+                    _selectedTeam = vm.ResolvedSelectedTeam;
+                    _teamResult = vm.TeamResult;
+                    _leagueSpatial = vm.LeagueSpatial;
+                    _result = vm.PlayerResult;
+                    _teamHub = vm.TeamHub;
+                },
+                onFailure: err => _errorMessage = err.Description);
     }
 
-    private async Task QueryTeamStatsAsync()
-    {
-        var res = await TeamStatsService.QueryTeamStatsAsync(new TeamStatsQuery(
-            Conference: _selectedConference,
-            Division: _selectedDivision,
-            SearchTerm: _teamSearchTerm,
-            SortBy: _teamSortBy,
-            SortDescending: _teamSortDescending));
-
-        if (!res.TryGetValue(out var data))
-        {
-            _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to query team stats.";
-            return;
-        }
-
-        _teamResult = data;
-    }
+    private Task QueryTeamStatsAsync() =>
+        Mediator.Send(new GetNbaTeamsTableQuery(
+                _selectedConference, _selectedDivision, _teamSearchTerm, _teamSortBy, _teamSortDescending))
+            .HandleAsync(
+                onSuccess: data =>
+                {
+                    _errorMessage = null;
+                    _teamResult = data;
+                },
+                onFailure: err => _errorMessage = err.Description);
 
     private async Task SelectLeagueTeamsViewAsync()
     {
@@ -838,35 +812,17 @@ else if (_options is not null)
     private bool IsFavoriteTeamAbbr(string abbr) =>
         string.Equals(abbr, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase);
 
-    private async Task QueryAsync()
-    {
-        var queryResult = await PlayerStatsService.QuerySeasonStatsAsync(new PlayerStatsQuery(
-            TeamAbbreviation: _selectedTeam,
-            SearchTerm: _searchTerm,
-            MinGamesPlayed: _minGp > 0 ? _minGp : null,
-            MinMinutesPerGame: _minMinutes > 0 ? _minMinutes : null,
-            NumericRules: _rules,
-            SortBy: _sortBy,
-            SortDescending: _sortDescending));
-
-        if (!queryResult.TryGetValue(out var res))
-        {
-            _errorMessage = queryResult.TryGetError(out var err) ? err.Description : "Failed to query player stats.";
-            return;
-        }
-
-        _result = res;
-
-        if (_topMode == "players" && !string.IsNullOrWhiteSpace(_selectedTeam))
-        {
-            var hubResult = await TeamHubService.GetTeamHubAsync(_selectedTeam);
-            _teamHub = hubResult.TryGetValue(out var hub) ? hub : null;
-        }
-        else
-        {
-            _teamHub = null;
-        }
-    }
+    private Task QueryAsync() =>
+        Mediator.Send(new GetNbaPlayersTableQuery(
+                _topMode, _selectedTeam, _searchTerm, _minGp, _minMinutes, _rules, _sortBy, _sortDescending))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _errorMessage = null;
+                    _result = vm.Players;
+                    _teamHub = vm.TeamHub;
+                },
+                onFailure: err => _errorMessage = err.Description);
 
     private async Task SelectKnicksAsync()
     {
@@ -1002,21 +958,11 @@ else if (_options is not null)
     {
         _isIngesting = true;
         _errorMessage = null;
-        try
-        {
-            var res = await IngestionService.IngestAsync();
-            if (!res.TryGetValue(out _))
-            {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "Ingestion failed.";
-                return;
-            }
-
-            await LoadOptionsAndStatsAsync();
-        }
-        finally
-        {
-            _isIngesting = false;
-        }
+        await Mediator.Send(new IngestSportDataCommand(SportKind.Nba))
+            .HandleAsync(
+                onSuccess: async _ => await LoadOptionsAndStatsAsync(),
+                onFailure: err => _errorMessage = err.Description);
+        _isIngesting = false;
     }
 
     private bool IsKnicks(PlayerSeasonStatDto p) =>

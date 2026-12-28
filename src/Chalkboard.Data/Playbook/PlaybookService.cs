@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Chalkboard.Data.Playbook;
 
-public sealed class PlaybookService(ChalkboardDbContext dbContext)
+public sealed class PlaybookService(IDbContextFactory<ChalkboardDbContext> dbFactory)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -15,6 +15,8 @@ public sealed class PlaybookService(ChalkboardDbContext dbContext)
     public async Task<Result<IReadOnlyList<PlaybookPlay>>> GetAllPlaysAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var rows = await dbContext.PlayDefinitions
             .AsNoTracking()
             .OrderBy(p => p.Category)
@@ -48,6 +50,8 @@ public sealed class PlaybookService(ChalkboardDbContext dbContext)
             return Result.Failure<PlaybookPlay>(
                 Error.BadRequest("Playbook.InvalidSlug", "A play slug is required."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var entity = await dbContext.PlayDefinitions
             .AsNoTracking()

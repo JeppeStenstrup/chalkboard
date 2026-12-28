@@ -69,7 +69,7 @@ public sealed record NhlUpcomingMatchupDto(
     double FocusWinProbabilityPct,
     string EdgeSummary);
 
-public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
+public sealed class NhlAnalyticsService(IDbContextFactory<ChalkboardDbContext> dbFactory)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -78,6 +78,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
 
     public async Task<Result<IReadOnlyList<NhlTeamEntity>>> GetTeamsAsync(CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var teams = await dbContext.NhlTeams
             .AsNoTracking()
             .OrderByDescending(t => t.Points)
@@ -92,6 +94,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
         string focusTeamAbbr,
         CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var abbr = focusTeamAbbr.Trim().ToUpperInvariant();
         var teams = await dbContext.NhlTeams.AsNoTracking().ToListAsync(ct);
         var teamMap = teams.ToDictionary(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase);
@@ -186,6 +190,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
 
     public async Task<Result<NhlGamePrepDto>> GetGamePrepAsync(string focusTeamAbbr, CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var abbr = focusTeamAbbr.Trim().ToUpperInvariant();
         var teams = await dbContext.NhlTeams.AsNoTracking().ToListAsync(ct);
         var teamMap = teams.ToDictionary(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase);
@@ -244,6 +250,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
     public async Task<Result<(IReadOnlyList<NhlGameEntity> Concluded, IReadOnlyList<NhlGameEntity> Upcoming, IReadOnlySet<string> PbpGameIds)>>
         GetGamesListAsync(CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var concluded = await dbContext.NhlGames
             .AsNoTracking()
             .Where(g => g.GameStatus == 3)
@@ -273,6 +281,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
     public async Task<Result<(IReadOnlyList<NhlGameEntity> Concluded, IReadOnlyList<NhlGameEntity> Upcoming, IReadOnlyDictionary<string, int> PbpEventCounts)>>
         GetGamesListWithCountsAsync(CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var concluded = await dbContext.NhlGames
             .AsNoTracking()
             .Where(g => g.GameStatus == 3)
@@ -301,6 +311,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
 
     public async Task<Result<NhlGameDetailDto>> GetGameDetailAsync(string gameId, CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var game = await dbContext.NhlGames.AsNoTracking().FirstOrDefaultAsync(g => g.GameId == gameId, ct);
         if (game is null)
             return Result.Failure<NhlGameDetailDto>(Error.NotFound("Nhl.GameNotFound", $"NHL game '{gameId}' not found."));
@@ -355,6 +367,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
     public async Task<Result<(IReadOnlyList<NhlSkaterSeasonStatEntity> Skaters, IReadOnlyList<NhlGoalieSeasonStatEntity> Goalies)>>
         GetPlayerStatsAsync(string? teamAbbr = null, string? search = null, CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var skatersQ = dbContext.NhlSkaterSeasonStats.AsNoTracking().AsQueryable();
         var goaliesQ = dbContext.NhlGoalieSeasonStats.AsNoTracking().AsQueryable();
 
@@ -396,6 +410,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
         string? dangerZone = null,
         CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var q = dbContext.NhlShots.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(teamAbbr))
@@ -445,6 +461,8 @@ public sealed class NhlAnalyticsService(ChalkboardDbContext dbContext)
 
     public async Task<Result<IReadOnlyList<NhlGameEntity>>> GetGamesWithPbpAsync(CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var pbpIds = await dbContext.NhlPlayByPlayEvents
             .AsNoTracking()
             .Select(e => e.GameId)

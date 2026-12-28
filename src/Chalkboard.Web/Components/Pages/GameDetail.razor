@@ -1,6 +1,7 @@
 @page "/game/{GameId}"
 @page "/games/{GameId}"
 @using System.Globalization
+@using Chalkboard.Application.Features.GameDetail
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Court
@@ -16,11 +17,7 @@
 @using Chalkboard.Data.Nhl
 @using Chalkboard.Web.Http
 @using Chalkboard.Web.State
-@inject TeamDnaService DnaService
-@inject MatchupBlueprintService BlueprintService
-@inject GameOverviewService GameOverviewService
-@inject NhlAnalyticsService NhlAnalytics
-@inject NhlGameOverviewService NhlOverviewService
+@inject IMediator Mediator
 @inject FeatureFlagCache FeatureFlags
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
@@ -1156,55 +1153,20 @@ else if (HasHeroData)
         }
         _activeSport = sport;
 
-        var res = await DnaService.GetUnifiedGameAsync(sport, GameId);
-        if (res.TryGetValue(out var detail))
-        {
-            _detail = detail;
-        }
-        else if (res.TryGetError(out var err))
-        {
-            _error = err.Description;
-        }
-
-        if (_activeSport == SportKind.Nba)
-        {
-            if (_detail is null || _detail.IsCompleted)
-            {
-                var ovRes = await GameOverviewService.GetGameOverviewAsync(GameId, currentUserId);
-                if (ovRes.TryGetValue(out var ov)) _nbaOverview = ov;
-            }
-
-            if ((_detail is not null && !_detail.IsCompleted) || (_detail is null && _nbaOverview is null))
-            {
-                var upRes = await GameOverviewService.GetUpcomingMatchupPreviewAsync(GameId);
-                if (upRes.TryGetValue(out var up))
+        await Mediator.Send(new GetGameDetailQuery(GameId, _activeSport, currentUserId))
+            .HandleAsync(
+                onSuccess: vm =>
                 {
-                    _nbaUpcomingPreview = up;
-                }
-                else if (_detail is not null)
-                {
-                    var bpRes = await BlueprintService.GetBlueprintAsync(_detail.Season, _detail.AwayTeam, _detail.HomeTeam, favoriteIsHome: false);
-                    if (bpRes.TryGetValue(out var bp)) _nbaBlueprint = bp;
-                }
-            }
-        }
-        else
-        {
-            var nhlRes = await NhlAnalytics.GetGameDetailAsync(GameId);
-            if (nhlRes.TryGetValue(out var nhl)) _nhlDetail = nhl;
-
-            if (_detail is null || _detail.IsCompleted)
-            {
-                var ovRes = await NhlOverviewService.GetGameOverviewAsync(GameId);
-                if (ovRes.TryGetValue(out var ov)) _nhlOverview = ov;
-            }
-
-            if ((_detail is not null && !_detail.IsCompleted) || (_detail is null && _nhlOverview is null))
-            {
-                var upRes = await NhlOverviewService.GetUpcomingMatchupPreviewAsync(GameId);
-                if (upRes.TryGetValue(out var up)) _nhlUpcomingPreview = up;
-            }
-        }
+                    _detail = vm.Detail;
+                    _nbaBlueprint = vm.NbaBlueprint;
+                    _nbaOverview = vm.NbaOverview;
+                    _nbaUpcomingPreview = vm.NbaUpcomingPreview;
+                    _nhlDetail = vm.NhlDetail;
+                    _nhlOverview = vm.NhlOverview;
+                    _nhlUpcomingPreview = vm.NhlUpcomingPreview;
+                    _error = vm.WarningError;
+                },
+                onFailure: err => _error = err.Description);
 
         _activeTab = HeroIsCompleted ? "recap" : "matchup";
         _loading = false;

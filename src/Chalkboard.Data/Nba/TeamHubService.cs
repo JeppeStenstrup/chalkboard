@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Chalkboard.Data.Nba;
 
 public sealed class TeamHubService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     PbpAnalyticsService pbpAnalyticsService)
 {
     public async Task<Result<TeamHubDto>> GetTeamHubAsync(
@@ -21,6 +21,8 @@ public sealed class TeamHubService(
         }
 
         var abbr = teamAbbreviation.Trim().ToUpperInvariant();
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var latestSeason = await dbContext.PlayerGameLogs
             .AsNoTracking()

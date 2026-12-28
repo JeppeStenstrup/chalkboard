@@ -2,21 +2,15 @@
 @page "/today"
 @page "/games"
 @using System.Globalization
+@using Chalkboard.Application.Features.Home
+@using Chalkboard.Application.Features.Ingestion
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Dna
-@using Chalkboard.Data.Entities
-@using Chalkboard.Data.Ingestion
-@using Chalkboard.Data.Nba
-@using Chalkboard.Data.Nhl
 @using Chalkboard.Web.State
-@inject TeamDnaService DnaService
-@inject GameOverviewService GameOverviewService
-@inject NhlAnalyticsService NhlService
-@inject NbaDataIngestionService NbaIngestion
-@inject NhlDataIngestionService NhlIngestion
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 @inject NavigationManager Navigation
@@ -539,27 +533,6 @@ else
         BrowseAll
     }
 
-    private sealed record ArchiveGameRow(
-        string GameId,
-        string AwayTeam,
-        string HomeTeam,
-        int? AwayScore,
-        int? HomeScore,
-        string DateLabel,
-        string? SubTimeLabel,
-        string? Season,
-        bool IsUpcoming,
-        bool HasPbp,
-        int EventCount,
-        int ClutchEventCount,
-        string? Broadcaster,
-        string? ArenaLabel,
-        bool IsFavorite)
-    {
-        public bool AwayWon => !IsUpcoming && AwayScore.HasValue && HomeScore.HasValue && AwayScore > HomeScore;
-        public bool HomeWon => !IsUpcoming && AwayScore.HasValue && HomeScore.HasValue && HomeScore > AwayScore;
-    }
-
     [CascadingParameter] private Task<AuthenticationState>? AuthStateTask { get; set; }
 
     [SupplyParameterFromQuery(Name = "date")] public string? DateQuery { get; set; }
@@ -591,12 +564,9 @@ else
     private int _archivePageSize = 50;
     private bool _isIngesting;
 
-    private IReadOnlyList<GameListItemDto> _nbaConcluded = [];
-    private IReadOnlyList<UpcomingGameDto> _nbaUpcoming = [];
-    private IReadOnlyList<NhlGameEntity> _nhlConcluded = [];
-    private IReadOnlyList<NhlGameEntity> _nhlUpcoming = [];
-    private IReadOnlyDictionary<string, int> _nhlPbpCounts = new Dictionary<string, int>();
-    private List<string> _seasons = ["All"];
+    private IReadOnlyList<ArchiveGameRowDto> _concludedRows = [];
+    private IReadOnlyList<ArchiveGameRowDto> _upcomingRows = [];
+    private IReadOnlyList<string> _seasons = ["All"];
 
     private string? FavoriteTeamAbbr => SportState.IsNhl
         ? Preferences.DefaultNhlTeamAbbreviation
@@ -604,8 +574,8 @@ else
 
     private bool HasFavoriteTeam => !string.IsNullOrWhiteSpace(FavoriteTeamAbbr);
 
-    private int ArchiveConcludedCount => SportState.IsNhl ? _nhlConcluded.Count : _nbaConcluded.Count;
-    private int ArchiveUpcomingCount => SportState.IsNhl ? _nhlUpcoming.Count : _nbaUpcoming.Count;
+    private int ArchiveConcludedCount => _concludedRows.Count;
+    private int ArchiveUpcomingCount => _upcomingRows.Count;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -651,16 +621,14 @@ else
     {
         _loading = true;
         _error = null;
-        var res = await DnaService.GetTonightSlateAsync(SportState.ActiveSport, DateQuery);
-        if (res.TryGetValue(out var slate))
-        {
-            _slate = slate;
-            _layout = _isAuthenticated ? slate.PreferredLayout : TonightSlateLayout.ChronologicalList;
-        }
-        else
-        {
-            _error = res.TryGetError(out var err) ? err.Description : "Failed to load games.";
-        }
+        await Mediator.Send(new GetHomeSlateQuery(SportState.ActiveSport, DateQuery))
+            .HandleAsync(
+                onSuccess: slate =>
+                {
+                    _slate = slate;
+                    _layout = _isAuthenticated ? slate.PreferredLayout : TonightSlateLayout.ChronologicalList;
+                },
+                onFailure: err => _error = err.Description);
         _loading = false;
     }
 
@@ -668,129 +636,26 @@ else
     {
         _archiveLoading = true;
         _archiveError = null;
-        try
-        {
-            if (SportState.IsNhl)
-            {
-                var res = await NhlService.GetGamesListWithCountsAsync();
-                if (res.TryGetValue(out var data))
+        await Mediator.Send(new GetGamesArchiveQuery(SportState.ActiveSport))
+            .HandleAsync(
+                onSuccess: vm =>
                 {
-                    _nhlConcluded = data.Concluded;
-                    _nhlUpcoming = data.Upcoming;
-                    _nhlPbpCounts = data.PbpEventCounts;
-                }
-                else
-                {
-                    _archiveError = res.TryGetError(out var err) ? err.Description : "Failed to load NHL games.";
-                }
-            }
-            else
-            {
-                var res = await GameOverviewService.GetGamesAsync();
-                if (!res.TryGetValue(out var games))
-                {
-                    _archiveError = res.TryGetError(out var err) ? err.Description : "Failed to load NBA games.";
-                    return;
-                }
-
-                _nbaConcluded = games;
-                _seasons = ["All", .. games.Select(g => g.Season).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(s => s)];
-                if (!_seasons.Any(s => string.Equals(s, _selectedSeason, StringComparison.OrdinalIgnoreCase)))
-                {
-                    _selectedSeason = "All";
-                }
-
-                var upRes = await GameOverviewService.GetUpcomingGamesAsync();
-                _nbaUpcoming = upRes.TryGetValue(out var upcoming) ? upcoming : [];
-            }
-
-            _archiveLoaded = true;
-        }
-        finally
-        {
-            _archiveLoading = false;
-        }
+                    _concludedRows = vm.ConcludedRows;
+                    _upcomingRows = vm.UpcomingRows;
+                    _seasons = vm.Seasons;
+                    if (!_seasons.Any(s => string.Equals(s, _selectedSeason, StringComparison.OrdinalIgnoreCase)))
+                        _selectedSeason = "All";
+                    _archiveLoaded = true;
+                },
+                onFailure: err => _archiveError = err.Description);
+        _archiveLoading = false;
     }
 
-    private List<ArchiveGameRow> FilteredArchiveItems
+    private List<ArchiveGameRowDto> FilteredArchiveItems
     {
         get
         {
-            IEnumerable<ArchiveGameRow> rows;
-            var fav = FavoriteTeamAbbr;
-
-            if (SportState.IsNhl)
-            {
-                rows = _isUpcomingView
-                    ? _nhlUpcoming.Select(g => new ArchiveGameRow(
-                        g.GameId,
-                        g.AwayTeamAbbreviation,
-                        g.HomeTeamAbbreviation,
-                        null,
-                        null,
-                        GameTimeFormatter.FormatGameDate(g.GameTimeUtc, g.GameDate, Preferences.TimeZoneId),
-                        GameTimeFormatter.FormatTipoff(g.GameTimeUtc, g.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock),
-                        null,
-                        IsUpcoming: true,
-                        HasPbp: false,
-                        EventCount: 0,
-                        ClutchEventCount: 0,
-                        Broadcaster: null,
-                        ArenaLabel: g.ArenaName,
-                        IsFavorite: IsTeamMatch(g.AwayTeamAbbreviation, fav) || IsTeamMatch(g.HomeTeamAbbreviation, fav)))
-                    : _nhlConcluded.Select(g => new ArchiveGameRow(
-                        g.GameId,
-                        g.AwayTeamAbbreviation,
-                        g.HomeTeamAbbreviation,
-                        g.AwayScore,
-                        g.HomeScore,
-                        GameTimeFormatter.FormatGameDate(g.GameTimeUtc, g.GameDate, Preferences.TimeZoneId),
-                        null,
-                        g.Season,
-                        IsUpcoming: false,
-                        HasPbp: _nhlPbpCounts.TryGetValue(g.GameId, out var evCnt) && evCnt > 0,
-                        EventCount: evCnt,
-                        ClutchEventCount: 0,
-                        Broadcaster: g.Broadcaster,
-                        ArenaLabel: g.ArenaName,
-                        IsFavorite: IsTeamMatch(g.AwayTeamAbbreviation, fav) || IsTeamMatch(g.HomeTeamAbbreviation, fav)));
-            }
-            else
-            {
-                rows = _isUpcomingView
-                    ? _nbaUpcoming.Select(u => new ArchiveGameRow(
-                        u.GameId,
-                        u.AwayTeamAbbreviation,
-                        u.HomeTeamAbbreviation,
-                        null,
-                        null,
-                        GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId),
-                        GameTimeFormatter.FormatTipoff(u.GameTimeUtc, u.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock),
-                        u.Season,
-                        IsUpcoming: true,
-                        HasPbp: false,
-                        EventCount: 0,
-                        ClutchEventCount: 0,
-                        Broadcaster: u.Broadcaster,
-                        ArenaLabel: u.ArenaCity,
-                        IsFavorite: IsTeamMatch(u.AwayTeamAbbreviation, fav) || IsTeamMatch(u.HomeTeamAbbreviation, fav)))
-                    : _nbaConcluded.Select(g => new ArchiveGameRow(
-                        g.GameId,
-                        g.AwayTeamAbbreviation,
-                        g.HomeTeamAbbreviation,
-                        g.AwayScore,
-                        g.HomeScore,
-                        g.GameDate,
-                        null,
-                        g.Season,
-                        IsUpcoming: false,
-                        HasPbp: g.EventCount > 0,
-                        EventCount: g.EventCount,
-                        ClutchEventCount: g.ClutchEventCount,
-                        Broadcaster: null,
-                        ArenaLabel: null,
-                        IsFavorite: IsTeamMatch(g.AwayTeamAbbreviation, fav) || IsTeamMatch(g.HomeTeamAbbreviation, fav)));
-            }
+            IEnumerable<ArchiveGameRowDto> rows = _isUpcomingView ? _upcomingRows : _concludedRows;
 
             if (_favOnly)
                 rows = rows.Where(r => r.IsFavorite);
@@ -892,26 +757,15 @@ else
     {
         _isIngesting = true;
         _archiveError = null;
-        try
-        {
-            if (SportState.IsNhl)
-            {
-                var res = await NhlIngestion.IngestAsync();
-                if (res.TryGetError(out var err)) { _archiveError = err.Description; return; }
-            }
-            else
-            {
-                var res = await NbaIngestion.IngestAsync();
-                if (res.TryGetError(out var err)) { _archiveError = err.Description; return; }
-            }
-
-            _archiveLoaded = false;
-            await LoadArchiveAsync();
-        }
-        finally
-        {
-            _isIngesting = false;
-        }
+        await Mediator.Send(new IngestSportDataCommand(SportState.ActiveSport))
+            .HandleAsync(
+                onSuccess: async _ =>
+                {
+                    _archiveLoaded = false;
+                    await LoadArchiveAsync();
+                },
+                onFailure: err => _archiveError = err.Description);
+        _isIngesting = false;
     }
 
     private string LocalToday => TimeZoneInfo.ConvertTime(

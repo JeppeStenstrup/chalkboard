@@ -56,12 +56,14 @@ public sealed record TeamStatsQueryResult(
     double LeagueAvgTsPct,
     IReadOnlyList<TeamSeasonStatDto> Teams);
 
-public sealed class TeamStatsService(ChalkboardDbContext dbContext)
+public sealed class TeamStatsService(IDbContextFactory<ChalkboardDbContext> dbFactory)
 {
     public async Task<Result<TeamStatsQueryResult>> QueryTeamStatsAsync(
         TeamStatsQuery query,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var season = await dbContext.PlayerGameLogs
             .AsNoTracking()
             .OrderByDescending(x => x.Season)
