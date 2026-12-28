@@ -19,6 +19,13 @@ public sealed record AppBuildInfo(
     string MachineName)
 {
     public string DisplayVersion => $"v{Version}";
+
+    public string? CommitUrl =>
+        !string.IsNullOrWhiteSpace(CommitSha)
+        && !string.Equals(CommitSha, "local", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(CommitSha, "unknown", StringComparison.OrdinalIgnoreCase)
+            ? $"{AppIdentity.RepositoryUrl}/commit/{CommitSha}"
+            : null;
 }
 
 public static class AppIdentity
@@ -26,6 +33,7 @@ public static class AppIdentity
     public const string Name = "Weakside";
     public const string Monogram = "WS";
     public const string? ReleaseStage = "Beta";
+    public const string RepositoryUrl = "https://github.com/JeppeStenstrup/chalkboard";
     public const string NbaSubtitle = "NBA Visual Intelligence";
     public const string NhlSubtitle = "NHL Rink Intelligence";
 

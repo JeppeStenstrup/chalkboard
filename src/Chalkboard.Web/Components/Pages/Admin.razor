@@ -88,7 +88,22 @@ else
                     </div>
                     <div class="cb-admin-stat">
                         <span>Commit</span>
-                        <strong class="cb-admin-code" title="@build.CommitSha">@build.ShortCommitSha</strong>
+                        @if (build.CommitUrl is { } commitUrl)
+                        {
+                            <strong class="cb-admin-code">
+                                <a class="cb-admin-commit-link"
+                                   href="@commitUrl"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   title="@($"View commit {build.CommitSha} on GitHub")">
+                                    @build.ShortCommitSha
+                                </a>
+                            </strong>
+                        }
+                        else
+                        {
+                            <strong class="cb-admin-code" title="@build.CommitSha">@build.ShortCommitSha</strong>
+                        }
                         <small class="cb-admin-code">@build.GitBranch</small>
                     </div>
                     <div class="cb-admin-stat">
