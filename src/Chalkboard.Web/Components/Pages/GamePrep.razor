@@ -1,12 +1,14 @@
 @page "/game-prep"
 @using Chalkboard.Application.Features.Ingestion
 @using Chalkboard.Application.Features.Nba.GamePrep
+@using Chalkboard.Core.Common
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Nba
 @inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
+@inject ThemeState ThemeState
 
 @if (SportState.IsNhl)
 {
@@ -678,9 +680,12 @@ else
                             @pred.OpponentWinProbabilityPct.ToString("0.0")% <strong>@opp.Abbreviation</strong>
                         </span>
                     </div>
+                    @{
+                        var prepColors = TeamColors.ResolveMatchup(SportKind.Nba, fav.Abbreviation, opp.Abbreviation, ThemeState.IsDark);
+                    }
                     <div class="cb-prob-track" role="img" aria-label="@($"{fav.Abbreviation} {pred.FavoriteWinProbabilityPct:0.0}% vs {opp.Abbreviation} {pred.OpponentWinProbabilityPct:0.0}%")">
-                        <div class="cb-prob-fill-fav" style="width: @($"{pred.FavoriteWinProbabilityPct:0.0}%")"></div>
-                        <div class="cb-prob-fill-opp" style="width: @($"{pred.OpponentWinProbabilityPct:0.0}%")"></div>
+                        <div class="cb-prob-fill-fav" style="width: @($"{pred.FavoriteWinProbabilityPct:0.0}%"); background: @prepColors.First"></div>
+                        <div class="cb-prob-fill-opp" style="width: @($"{pred.OpponentWinProbabilityPct:0.0}%"); background: @prepColors.Second"></div>
                     </div>
                 </div>
 

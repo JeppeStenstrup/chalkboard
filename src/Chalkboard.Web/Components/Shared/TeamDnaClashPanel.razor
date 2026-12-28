@@ -1,13 +1,21 @@
+@implements IDisposable
 @using System.Globalization
+@using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
+@using Chalkboard.Web.State
+@inject ThemeState ThemeState
 
 @if (Clash is not null)
 {
     var pred = Clash.Prediction;
     var away = Clash.AwayDna;
     var home = Clash.HomeDna;
+    var sport = away.Axes.Any(a => a.Key.Equals("goal_gen", StringComparison.OrdinalIgnoreCase))
+        ? SportKind.Nhl
+        : SportKind.Nba;
+    var colors = TeamColors.ResolveMatchup(sport, away.TeamAbbreviation, home.TeamAbbreviation, ThemeState.IsDark);
 
-    <div class="dna-clash-shell">
+    <div class="dna-clash-shell" style="@($"--team-away:{colors.First};--team-home:{colors.Second};")">
         <!-- 1. DNA-Adjusted Prediction + Volatility Hero -->
         <CbCard>
             <CbCardHeader Title="DNA-Adjusted Prediction &amp; Volatility">
@@ -22,7 +30,7 @@
                 <div class="dna-prob-row">
                     <div class="dna-prob-side">
                         <span class="dna-prob-team">@away.TeamAbbreviation</span>
-                        <span class="dna-prob-pct @(pred.AwayWinProbabilityPct >= 50 ? "is-fav" : "")">@($"{pred.AwayWinProbabilityPct:0.0}%")</span>
+                        <span class="dna-prob-pct @(pred.AwayWinProbabilityPct >= 50 ? "is-away" : "")">@($"{pred.AwayWinProbabilityPct:0.0}%")</span>
                     </div>
                     <div class="dna-prob-bar-wrap">
                         <div class="dna-prob-bar">
@@ -39,7 +47,7 @@
                     </div>
                     <div class="dna-prob-side right">
                         <span class="dna-prob-team">@home.TeamAbbreviation</span>
-                        <span class="dna-prob-pct @(pred.HomeWinProbabilityPct >= 50 ? "is-fav" : "")">@($"{pred.HomeWinProbabilityPct:0.0}%")</span>
+                        <span class="dna-prob-pct @(pred.HomeWinProbabilityPct >= 50 ? "is-home" : "")">@($"{pred.HomeWinProbabilityPct:0.0}%")</span>
                     </div>
                 </div>
 
@@ -374,6 +382,18 @@
 
     private string _dumbbellFilter = "gaps";
     private string _clashView = "both";
+
+    protected override void OnInitialized()
+    {
+        ThemeState.OnChanged += HandleThemeChanged;
+    }
+
+    private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        ThemeState.OnChanged -= HandleThemeChanged;
+    }
 
     private sealed record AxisPairRow(TeamDnaAxisDto Away, TeamDnaAxisDto Home);
     private sealed record ClashPairDef(string Title, string OffKey, string DefKey);

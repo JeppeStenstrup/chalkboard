@@ -85,6 +85,8 @@
 
 .cb-ff-bar { height: 100%; border-radius: 999px; }
 .cb-ff-bar.is-lead { background: #2563eb; }
+.cb-ff-bar.is-away-lead { background: var(--team-away, #2563eb); }
+.cb-ff-bar.is-home-lead { background: var(--team-home, #2563eb); }
 .cb-ff-bar.is-trail { background: var(--ec-bar-trail); }
 
 .cb-ff-val {
