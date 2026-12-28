@@ -84,6 +84,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CbToastService>();
 builder.Services.AddScoped<SportState>();
 builder.Services.AddScoped<ThemeState>();
+builder.Services.AddScoped<CircuitUsageContext>();
+builder.Services.AddHostedService<UsageEventWriterService>();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
@@ -102,6 +104,7 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<UsageTrackingMiddleware>();
 
 app.MapDefaultEndpoints();
 

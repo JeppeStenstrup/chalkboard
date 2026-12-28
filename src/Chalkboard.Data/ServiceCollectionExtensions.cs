@@ -78,6 +78,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FeatureFlagCache>();
         services.AddScoped<FeatureFlagService>();
         services.AddScoped<ScraperObservabilityService>();
+        services.AddSingleton<UsageEventQueue>();
+        services.AddScoped<UsageAnalyticsService>();
         services.AddScoped<NbaDataIngestionService>();
         services.AddScoped<NbaScraperRunnerService>();
         services.AddScoped<NhlDataIngestionService>();

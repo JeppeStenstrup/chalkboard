@@ -2,6 +2,7 @@
 @page "/games/{GameId}"
 @using System.Globalization
 @using Chalkboard.Application.Features.GameDetail
+@using Chalkboard.Core.Admin
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Court
@@ -21,6 +22,7 @@
 @inject FeatureFlagCache FeatureFlags
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
+@inject CircuitUsageContext UsageContext
 @inject IngestionOptions IngestionOptions
 
 <PageTitle>@(HasHeroData ? AppIdentity.FormatPageTitle($"{HeroAwayTeam} @ {HeroHomeTeam}") : AppIdentity.FormatPageTitle("Matchup"))</PageTitle>
@@ -1009,6 +1011,7 @@ else if (HasHeroData)
     private bool _isAdmin;
     private bool _loading = true;
     private string? _error;
+    private string? _lastTrackedGameId;
 
     private string? HeroHighlightUrl => _detail?.HighlightVideoUrl ?? _nbaOverview?.Game.HighlightVideoUrl;
     private string? HeroHighlightTitle => _detail?.HighlightVideoTitle ?? _nbaOverview?.Game.HighlightVideoTitle;
@@ -1182,6 +1185,24 @@ else if (HasHeroData)
 
         _activeTab = HeroIsCompleted ? "recap" : "matchup";
         _loading = false;
+
+        if (HasHeroData && !string.IsNullOrWhiteSpace(GameId))
+        {
+            var trackKey = $"{_activeSport}:{GameId}";
+            if (!string.Equals(_lastTrackedGameId, trackKey, StringComparison.OrdinalIgnoreCase))
+            {
+                _lastTrackedGameId = trackKey;
+                var matchup = !string.IsNullOrWhiteSpace(HeroAwayTeam) && !string.IsNullOrWhiteSpace(HeroHomeTeam)
+                    ? $"{HeroAwayTeam} @ {HeroHomeTeam}"
+                    : GameId;
+                UsageContext.TrackEvent(
+                    UsageEventTypes.GameView,
+                    _activeSport,
+                    routeTemplate: "/game/{id}",
+                    targetKey: GameId,
+                    targetLabel: matchup);
+            }
+        }
     }
 
     private bool IsFocusNbaTeam(string abbr) =>

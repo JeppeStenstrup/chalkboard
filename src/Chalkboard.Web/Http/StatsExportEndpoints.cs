@@ -1,9 +1,11 @@
 using System.Globalization;
 using Chalkboard.Application.Features.Exports;
+using Chalkboard.Core.Admin;
 using Chalkboard.Core.Auth;
 using Chalkboard.Core.Common;
 using Chalkboard.Core.Features;
 using Chalkboard.Core.Nba;
+using Chalkboard.Data.Admin;
 using Chalkboard.Data.Features;
 using Mediator;
 
@@ -21,6 +23,7 @@ public static class StatsExportEndpoints
     private static async Task<IResult> ExportPlayerStatsCsvAsync(
         HttpContext httpContext,
         FeatureFlagCache featureFlags,
+        UsageEventQueue usageQueue,
         IMediator mediator,
         string? sport,
         string? role,
@@ -43,6 +46,8 @@ public static class StatsExportEndpoints
             return Results.NotFound();
         }
 
+        TrackExport(httpContext, usageQueue, UsageEventTypes.CsvExport, isNhl ? "NHL" : "NBA", "/api/stats/export.csv");
+
         var rules = ParseRules(httpContext.Request.Query["rule"]);
         return await mediator.Send(new ExportPlayerStatsCsvQuery(
                 isNhl ? SportKind.Nhl : SportKind.Nba,
@@ -53,6 +58,7 @@ public static class StatsExportEndpoints
     private static async Task<IResult> ExportFunStatsDigestAsync(
         HttpContext httpContext,
         FeatureFlagCache featureFlags,
+        UsageEventQueue usageQueue,
         IMediator mediator,
         string? sport,
         bool? focusOnly,
@@ -69,12 +75,47 @@ public static class StatsExportEndpoints
             return Results.NotFound();
         }
 
+        TrackExport(httpContext, usageQueue, UsageEventTypes.DigestExport, isNhl ? "NHL" : "NBA", "/api/fun-stats/digest.md");
+
         int? userId = AuthEndpoints.TryGetUserId(httpContext.User, out var id) ? id : null;
         return await mediator.Send(new ExportFunStatsDigestQuery(
                 isNhl ? SportKind.Nhl : SportKind.Nba,
                 userId,
                 focusOnly ?? false), ct)
             .ToHttpResultAsync(file => Results.File(file.Content, file.ContentType, file.FileName));
+    }
+
+    private static void TrackExport(
+        HttpContext httpContext,
+        UsageEventQueue usageQueue,
+        string eventType,
+        string sport,
+        string routeTemplate)
+    {
+        if (httpContext.User.IsInRole(UserRoles.Admin))
+            return;
+
+        var visitorHash = httpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemVisitorHash, out var vh) && vh is string v
+            ? v
+            : usageQueue.ComputeVisitorHash(httpContext.Connection.RemoteIpAddress?.ToString(), httpContext.Request.Headers.UserAgent.FirstOrDefault());
+        var refHost = httpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemReferrerHost, out var rh) && rh is string r
+            ? r
+            : "direct";
+        var isReturning = httpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemIsReturning, out var ir) && ir is bool b && b;
+        var uaFamily = httpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemUaFamily, out var uf) && uf is string f ? f : null;
+
+        usageQueue.Enqueue(new UsageEventInput(
+            OccurredUtc: DateTime.UtcNow,
+            EventType: eventType,
+            TrafficClass: UsageTrafficClass.Human,
+            Sport: sport,
+            RouteTemplate: routeTemplate,
+            TargetKey: null,
+            TargetLabel: null,
+            ReferrerHost: refHost,
+            VisitorHash: visitorHash,
+            IsReturning: isReturning,
+            UserAgentFamily: uaFamily));
     }
 
     private static List<NumericStatRule> ParseRules(Microsoft.Extensions.Primitives.StringValues rawRules)
