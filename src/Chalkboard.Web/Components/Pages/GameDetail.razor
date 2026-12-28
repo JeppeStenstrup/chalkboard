@@ -23,9 +23,26 @@
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 @inject CircuitUsageContext UsageContext
+@inject NavigationManager Navigation
 @inject IngestionOptions IngestionOptions
 
 <PageTitle>@(HasHeroData ? AppIdentity.FormatPageTitle($"{HeroAwayTeam} @ {HeroHomeTeam}") : AppIdentity.FormatPageTitle("Matchup"))</PageTitle>
+
+@if (HasHeroData && !string.IsNullOrWhiteSpace(GameId))
+{
+    <HeadContent>
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content="@OgTitle" />
+        <meta property="og:description" content="@OgDescription" />
+        <meta property="og:image" content="@OgImageUrl" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="@OgTitle" />
+        <meta name="twitter:description" content="@OgDescription" />
+        <meta name="twitter:image" content="@OgImageUrl" />
+    </HeadContent>
+}
 
 <div class="gdetail-back-bar">
     <a class="gdetail-back-link" href="@ResolveBackUrl()">
@@ -50,6 +67,20 @@
                           Note="Box scores, play-by-play, injury statuses, and highlight links."
                           SectionId="@(_activeSport == SportKind.Nhl ? "nhl-games" : "nba-games")"
                           Placement="bottom-right" />
+            @if (_detail is not null && !string.IsNullOrWhiteSpace(GameId))
+            {
+                <a class="ec-btn ec-btn-neutral ec-btn-sm"
+                   href="@CardDownloadUrl"
+                   download
+                   title="Download 1200x630 PNG share card for Reddit, Discord, or X">
+                    Share Card (PNG)
+                </a>
+                <CbButton Variant="@(_showRedditExport ? CbVariant.Primary : CbVariant.Neutral)"
+                          Size="CbSize.Sm"
+                          OnClick="@ToggleRedditExport">
+                    @(_showRedditExport ? "Hide Reddit MD" : "Reddit Markdown")
+                </CbButton>
+            }
             @if (!string.IsNullOrWhiteSpace(HeroHighlightUrl))
             {
                 <CbButton Href="@HeroHighlightUrl"
@@ -70,6 +101,17 @@
         </div>
     }
 </div>
+
+@if (_showRedditExport && _detail is not null)
+{
+    <div class="gdetail-reddit-drawer">
+        <div class="gdetail-reddit-head">
+            <span><strong>Reddit Thread Breakdown</strong> — select all &amp; paste into r/nba, r/hockey, or team threads</span>
+            <a class="cb-inline-link" href="@RedditMarkdownDownloadUrl" download>Download .md ↗</a>
+        </div>
+        <textarea class="gdetail-reddit-textarea" readonly rows="10">@BuildRedditMarkdown()</textarea>
+    </div>
+}
 
 @if (_loading)
 {
@@ -1012,6 +1054,90 @@ else if (HasHeroData)
     private bool _loading = true;
     private string? _error;
     private string? _lastTrackedGameId;
+    private bool _showRedditExport;
+
+    private string SportSlug => _activeSport == SportKind.Nhl ? "nhl" : "nba";
+
+    private string CardDownloadUrl =>
+        $"/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}/card.png?download=1";
+
+    private string RedditMarkdownDownloadUrl =>
+        $"/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}/reddit.md?download=1";
+
+    private string OgImageUrl =>
+        $"{Navigation.BaseUri.TrimEnd('/')}/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}/card.png";
+
+    private string OgTitle
+    {
+        get
+        {
+            if (HeroIsCompleted && HeroAwayScore.HasValue && HeroHomeScore.HasValue)
+            {
+                var verdict = _detail?.Autopsy is { } a
+                    ? (a.WasUpset ? " · Upset" : a.PredictionCorrect ? " · Expected" : "")
+                    : string.Empty;
+                return $"{HeroAwayTeam} {HeroAwayScore} - {HeroHomeScore} {HeroHomeTeam}{verdict} · {AppIdentity.Name} Autopsy";
+            }
+            return $"{HeroAwayTeam} @ {HeroHomeTeam} · Pre-Game Blueprint · {AppIdentity.Name}";
+        }
+    }
+
+    private string OgDescription
+    {
+        get
+        {
+            if (_detail?.Autopsy is { } a && !string.IsNullOrWhiteSpace(a.OutcomeHeadline))
+                return a.OutcomeHeadline;
+            if (_detail?.Clash.Prediction is { } p)
+                return $"{p.FavoredTeamAbbreviation} favored ({Math.Max(p.HomeWinProbabilityPct, p.AwayWinProbabilityPct):0.0}%) · Frozen DNA clash, shot charts & audited predictions.";
+            return $"{_activeSport.DisplayName()} visual matchup intelligence on {AppIdentity.Name} — no ads, no betting odds.";
+        }
+    }
+
+    private void ToggleRedditExport()
+    {
+        _showRedditExport = !_showRedditExport;
+        if (_showRedditExport && !string.IsNullOrWhiteSpace(GameId))
+        {
+            var matchup = !string.IsNullOrWhiteSpace(HeroAwayTeam) && !string.IsNullOrWhiteSpace(HeroHomeTeam)
+                ? $"{HeroAwayTeam} @ {HeroHomeTeam}"
+                : GameId;
+            UsageContext.TrackEvent(
+                UsageEventTypes.RedditCopy,
+                _activeSport,
+                routeTemplate: "/game/{id}",
+                targetKey: GameId,
+                targetLabel: matchup);
+        }
+    }
+
+    private string BuildRedditMarkdown()
+    {
+        if (_detail is null)
+            return string.Empty;
+
+        var gameUrl = $"{Navigation.BaseUri.TrimEnd('/')}/game/{Uri.EscapeDataString(GameId)}{(_activeSport == SportKind.Nhl ? "?sport=nhl" : string.Empty)}";
+        var cardData = new GameShareCardData(
+            Sport: _activeSport,
+            GameId: _detail.GameId,
+            Season: _detail.Season,
+            GameDate: _detail.GameDate,
+            StatusText: _detail.StatusText,
+            IsCompleted: _detail.IsCompleted,
+            AwayTeam: _detail.AwayTeam,
+            AwayFullName: _detail.AwayFullName,
+            AwayRecord: _detail.AwayRecord,
+            AwayScore: _detail.AwayScore,
+            HomeTeam: _detail.HomeTeam,
+            HomeFullName: _detail.HomeFullName,
+            HomeRecord: _detail.HomeRecord,
+            HomeScore: _detail.HomeScore,
+            Clash: _detail.Clash,
+            Autopsy: _detail.Autopsy,
+            ModelAccuracy: _detail.ModelAccuracy,
+            SiteLabel: Navigation.BaseUri.TrimEnd('/'));
+        return RedditMarkdownFormatter.FormatGameBreakdown(cardData, gameUrl);
+    }
 
     private string? HeroHighlightUrl => _detail?.HighlightVideoUrl ?? _nbaOverview?.Game.HighlightVideoUrl;
     private string? HeroHighlightTitle => _detail?.HighlightVideoTitle ?? _nbaOverview?.Game.HighlightVideoTitle;

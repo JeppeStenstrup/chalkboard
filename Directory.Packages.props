@@ -27,5 +27,10 @@
     <!-- CQRS / Mediator -->
     <PackageVersion Include="Mediator.Abstractions" Version="3.0.2" />
     <PackageVersion Include="Mediator.SourceGenerator" Version="3.0.2" />
+
+    <!-- Server-side SVG/PNG Shareable Cards -->
+    <PackageVersion Include="SkiaSharp" Version="3.119.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.0" />
+    <PackageVersion Include="Svg.Skia" Version="3.0.1" />
   </ItemGroup>
 </Project>
