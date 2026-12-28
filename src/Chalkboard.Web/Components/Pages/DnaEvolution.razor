@@ -21,6 +21,9 @@
             <CbBadge Variant="CbVariant.Success">@($"{_ledger.AccuracyPct:0.0}%") Accuracy (@_ledger.CorrectCount/@_ledger.GradedCount)</CbBadge>
             <CbBadge Variant="CbVariant.Warning">@_ledger.UpsetCount Upsets</CbBadge>
         }
+        <CbSourceInfo Source="@(SportState.IsNhl ? $"NHL Public & Stats APIs · {AppIdentity.Name} DNA Model" : $"NBA.com Stats · {AppIdentity.Name} DNA Model")"
+                      Note="Team DNA snapshots and frozen pre-game predictions are computed in-app from official league stats."
+                      SectionId="methodology-dna" />
     </Badges>
 </CbPageHeader>
 
