@@ -2,11 +2,11 @@
 
 @if (!string.IsNullOrWhiteSpace(ResolvedDescription))
 {
-    <span class="cb-abbr has-tip cb-tip-@Placement @Class"
+    <span class="cb-abbr ec-tip-anchor ec-tip-@Placement @Class"
           tabindex="0"
           aria-label="@($"{Label ?? Term}: {ResolvedDescription}")">
         <span class="cb-abbr-label">@(Label ?? Term)</span>
-        <span class="cb-abbr-tip" role="tooltip">@ResolvedDescription</span>
+        <span class="ec-tip" role="tooltip">@ResolvedDescription</span>
     </span>
 }
 else

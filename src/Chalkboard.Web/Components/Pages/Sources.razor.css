@@ -75,7 +75,7 @@
 
 .cb-src-item:target,
 .cb-src-method-item:target {
-    background: var(--ec-primary-soft, rgba(59, 130, 246, 0.1));
+    background: var(--ec-primary-subtle);
 }
 
 .cb-src-item-main {
