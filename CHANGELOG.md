@@ -14,4 +14,4 @@ All notable releases of **Weakside** follow zero-padded Calendar Versioning (`YY
 
 ### Changed
 - **Streamlined Settings (`/settings`):** Removed duplicated Admin scraper controls (moved exclusively to `/admin`), eliminated redundant Save buttons, and switched preferences to instant auto-save with toast confirmations.
-- **Shell & Topbar:** Added quick Light/Dark theme toggle in the topbar and removed redundant navigation buttons.
+- **Shell & Topbar:** Removed redundant navigation buttons from the topbar.

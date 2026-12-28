@@ -19,12 +19,6 @@
         "detail": "Theme, clock format, timezone, games layout, and favorite teams and players now save automatically with instant confirmation."
       },
       {
-        "kind": "improved",
-        "audience": "user",
-        "title": "Quick Theme Switcher in Topbar",
-        "detail": "Toggle between Dark and Light mode directly from any page."
-      },
-      {
         "kind": "new",
         "audience": "admin",
         "title": "Release & Runtime Diagnostics on /admin",

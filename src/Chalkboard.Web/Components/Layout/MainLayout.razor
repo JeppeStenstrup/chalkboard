@@ -156,9 +156,6 @@
 
     <TopbarRight>
         <div class="cb-topbar-actions">
-            <CbButton Variant="CbVariant.Ghost" Size="CbSize.Sm" OnClick="ToggleThemeAsync">
-                @(ThemeState.IsDark ? "Light" : "Dark")
-            </CbButton>
             <AuthorizeView>
                 <Authorized>
                     <span class="cb-auth-user">@context.User.Identity?.Name</span>
@@ -337,16 +334,6 @@
             </CbNavItem>
         }
     };
-
-    private async Task ToggleThemeAsync()
-    {
-        var next = ThemeState.IsDark ? ThemeMode.Light : ThemeMode.Dark;
-        ThemeState.SetTheme(next);
-        if (_userId is > 0)
-        {
-            await Mediator.Send(new SaveUserThemeCommand(_userId.Value, next));
-        }
-    }
 
     private async Task SwitchSportAsync(SportKind sport)
     {
