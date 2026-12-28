@@ -1,17 +1,41 @@
-@implements IDisposable
 @using Chalkboard.Core.Common
-@using Chalkboard.Web.State
-@inject ThemeState ThemeState
 
-@if (!string.IsNullOrWhiteSpace(ResolvedUrl))
+@if (!string.IsNullOrWhiteSpace(DisplayAbbreviation))
 {
-    <img src="@ResolvedUrl"
-         alt="@(string.IsNullOrWhiteSpace(Alt) ? $"{Abbreviation} logo" : Alt)"
+    var palette = TeamColors.Get(Sport, DisplayAbbreviation);
+    <svg viewBox="0 0 36 36"
          width="@Size"
          height="@Size"
          class="cb-team-logo @Class"
-         loading="lazy"
-         decoding="async" />
+         role="img"
+         aria-label="@(string.IsNullOrWhiteSpace(Alt) ? DisplayAbbreviation : Alt)">
+        <rect x="1.5"
+              y="1.5"
+              width="33"
+              height="33"
+              rx="8"
+              fill="@palette.Primary"
+              stroke="@palette.Secondary"
+              stroke-width="2.5" />
+        <rect x="6"
+              y="28.25"
+              width="24"
+              height="2.5"
+              rx="1.25"
+              fill="@palette.Secondary"
+              opacity="0.9" />
+        <text x="18"
+              y="20.5"
+              text-anchor="middle"
+              dominant-baseline="middle"
+              fill="@palette.Text"
+              font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+              font-weight="800"
+              font-size="@FontSize"
+              letter-spacing="-0.4">
+            @DisplayAbbreviation
+        </text>
+    </svg>
 }
 
 @code {
@@ -24,18 +48,11 @@
     [Parameter] public string? Alt { get; set; }
     [Parameter] public string? Class { get; set; }
 
-    private string? ResolvedUrl =>
-        TeamLogoUrls.ForLocal(Sport, Abbreviation, ThemeState.IsDark);
+    private string? DisplayAbbreviation =>
+        string.IsNullOrWhiteSpace(Abbreviation)
+            ? null
+            : Abbreviation.Trim().ToUpperInvariant();
 
-    protected override void OnInitialized()
-    {
-        ThemeState.OnChanged += HandleThemeChanged;
-    }
-
-    private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
-
-    public void Dispose()
-    {
-        ThemeState.OnChanged -= HandleThemeChanged;
-    }
+    private string FontSize =>
+        DisplayAbbreviation is { Length: >= 4 } ? "9.5" : "11.5";
 }

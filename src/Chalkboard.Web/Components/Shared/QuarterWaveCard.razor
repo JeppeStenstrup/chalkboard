@@ -1,7 +1,17 @@
+@implements IDisposable
 @using System.Globalization
+@using Chalkboard.Core.Common
 @using Chalkboard.Core.Nba
+@using Chalkboard.Web.State
+@inject ThemeState ThemeState
 
-<div class="cb-qw-card">
+@{
+    var waveColors = Wave is not null
+        ? TeamColors.ResolveMatchup(SportKind.Nba, Wave.Favorite.TeamAbbreviation, Wave.Opponent.TeamAbbreviation, ThemeState.IsDark)
+        : null;
+}
+
+<div class="cb-qw-card" style="@(waveColors is not null ? $"--team-fav:{waveColors.First};--team-opp:{waveColors.Second};" : null)">
     <div class="cb-qw-head">
         <div>
             <span class="cb-qw-eyebrow">Quarter-by-Quarter DNA</span>
@@ -87,6 +97,10 @@
 
 @code {
     [Parameter] public MatchupQuarterWaveDto? Wave { get; set; }
+
+    protected override void OnInitialized() => ThemeState.OnChanged += HandleThemeChanged;
+    private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => ThemeState.OnChanged -= HandleThemeChanged;
 
     private static string Fmt(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
     private static string FormatSigned(double v) => v >= 0 ? $"+{v:0.0}" : $"{v:0.0}";
