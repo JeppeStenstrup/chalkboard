@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <ProjectReference Include="..\Chalkboard.Application\Chalkboard.Application.csproj" />
     <ProjectReference Include="..\Chalkboard.Core\Chalkboard.Core.csproj" />
     <ProjectReference Include="..\Chalkboard.Data\Chalkboard.Data.csproj" />
     <ProjectReference Include="..\Chalkboard.Components\Chalkboard.Components.csproj" />

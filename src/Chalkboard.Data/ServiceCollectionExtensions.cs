@@ -72,8 +72,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(ingestionOptions);
         services.AddSingleton(authOptions);
         services.AddScoped(_ => new ChalkboardPreferences());
-        services.AddDbContext<ChalkboardDbContext>(options =>
+        services.AddDbContextFactory<ChalkboardDbContext>(options =>
             options.UseNpgsql(connectionString));
+        // Temporary scoped bridge while legacy Chalkboard.Data services migrate to IDbContextFactory (removed in PR 5).
+        services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<ChalkboardDbContext>>().CreateDbContext());
         services.AddScoped<AuthService>();
         services.AddSingleton<FeatureFlagCache>();
         services.AddScoped<FeatureFlagService>();
@@ -113,8 +115,11 @@ public static class ServiceCollectionExtensions
         CancellationToken cancellationToken = default)
     {
         await using var scope = services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ChalkboardDbContext>();
-        await dbContext.Database.MigrateAsync(cancellationToken);
+        var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ChalkboardDbContext>>();
+        await using (var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken))
+        {
+            await dbContext.Database.MigrateAsync(cancellationToken);
+        }
 
         var seeder = scope.ServiceProvider.GetRequiredService<PlaybookSeeder>();
         await seeder.SeedAsync(cancellationToken);

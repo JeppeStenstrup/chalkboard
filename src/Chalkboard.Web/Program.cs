@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Chalkboard.Application;
 using Chalkboard.Components;
 using Chalkboard.Core.Auth;
 using Chalkboard.Data;
@@ -20,6 +21,7 @@ builder.AddServiceDefaults();
 
 // Add services to the container.
 builder.Services.AddChalkboardData(builder.Configuration);
+builder.Services.AddChalkboardApplication();
 
 var dpDir = builder.Configuration[$"{AuthOptions.SectionName}:DataProtectionKeysDir"]
     ?? Environment.GetEnvironmentVariable("CHALKBOARD_DPKEYS_DIR");

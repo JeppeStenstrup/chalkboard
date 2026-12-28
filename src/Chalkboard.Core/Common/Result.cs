@@ -62,6 +62,30 @@ public union Result(Unit, Error)
     public TOutput Handle<TOutput>(Func<TOutput> onSuccess, Func<Error, TOutput> onFailure) =>
         Match(onSuccess, onFailure);
 
+    public void Handle(Action onSuccess, Action<Error> onFailure) =>
+        Switch(onSuccess, onFailure);
+
+    public Task HandleAsync(Func<Task> onSuccess, Func<Error, Task> onFailure) =>
+        SwitchAsync(onSuccess, onFailure);
+
+    public Task HandleAsync(Func<Task> onSuccess, Action<Error> onFailure)
+    {
+        ArgumentNullException.ThrowIfNull(onSuccess);
+        ArgumentNullException.ThrowIfNull(onFailure);
+
+        return this switch
+        {
+            Unit => onSuccess(),
+            Error error => ExecuteFailure(error, onFailure),
+        };
+
+        static Task ExecuteFailure(Error error, Action<Error> action)
+        {
+            action(error);
+            return Task.CompletedTask;
+        }
+    }
+
     public void Switch(Action onSuccess, Action<Error> onFailure)
     {
         ArgumentNullException.ThrowIfNull(onSuccess);
@@ -315,6 +339,30 @@ public union Result<TValue>(Success<TValue>, Error)
 
     public TOutput Handle<TOutput>(Func<TValue, TOutput> onSuccess, Func<Error, TOutput> onFailure) =>
         Match(onSuccess, onFailure);
+
+    public void Handle(Action<TValue> onSuccess, Action<Error> onFailure) =>
+        Switch(onSuccess, onFailure);
+
+    public Task HandleAsync(Func<TValue, Task> onSuccess, Func<Error, Task> onFailure) =>
+        SwitchAsync(onSuccess, onFailure);
+
+    public Task HandleAsync(Func<TValue, Task> onSuccess, Action<Error> onFailure)
+    {
+        ArgumentNullException.ThrowIfNull(onSuccess);
+        ArgumentNullException.ThrowIfNull(onFailure);
+
+        return this switch
+        {
+            Success<TValue> success => onSuccess(success.Value),
+            Error error => ExecuteFailure(error, onFailure),
+        };
+
+        static Task ExecuteFailure(Error error, Action<Error> action)
+        {
+            action(error);
+            return Task.CompletedTask;
+        }
+    }
 
     public void Switch(Action<TValue> onSuccess, Action<Error> onFailure)
     {
@@ -573,6 +621,12 @@ public union Result<TValue, TError>(Success<TValue>, Failure<TError>)
 
     public TOutput Handle<TOutput>(Func<TValue, TOutput> onSuccess, Func<TError, TOutput> onFailure) =>
         Match(onSuccess, onFailure);
+
+    public void Handle(Action<TValue> onSuccess, Action<TError> onFailure) =>
+        Switch(onSuccess, onFailure);
+
+    public Task HandleAsync(Func<TValue, Task> onSuccess, Func<TError, Task> onFailure) =>
+        SwitchAsync(onSuccess, onFailure);
 
     public void Switch(Action<TValue> onSuccess, Action<TError> onFailure)
     {
