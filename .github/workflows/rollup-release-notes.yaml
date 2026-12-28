@@ -211,20 +211,7 @@ jobs:
             export CURRENT_BODY
             CURRENT_BODY=$(gh pr view "$EXISTING_PR" --json body --jq '.body')
             if echo "$CURRENT_BODY" | grep -q '<!-- release-overview:start -->'; then
-              python3 - <<'PY'
-              import os, re
-              with open("release-overview.md", "r", encoding="utf-8") as f:
-                  new_block = f.read().strip()
-              current = os.environ["CURRENT_BODY"]
-              updated = re.sub(
-                  r"<!-- release-overview:start -->.*?<!-- release-overview:end -->",
-                  new_block,
-                  current,
-                  flags=re.DOTALL,
-              )
-              with open("updated-pr-body.md", "w", encoding="utf-8") as f:
-                  f.write(updated)
-              PY
+              python3 -c 'import os, re; nb = open("release-overview.md", encoding="utf-8").read().strip(); open("updated-pr-body.md", "w", encoding="utf-8").write(re.sub(r"<!-- release-overview:start -->.*?<!-- release-overview:end -->", lambda _: nb, os.environ["CURRENT_BODY"], flags=re.DOTALL))'
               gh pr edit "$EXISTING_PR" --body-file updated-pr-body.md
             else
               printf '%s\n\n%s\n' "$CURRENT_BODY" "$(cat release-overview.md)" > updated-pr-body.md
