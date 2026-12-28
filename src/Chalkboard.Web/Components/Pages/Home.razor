@@ -13,7 +13,6 @@
 @inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
-@inject ThemeState ThemeState
 @inject NavigationManager Navigation
 
 <PageTitle>@AppIdentity.FormatPageTitle($"Games ({SportState.ActiveSport.DisplayName()})")</PageTitle>
@@ -205,12 +204,9 @@
                                 <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.0}%")</strong>
                                 <span>(@($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit)</span>
                             </div>
-                            @{
-                                var heroColors = TeamColors.ResolveMatchup(SportState.ActiveSport, favGame.AwayTeam, favGame.HomeTeam, ThemeState.IsDark);
-                            }
                             <div class="tonight-mini-bar">
-                                <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%");background:@heroColors.First"></div>
-                                <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%");background:@heroColors.Second"></div>
+                                <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>
+                                <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%")"></div>
                             </div>
                         </div>
 
@@ -316,12 +312,9 @@
                                 <strong>@pred.FavoredTeamAbbreviation @($"{Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct):0.0}%")</strong>
                                 <small>@($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit</small>
                             </div>
-                            @{
-                                var rowColors = TeamColors.ResolveMatchup(SportState.ActiveSport, g.AwayTeam, g.HomeTeam, ThemeState.IsDark);
-                            }
                             <div class="trow-mini-bar">
-                                <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%");background:@rowColors.First"></div>
-                                <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%");background:@rowColors.Second"></div>
+                                <div class="away" style="width:@($"{pred.AwayWinProbabilityPct:0}%")"></div>
+                                <div class="home" style="width:@($"{pred.HomeWinProbabilityPct:0}%")"></div>
                             </div>
                             <div class="trow-vol">@pred.VolatilityLabel</div>
                             @if (g.Autopsy is not null)
