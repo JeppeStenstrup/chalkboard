@@ -1,0 +1,24 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<span class="ec-tip-anchor ec-tip-@Placement @Class" style="@Style">
+    <a class="cb-src-trigger"
+       href="@Href"
+       aria-label="@AriaLabel"
+       @attributes="AdditionalAttributes">
+        <CbIcon Name="info" Size="14" />
+        @if (!string.IsNullOrWhiteSpace(Label))
+        {
+            <span class="cb-src-label">@Label</span>
+        }
+    </a>
+    <span class="ec-tip cb-src-tip" role="tooltip">
+        <span class="cb-src-tip-head">@Title</span>
+        <span class="cb-src-tip-source">@Source</span>
+        @if (!string.IsNullOrWhiteSpace(Note))
+        {
+            <span class="cb-src-tip-note">@Note</span>
+        }
+        <span class="cb-src-tip-foot">View full sources &amp; methodology →</span>
+    </span>
+</span>

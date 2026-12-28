@@ -61,20 +61,20 @@ def run_once(config: ScraperConfig) -> None:
         else:
             if "teams" in config.jobs:
                 fetch_teams_and_players(config, requester, manifest)
-            if "shots" in config.jobs:
-                fetch_shots(config, requester, manifest)
-            if "playtypes" in config.jobs:
-                fetch_playtypes(config, requester, manifest)
-            if "pbp" in config.jobs:
-                fetch_games_and_pbp(config, requester, manifest, sync_state)
-            if "player_stats" in config.jobs:
-                fetch_player_stats(config, requester, manifest)
-            if "passing" in config.jobs:
-                fetch_passing_stats(config, requester, manifest)
-            if "team_dna" in config.jobs:
-                fetch_team_dna_stats(config, requester, manifest)
             if "schedule" in config.jobs:
                 fetch_schedule(config, requester, manifest)
+            if "pbp" in config.jobs:
+                fetch_games_and_pbp(config, requester, manifest, sync_state)
+            if "shots" in config.jobs:
+                fetch_shots(config, requester, manifest)
+            if "player_stats" in config.jobs:
+                fetch_player_stats(config, requester, manifest)
+            if "team_dna" in config.jobs:
+                fetch_team_dna_stats(config, requester, manifest)
+            if "playtypes" in config.jobs:
+                logger.info("Skipping retired 'playtypes' job (no longer used for NBA).")
+            if "passing" in config.jobs:
+                logger.info("Skipping retired 'passing' job (proxy-free ESPN pipeline uses PBP assist network).")
             if "injuries" in config.jobs:
                 if len(config.jobs) > 1:
                     try:

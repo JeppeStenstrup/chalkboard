@@ -36,6 +36,10 @@
             <CbBadge Variant="@(HeroIsCompleted ? CbVariant.Success : HeroIsLive ? CbVariant.Danger : CbVariant.Info)">
                 @(HeroIsCompleted ? "Game Recap" : HeroIsLive ? "Live Game" : "Game Preview")
             </CbBadge>
+            <CbSourceInfo Source="@(_activeSport == SportKind.Nhl ? "NHL Public & Stats APIs · ESPN · Official NHL YouTube" : "ESPN · Official NBA YouTube")"
+                          Note="Box scores, play-by-play, injury statuses, and highlight links."
+                          SectionId="@(_activeSport == SportKind.Nhl ? "nhl-games" : "nba-games")"
+                          Placement="bottom-right" />
             @if (!string.IsNullOrWhiteSpace(HeroHighlightUrl))
             {
                 <CbButton Href="@HeroHighlightUrl"

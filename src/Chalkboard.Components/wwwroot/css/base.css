@@ -517,4 +517,80 @@ code, pre, .ec-mono {
     flex-wrap: wrap;
 }
 
+/* ==========================================================================
+   Shared Tooltips (used by CbAbbr, CbSourceInfo, and future feedback widgets)
+   ========================================================================== */
+.ec-tip-anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+}
+
+.ec-tip {
+    position: absolute;
+    z-index: 80;
+    width: max-content;
+    max-width: 290px;
+    white-space: normal;
+    text-align: left;
+    font-family: var(--ec-font-family);
+    font-size: var(--ec-font-size-xs);
+    font-weight: var(--ec-font-weight-medium);
+    line-height: 1.4;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--ec-code-text);
+    background: var(--ec-code-bg);
+    border: 1px solid var(--ec-code-border);
+    border-radius: var(--ec-radius-md);
+    padding: 0.5rem 0.68rem;
+    box-shadow: var(--ec-shadow-md);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--ec-transition), transform var(--ec-transition);
+}
+
+.ec-tip-top .ec-tip {
+    bottom: calc(100% + 7px);
+    left: 50%;
+    transform: translateX(-50%) translateY(4px);
+}
+
+.ec-tip-bottom .ec-tip {
+    top: calc(100% + 7px);
+    left: 0;
+    transform: translateY(-4px);
+}
+
+.ec-tip-bottom-right .ec-tip {
+    top: calc(100% + 7px);
+    right: 0;
+    transform: translateY(-4px);
+}
+
+.ec-tip-anchor:hover .ec-tip,
+.ec-tip-anchor:focus-visible .ec-tip,
+.ec-tip-anchor:focus-within .ec-tip {
+    opacity: 1;
+    visibility: visible;
+}
+
+.ec-tip-top:hover .ec-tip,
+.ec-tip-top:focus-visible .ec-tip,
+.ec-tip-top:focus-within .ec-tip {
+    transform: translateX(-50%) translateY(0);
+}
+
+.ec-tip-bottom:hover .ec-tip,
+.ec-tip-bottom:focus-visible .ec-tip,
+.ec-tip-bottom:focus-within .ec-tip,
+.ec-tip-bottom-right:hover .ec-tip,
+.ec-tip-bottom-right:focus-visible .ec-tip,
+.ec-tip-bottom-right:focus-within .ec-tip {
+    transform: translateY(0);
+}
+
+
 

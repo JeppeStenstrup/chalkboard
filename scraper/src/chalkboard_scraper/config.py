@@ -7,7 +7,7 @@ from pathlib import Path
 import os
 
 ALL_JOBS = ("teams", "shots", "playtypes", "pbp", "player_stats", "passing", "team_dna", "schedule", "injuries", "highlights", "team_stats", "game_logs")
-NBA_DEFAULT_JOBS = ("teams", "shots", "pbp", "player_stats", "passing", "team_dna", "schedule", "injuries", "highlights")
+NBA_DEFAULT_JOBS = ("teams", "schedule", "pbp", "shots", "player_stats", "team_dna", "injuries", "highlights")
 NHL_JOBS = ("teams", "schedule", "player_stats", "team_stats", "game_logs", "pbp", "injuries", "highlights")
 SUPPORTED_SPORTS = ("nba", "nhl")
 

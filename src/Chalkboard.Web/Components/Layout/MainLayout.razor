@@ -136,6 +136,11 @@
                         }
                         <span>@_buildInfo.DisplayVersion</span>
                     </a>
+                    <a class="cb-sidebar-commit"
+                       href="/sources"
+                       title="Data sources &amp; methodology">
+                        Sources
+                    </a>
                     @if (_isAdmin)
                     {
                         @if (_buildInfo.CommitUrl is { } commitUrl)
@@ -163,7 +168,7 @@
                 }
             </div>
             <p class="cb-sidebar-disclaimer">
-                Independent project. Not affiliated with or endorsed by the NBA or NHL.
+                Independent project. Not affiliated with or endorsed by @(FeatureFlags.IsNhlEnabledForUsers() ? "the NBA or NHL" : "the NBA").
             </p>
         </div>
     </Sidebar>

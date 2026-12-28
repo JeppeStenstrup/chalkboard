@@ -38,6 +38,9 @@
                 <CbBadge Variant="CbVariant.Warning">Favorite: @FavoriteTeamAbbr</CbBadge>
             }
         }
+        <CbSourceInfo Source="@(SportState.IsNhl ? "NHL Public API · ESPN · Official NHL YouTube" : "ESPN · Official NBA YouTube")"
+                      Note="Schedules, box scores, injury statuses, and highlight links sync pre-game and nightly."
+                      SectionId="@(SportState.IsNhl ? "nhl-games" : "nba-games")" />
     </Badges>
     <Actions>
         <div class="games-mode-switch" role="tablist" aria-label="Browse mode">

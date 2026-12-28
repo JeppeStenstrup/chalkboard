@@ -24,6 +24,9 @@ else
         {
             <CbBadge Variant="CbVariant.Info">@_result.TotalMatchingShots.ToString("N0") Shots</CbBadge>
         }
+        <CbSourceInfo Source="ESPN"
+                      Note="Shot coordinates, distances, and outcomes extracted from game play-by-play."
+                      SectionId="nba-shots" />
     </Badges>
     <Actions>
         <CbButton Variant="@(_theme == CourtTheme.Chalkboard ? CbVariant.Primary : CbVariant.Default)"
