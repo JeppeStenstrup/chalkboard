@@ -87,22 +87,6 @@ public static class DataSourceCatalog
             DatasetKeys: ["shots"]),
 
         new(
-            Id: "nba-playtypes",
-            Sport: SportKind.Nba,
-            DatasetLabel: "Synergy Play-Type Profiles",
-            Provider: "NBA.com Stats (Synergy)",
-            ProviderUrl: "https://www.nba.com/stats/teams/isolation",
-            RefreshCadence: "Nightly",
-            Description: "Offensive and defensive play-type frequencies, points per possession (PPP), and percentiles across PnR, Isolation, Post-Up, Spot-Up, Transition, and more.",
-            RequiredAnyFeatureKeys:
-            [
-                FeatureKeys.AnalyticsPlayTypes,
-                FeatureKeys.DailyGamePrep,
-                FeatureKeys.AnalyticsTeams
-            ],
-            DatasetKeys: ["play_types"]),
-
-        new(
             Id: "nba-dna",
             Sport: SportKind.Nba,
             DatasetLabel: "Team Efficiency & Four-Factors Profiles",
@@ -238,7 +222,7 @@ public static class DataSourceCatalog
             Id: "methodology-dna",
             Title: "Team DNA & Style Fingerprints",
             Category: "Derived Model",
-            Summary: "Computed in-app from official team efficiency, pace, shot distribution, and play-type or special-teams profiles. Historical DNA snapshots are recorded over the season so you can track how a team's identity drifts over time.",
+            Summary: "Computed in-app from official team efficiency, pace, shot distribution, and special-teams or style profiles. Historical DNA snapshots are recorded over the season so you can track how a team's identity drifts over time.",
             RequiredAnyFeatureKeys: [FeatureKeys.AnalyticsDnaEvolution, FeatureKeys.DailyGamePrep, FeatureKeys.AnalyticsTeams]),
 
         new(
