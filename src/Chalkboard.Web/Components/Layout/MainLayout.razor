@@ -1,6 +1,7 @@
 ﻿@inherits LayoutComponentBase
 @implements IDisposable
 @using Chalkboard.Application.Features.Settings
+@using Chalkboard.Core.Admin
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Features
@@ -12,6 +13,7 @@
 @inject IMediator Mediator
 @inject SportState SportState
 @inject ThemeState ThemeState
+@inject CircuitUsageContext UsageContext
 @inject IngestionOptions IngestionOptions
 @inject FeatureFlagCache FeatureFlags
 @inject NavigationManager Navigation
@@ -254,6 +256,18 @@
     [PersistentState]
     public string? SeenMonthlyRelease { get; set; }
 
+    [PersistentState]
+    public string? UsageVisitorHash { get; set; }
+
+    [PersistentState]
+    public string? UsageReferrerHost { get; set; }
+
+    [PersistentState]
+    public bool UsageIsReturning { get; set; }
+
+    [PersistentState]
+    public string? UsageUaFamily { get; set; }
+
     private readonly AppBuildInfo _buildInfo = AppIdentity.GetBuildInfo();
     private bool _preferencesReady;
     private bool _isAuthenticated;
@@ -297,6 +311,14 @@
         if (HttpContext is not null)
         {
             SeenMonthlyRelease = HttpContext.Request.Cookies[ChangelogEndpoints.SeenReleaseCookieName] ?? string.Empty;
+            if (HttpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemVisitorHash, out var vh) && vh is string visitorHash)
+                UsageVisitorHash = visitorHash;
+            if (HttpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemReferrerHost, out var rh) && rh is string refHost)
+                UsageReferrerHost = refHost;
+            if (HttpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemIsReturning, out var ir) && ir is bool isRet)
+                UsageIsReturning = isRet;
+            if (HttpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemUaFamily, out var uaf) && uaf is string family)
+                UsageUaFamily = family;
         }
 
         if (AuthStateTask is not null)
@@ -306,6 +328,14 @@
             _userId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
             _isAdmin = authState.User.IsInRole(UserRoles.Admin);
         }
+
+        UsageContext.Initialize(
+            UsageVisitorHash,
+            UsageReferrerHost,
+            UsageIsReturning,
+            UsageUaFamily,
+            _isAdmin,
+            Navigation.ToBaseRelativePath(Navigation.Uri));
 
         await Mediator.Send(new InitializeLayoutSessionCommand(_userId))
             .HandleAsync(
@@ -365,12 +395,19 @@
         if (SportState.ActiveSport == sport)
             return;
 
+        var previous = SportState.ActiveSport;
         if (_userId is > 0)
         {
             await Mediator.Send(new SaveActiveSportCommand(_userId.Value, sport));
         }
 
         SportState.SetSport(sport);
+        UsageContext.TrackEvent(
+            UsageEventTypes.SportSwitch,
+            sport,
+            routeTemplate: UsageClassifier.NormalizeRouteTemplate(Navigation.ToBaseRelativePath(Navigation.Uri)),
+            targetKey: $"{previous.DisplayName()}->{sport.DisplayName()}",
+            targetLabel: $"{previous.DisplayName()} to {sport.DisplayName()}");
 
         // If switching to NHL while on an NBA-only page, redirect cleanly to Today.
         if (sport == SportKind.Nhl)
@@ -386,8 +423,11 @@
     private void HandleSportChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleFeatureFlagsChanged() => _ = InvokeAsync(StateHasChanged);
-    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UsageContext.TrackPageView(Navigation.ToBaseRelativePath(e.Location), SportState.ActiveSport);
         _ = InvokeAsync(StateHasChanged);
+    }
 
     public void Dispose()
     {

@@ -16,7 +16,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226205727_AddTeamLogosAndThemePreference";
+    public override string LastMigrationId => "20261228222505_AddUsageAnalytics";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2768,6 +2768,130 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Teams");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.UsageDailyRollupEntity", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("DayUtc")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
+                b.Property<string>("DimensionKey")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("DimensionLabel")
+                    .HasMaxLength(160)
+                    .HasColumnType("character varying(160)");
+
+                b.Property<string>("DimensionType")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<int>("EventCount")
+                    .HasColumnType("integer");
+
+                b.Property<int>("ReturningVisitors")
+                    .HasColumnType("integer");
+
+                b.Property<int>("SocialUnfurls")
+                    .HasColumnType("integer");
+
+                b.Property<int>("UniqueVisitors")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DimensionType", "DayUtc");
+
+                b.HasIndex("DayUtc", "DimensionType", "DimensionKey")
+                    .IsUnique();
+
+                b.ToTable("UsageDailyRollups");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.UsageEventEntity", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("DayUtc")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
+                b.Property<string>("EventType")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<bool>("IsReturning")
+                    .HasColumnType("boolean");
+
+                b.Property<DateTime>("OccurredUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ReferrerHost")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("RouteTemplate")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("Sport")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)");
+
+                b.Property<string>("TargetKey")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("TargetLabel")
+                    .HasMaxLength(160)
+                    .HasColumnType("character varying(160)");
+
+                b.Property<string>("TrafficClass")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("UserAgentFamily")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<string>("VisitorHash")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DayUtc");
+
+                b.HasIndex("EventType", "OccurredUtc");
+
+                b.HasIndex("TrafficClass", "OccurredUtc");
+
+                b.ToTable("UsageEvents");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.UserAccountEntity", b =>

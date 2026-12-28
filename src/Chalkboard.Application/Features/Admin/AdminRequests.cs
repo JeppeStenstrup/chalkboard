@@ -54,6 +54,28 @@ public sealed class GetAdminObservabilityStatusQueryHandler(ScraperObservability
         await observability.GetAdminDashboardAsync(cancellationToken);
 }
 
+public sealed record GetAdminUsageAnalyticsQuery(int Days = 30) : IQuery<Result<UsageDashboardDto>>;
+
+public sealed class GetAdminUsageAnalyticsQueryHandler(UsageAnalyticsService usageAnalytics)
+    : IQueryHandler<GetAdminUsageAnalyticsQuery, Result<UsageDashboardDto>>
+{
+    public async ValueTask<Result<UsageDashboardDto>> Handle(
+        GetAdminUsageAnalyticsQuery query,
+        CancellationToken cancellationToken) =>
+        await usageAnalytics.GetDashboardAsync(query.Days, cancellationToken);
+}
+
+public sealed record RunUsageRollupCommand(int RetentionDays = 30) : ICommand<Result<UsageRollupResultDto>>;
+
+public sealed class RunUsageRollupCommandHandler(UsageAnalyticsService usageAnalytics)
+    : ICommandHandler<RunUsageRollupCommand, Result<UsageRollupResultDto>>
+{
+    public async ValueTask<Result<UsageRollupResultDto>> Handle(
+        RunUsageRollupCommand command,
+        CancellationToken cancellationToken) =>
+        await usageAnalytics.RollupAndPruneAsync(command.RetentionDays, cancellationToken);
+}
+
 public sealed record SetAutoSchedulePausedCommand(string Sport, bool Paused) : ICommand<Result>;
 
 public sealed class SetAutoSchedulePausedCommandHandler(ScraperObservabilityService observability)

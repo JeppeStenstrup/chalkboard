@@ -18,7 +18,9 @@ public sealed class DynamicScraperWorker(
     ILogger<DynamicScraperWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan UsageRollupInterval = TimeSpan.FromHours(6);
     private readonly ConcurrentDictionary<string, DateTime> _executedWaves = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _lastUsageRollupUtc = DateTime.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -39,6 +41,8 @@ public sealed class DynamicScraperWorker(
                 {
                     await TickSportAsync("NHL", stoppingToken);
                 }
+
+                await MaybeRollupUsageAnalyticsAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -163,6 +167,31 @@ public sealed class DynamicScraperWorker(
                     "NHL wave '{Label}' succeeded in {Seconds:0.0}s ({Records} records upserted).",
                     dueWave.Label, summary.ScrapeDuration.TotalSeconds, summary.Ingestion.RecordsUpserted);
             }
+        }
+    }
+
+    private async Task MaybeRollupUsageAnalyticsAsync(CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastUsageRollupUtc) < UsageRollupInterval)
+            return;
+
+        _lastUsageRollupUtc = now;
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var usage = scope.ServiceProvider.GetRequiredService<UsageAnalyticsService>();
+            var res = await usage.RollupAndPruneAsync(retentionDays: 30, cancellationToken: ct);
+            if (res.TryGetValue(out var summary) && (summary.DaysRolledUp > 0 || summary.RawEventsPruned > 0))
+            {
+                logger.LogInformation(
+                    "Usage analytics rollup complete: {Days} day(s) rolled up, {Pruned} old raw event(s) pruned.",
+                    summary.DaysRolledUp, summary.RawEventsPruned);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Usage analytics rollup failed (non-fatal).");
         }
     }
 
