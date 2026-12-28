@@ -634,13 +634,15 @@ else
                         var expectedCount = _ledger.Items.Count(i => i.IsGraded && i.WasUpset != true && i.PredictionCorrect == true);
                         var upsetCount = _ledger.Items.Count(i => i.IsGraded && i.WasUpset == true);
                         var tossUpCount = _ledger.Items.Count(i => i.IsGraded && i.WasUpset != true && i.PredictionCorrect != true);
-                        var pendingCount = _ledger.Items.Count(i => !i.IsGraded);
+                        var pendingCount = _ledger.Items.Count(i => !i.IsGraded && i.HasStarted);
+                        var upcomingCount = _ledger.Items.Count(i => !i.IsGraded && !i.HasStarted);
                         <div class="evo-pill-group" role="group" aria-label="Filter prediction ledger">
                             <button type="button" class="evo-pill-btn @(_ledgerFilter == "all" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "all")">All (@_ledger.Items.Count)</button>
                             <button type="button" class="evo-pill-btn @(_ledgerFilter == "expected" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "expected")">Expected (@expectedCount)</button>
                             <button type="button" class="evo-pill-btn @(_ledgerFilter == "upset" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "upset")">Upsets (@upsetCount)</button>
                             <button type="button" class="evo-pill-btn @(_ledgerFilter == "tossup" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "tossup")">Toss-Ups (@tossUpCount)</button>
                             <button type="button" class="evo-pill-btn @(_ledgerFilter == "pending" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "pending")">Pending (@pendingCount)</button>
+                            <button type="button" class="evo-pill-btn @(_ledgerFilter == "upcoming" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "upcoming")">Upcoming (@upcomingCount)</button>
                         </div>
                     }
                 </Actions>
@@ -678,7 +680,14 @@ else
                                     <span>
                                         @if (!item.IsGraded)
                                         {
-                                            <CbBadge Variant="CbVariant.Neutral">Pending</CbBadge>
+                                            if (item.HasStarted)
+                                            {
+                                                <CbBadge Variant="CbVariant.Primary">Pending</CbBadge>
+                                            }
+                                            else
+                                            {
+                                                <CbBadge Variant="CbVariant.Neutral">Upcoming</CbBadge>
+                                            }
                                         }
                                         else if (item.WasUpset == true)
                                         {
@@ -750,7 +759,8 @@ else
             "expected" => _ledger.Items.Where(i => i.IsGraded && i.WasUpset != true && i.PredictionCorrect == true).ToList(),
             "upset" => _ledger.Items.Where(i => i.IsGraded && i.WasUpset == true).ToList(),
             "tossup" => _ledger.Items.Where(i => i.IsGraded && i.WasUpset != true && i.PredictionCorrect != true).ToList(),
-            "pending" => _ledger.Items.Where(i => !i.IsGraded).ToList(),
+            "pending" => _ledger.Items.Where(i => !i.IsGraded && i.HasStarted).ToList(),
+            "upcoming" => _ledger.Items.Where(i => !i.IsGraded && !i.HasStarted).ToList(),
             _ => _ledger.Items.ToList()
         };
     }

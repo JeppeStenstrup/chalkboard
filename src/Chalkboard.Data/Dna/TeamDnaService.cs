@@ -117,6 +117,7 @@ public sealed record PredictionLedgerItemDto(
     double FavoredWinPct,
     string VolatilityLabel,
     bool IsGraded,
+    bool HasStarted,
     int? ActualAwayScore,
     int? ActualHomeScore,
     bool? PredictionCorrect,
@@ -310,19 +311,94 @@ public sealed class TeamDnaService(
 
         await ReconcilePredictionSnapshotsAsync(sport, rows, cancellationToken);
 
-        var items = rows.Select(r => new PredictionLedgerItemDto(
-            GameId: r.GameId,
-            GameDate: r.GameDate,
-            AwayTeam: r.AwayTeamAbbreviation,
-            HomeTeam: r.HomeTeamAbbreviation,
-            FavoredTeam: r.FavoredTeamAbbreviation,
-            FavoredWinPct: Math.Max(r.HomeWinProbabilityPct, r.AwayWinProbabilityPct),
-            VolatilityLabel: r.VolatilityLabel,
-            IsGraded: r.IsGraded,
-            ActualAwayScore: r.ActualAwayScore,
-            ActualHomeScore: r.ActualHomeScore,
-            PredictionCorrect: r.PredictionCorrect,
-            WasUpset: r.WasUpset)).ToList();
+        var ungradedGameIds = rows
+            .Where(r => !r.IsGraded)
+            .Select(r => r.GameId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var scheduleStateById = new Dictionary<string, (int GameStatus, string? GameTimeUtc)>(StringComparer.OrdinalIgnoreCase);
+        if (ungradedGameIds.Count > 0)
+        {
+            if (sport == SportKind.Nba)
+            {
+                var schedRows = await dbContext.ScheduledGames
+                    .AsNoTracking()
+                    .Where(g => ungradedGameIds.Contains(g.GameId))
+                    .Select(g => new { g.GameId, g.GameStatus, g.GameTimeUtc })
+                    .ToListAsync(cancellationToken);
+
+                foreach (var grp in schedRows.GroupBy(x => x.GameId, StringComparer.OrdinalIgnoreCase))
+                {
+                    var maxStatus = grp.Max(x => x.GameStatus);
+                    var timeUtc = grp.Select(x => x.GameTimeUtc).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+                    scheduleStateById[grp.Key] = (maxStatus, timeUtc);
+                }
+            }
+            else
+            {
+                var nhlRows = await dbContext.NhlGames
+                    .AsNoTracking()
+                    .Where(g => ungradedGameIds.Contains(g.GameId))
+                    .Select(g => new { g.GameId, g.GameStatus, g.GameTimeUtc })
+                    .ToListAsync(cancellationToken);
+
+                foreach (var g in nhlRows)
+                {
+                    scheduleStateById[g.GameId] = (g.GameStatus, g.GameTimeUtc);
+                }
+            }
+        }
+
+        var nowUtc = DateTimeOffset.UtcNow;
+        var todayUtc = DateOnly.FromDateTime(nowUtc.UtcDateTime);
+
+        var items = rows.Select(r =>
+        {
+            var hasStarted = r.IsGraded;
+            if (!hasStarted)
+            {
+                if (scheduleStateById.TryGetValue(r.GameId, out var sched))
+                {
+                    if (sched.GameStatus >= 2)
+                    {
+                        hasStarted = true;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(sched.GameTimeUtc)
+                        && DateTimeOffset.TryParse(
+                            sched.GameTimeUtc,
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                            out var startUtc))
+                    {
+                        hasStarted = startUtc <= nowUtc;
+                    }
+                    else if (DateOnly.TryParseExact(r.GameDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+                    {
+                        hasStarted = parsedDate < todayUtc;
+                    }
+                }
+                else if (DateOnly.TryParseExact(r.GameDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+                {
+                    hasStarted = parsedDate < todayUtc;
+                }
+            }
+
+            return new PredictionLedgerItemDto(
+                GameId: r.GameId,
+                GameDate: r.GameDate,
+                AwayTeam: r.AwayTeamAbbreviation,
+                HomeTeam: r.HomeTeamAbbreviation,
+                FavoredTeam: r.FavoredTeamAbbreviation,
+                FavoredWinPct: Math.Max(r.HomeWinProbabilityPct, r.AwayWinProbabilityPct),
+                VolatilityLabel: r.VolatilityLabel,
+                IsGraded: r.IsGraded,
+                HasStarted: hasStarted,
+                ActualAwayScore: r.ActualAwayScore,
+                ActualHomeScore: r.ActualHomeScore,
+                PredictionCorrect: r.PredictionCorrect,
+                WasUpset: r.WasUpset);
+        }).ToList();
 
         var graded = items.Count(i => i.IsGraded);
         var correct = items.Count(i => i.PredictionCorrect == true);
