@@ -114,11 +114,21 @@ public sealed class NbaScraperRunnerService(
                 process.StartInfo.ArgumentList.Add(effectiveProxy);
             }
 
+            var proxyFallbackUsed = false;
+
             void HandleLine(string? line)
             {
                 if (string.IsNullOrWhiteSpace(line))
                 {
                     return;
+                }
+
+                if (!proxyFallbackUsed
+                    && (line.Contains("falling back to configured proxy", StringComparison.OrdinalIgnoreCase)
+                        || line.Contains("retrying via configured proxy", StringComparison.OrdinalIgnoreCase)
+                        || line.Contains("retrying via proxy", StringComparison.OrdinalIgnoreCase)))
+                {
+                    proxyFallbackUsed = true;
                 }
 
                 logLines.Enqueue(line);
@@ -152,7 +162,7 @@ public sealed class NbaScraperRunnerService(
                 var persistedTail = classified.IsClassified ? null : tail.TakeLast(10).ToList();
                 logger.LogWarning("NBA scraper failed: {Reason}", classified.Reason);
                 if (runId.HasValue)
-                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, classified.Reason, persistedTail, cancellationToken);
+                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, classified.Reason, persistedTail, cancellationToken, usedProxy: proxyFallbackUsed);
                 return Result.Failure<ScrapeAndIngestSummary>(
                     Error.Failure("Scraper.NonZeroExit", classified.Reason));
             }
@@ -171,7 +181,7 @@ public sealed class NbaScraperRunnerService(
                     : Error.Failure("Scraper.IngestFailed", "Scrape succeeded, but PostgreSQL ingestion failed.");
                 var reason = $"[Ingestion Failed] {err.Description}";
                 if (runId.HasValue)
-                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, reason, null, cancellationToken);
+                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, reason, null, cancellationToken, usedProxy: proxyFallbackUsed);
                 return Result.Failure<ScrapeAndIngestSummary>(err);
             }
 
@@ -180,7 +190,7 @@ public sealed class NbaScraperRunnerService(
                 await observability.CompleteRunAsync(
                     runId.Value, "NBA", true,
                     ingestSummary.FilesIngested, ingestSummary.RecordsUpserted,
-                    sw.Elapsed.TotalSeconds, null, null, cancellationToken);
+                    sw.Elapsed.TotalSeconds, null, null, cancellationToken, usedProxy: proxyFallbackUsed);
             }
 
             return Result.Success(new ScrapeAndIngestSummary(

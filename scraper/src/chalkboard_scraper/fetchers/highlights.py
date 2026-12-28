@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 import requests
 
 from ..config import ScraperConfig
+from ..errors import ScraperFatalError
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, write_json_atomic
 
@@ -87,12 +88,23 @@ def _fetch_text_with_optional_proxy(
     resp = requests.get(url, headers=YOUTUBE_HEADERS, timeout=config.timeout_seconds)
     if resp.status_code in (403, 429) and config.nba_proxy:
         logger.warning("Direct YouTube request returned HTTP %d; retrying via proxy...", resp.status_code)
-        resp = requests.get(
-            url,
-            headers=YOUTUBE_HEADERS,
-            proxies={"http": config.nba_proxy, "https": config.nba_proxy},
-            timeout=config.timeout_seconds,
-        )
+        try:
+            resp = requests.get(
+                url,
+                headers=YOUTUBE_HEADERS,
+                proxies={"http": config.nba_proxy, "https": config.nba_proxy},
+                timeout=(min(8, config.timeout_seconds), config.timeout_seconds),
+            )
+        except (
+            requests.exceptions.ProxyError,
+            requests.exceptions.ConnectTimeout,
+            requests.exceptions.ConnectionError,
+            requests.exceptions.Timeout,
+        ) as exc:
+            raise ScraperFatalError(
+                "PROXY_UNREACHABLE",
+                f"Direct YouTube request returned HTTP {resp.status_code} and fallback proxy was unreachable ({type(exc).__name__}).",
+            ) from exc
     resp.raise_for_status()
     return resp.text
 
