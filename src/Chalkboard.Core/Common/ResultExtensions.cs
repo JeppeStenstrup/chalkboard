@@ -94,6 +94,48 @@ public static class ResultExtensions
         Func<Error, TOutput> onFailure) =>
         (await resultTask).Handle(onSuccess, onFailure);
 
+    public static async Task HandleAsync(
+        this Task<Result> resultTask,
+        Action onSuccess,
+        Action<Error> onFailure) =>
+        (await resultTask).Handle(onSuccess, onFailure);
+
+    public static async Task HandleAsync(
+        this Task<Result> resultTask,
+        Func<Task> onSuccess,
+        Func<Error, Task> onFailure) =>
+        await (await resultTask).HandleAsync(onSuccess, onFailure);
+
+    public static async Task HandleAsync(
+        this Task<Result> resultTask,
+        Func<Task> onSuccess,
+        Action<Error> onFailure) =>
+        await (await resultTask).HandleAsync(onSuccess, onFailure);
+
+    public static async Task HandleAsync(
+        this ValueTask<Result> resultTask,
+        Action onSuccess,
+        Action<Error> onFailure) =>
+        (await resultTask).Handle(onSuccess, onFailure);
+
+    public static async Task HandleAsync(
+        this ValueTask<Result> resultTask,
+        Func<Task> onSuccess,
+        Func<Error, Task> onFailure) =>
+        await (await resultTask).HandleAsync(onSuccess, onFailure);
+
+    public static async Task HandleAsync(
+        this ValueTask<Result> resultTask,
+        Func<Task> onSuccess,
+        Action<Error> onFailure) =>
+        await (await resultTask).HandleAsync(onSuccess, onFailure);
+
+    public static async Task<TOutput> MatchAsync<TOutput>(
+        this ValueTask<Result> resultTask,
+        Func<TOutput> onSuccess,
+        Func<Error, TOutput> onFailure) =>
+        (await resultTask).Match(onSuccess, onFailure);
+
     // --- Result<TValue> ---
 
     public static Result<TValue> TapError<TValue>(this Result<TValue> result, Action<Error> onFailure) =>
@@ -225,6 +267,48 @@ public static class ResultExtensions
         Func<TValue, TOutput> onSuccess,
         Func<Error, TOutput> onFailure) =>
         (await resultTask).Handle(onSuccess, onFailure);
+
+    public static async Task HandleAsync<TValue>(
+        this Task<Result<TValue>> resultTask,
+        Action<TValue> onSuccess,
+        Action<Error> onFailure) =>
+        (await resultTask).Handle(onSuccess, onFailure);
+
+    public static async Task HandleAsync<TValue>(
+        this Task<Result<TValue>> resultTask,
+        Func<TValue, Task> onSuccess,
+        Func<Error, Task> onFailure) =>
+        await (await resultTask).HandleAsync(onSuccess, onFailure);
+
+    public static async Task HandleAsync<TValue>(
+        this Task<Result<TValue>> resultTask,
+        Func<TValue, Task> onSuccess,
+        Action<Error> onFailure) =>
+        await (await resultTask).HandleAsync(onSuccess, onFailure);
+
+    public static async Task HandleAsync<TValue>(
+        this ValueTask<Result<TValue>> resultTask,
+        Action<TValue> onSuccess,
+        Action<Error> onFailure) =>
+        (await resultTask).Handle(onSuccess, onFailure);
+
+    public static async Task HandleAsync<TValue>(
+        this ValueTask<Result<TValue>> resultTask,
+        Func<TValue, Task> onSuccess,
+        Func<Error, Task> onFailure) =>
+        await (await resultTask).HandleAsync(onSuccess, onFailure);
+
+    public static async Task HandleAsync<TValue>(
+        this ValueTask<Result<TValue>> resultTask,
+        Func<TValue, Task> onSuccess,
+        Action<Error> onFailure) =>
+        await (await resultTask).HandleAsync(onSuccess, onFailure);
+
+    public static async Task<TOutput> MatchAsync<TValue, TOutput>(
+        this ValueTask<Result<TValue>> resultTask,
+        Func<TValue, TOutput> onSuccess,
+        Func<Error, TOutput> onFailure) =>
+        (await resultTask).Match(onSuccess, onFailure);
 
     // --- Result<TValue, TError> ---
 
