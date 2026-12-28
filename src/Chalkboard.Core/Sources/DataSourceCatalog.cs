@@ -41,10 +41,10 @@ public static class DataSourceCatalog
             Id: "nba-games",
             Sport: SportKind.Nba,
             DatasetLabel: "Teams, Rosters, Schedules & Box Scores",
-            Provider: "NBA.com Stats",
-            ProviderUrl: "https://www.nba.com/stats",
+            Provider: "ESPN",
+            ProviderUrl: "https://www.espn.com/nba/scoreboard",
             RefreshCadence: "Pre-game & nightly",
-            Description: "Official team metadata, rosters, season schedule, final scores, and player game logs & season averages.",
+            Description: "NBA team rosters, full season schedule, final scores, and player game logs & season averages.",
             RequiredAnyFeatureKeys:
             [
                 FeatureKeys.DailyGames,
@@ -53,7 +53,7 @@ public static class DataSourceCatalog
                 FeatureKeys.AnalyticsPlayers,
                 FeatureKeys.AnalyticsFunStats
             ],
-            DatasetKeys: ["teams", "players", "schedule", "games", "player_season_stats", "player_game_logs", "player_passing_stats"]),
+            DatasetKeys: ["teams", "players", "schedule", "games", "player_season_stats", "player_game_logs"]),
 
         new(
             Id: "nba-injuries",
@@ -75,10 +75,10 @@ public static class DataSourceCatalog
             Id: "nba-shots",
             Sport: SportKind.Nba,
             DatasetLabel: "NBA Shot Charts & Court Locations",
-            Provider: "NBA.com Stats",
-            ProviderUrl: "https://www.nba.com/stats",
-            RefreshCadence: "Nightly",
-            Description: "Shot coordinates, distances, zones, and make/miss outcomes rendered on interactive half-court maps.",
+            Provider: "ESPN",
+            ProviderUrl: "https://www.espn.com/nba/scoreboard",
+            RefreshCadence: "Post-game & nightly",
+            Description: "Shot coordinates, distances, zones, and make/miss outcomes extracted from game play-by-play and rendered on interactive half-court maps.",
             RequiredAnyFeatureKeys:
             [
                 FeatureKeys.AnalyticsShots,
@@ -106,10 +106,10 @@ public static class DataSourceCatalog
             Id: "nba-dna",
             Sport: SportKind.Nba,
             DatasetLabel: "Team Efficiency & Four-Factors Profiles",
-            Provider: "NBA.com Stats",
-            ProviderUrl: "https://www.nba.com/stats/teams/advanced",
-            RefreshCadence: "Nightly",
-            Description: "Advanced team ratings (OffRtg, DefRtg, NetRtg, Pace), Four Factors, hustle, and style metrics feeding Team DNA snapshots.",
+            Provider: "ESPN (computed in-app)",
+            ProviderUrl: "https://www.espn.com/nba/stats/team",
+            RefreshCadence: "Post-game & nightly",
+            Description: "Team ratings (OffRtg, DefRtg, NetRtg, Pace), Four Factors, and shot-zone profiles aggregated from game box scores and shot coordinates.",
             RequiredAnyFeatureKeys:
             [
                 FeatureKeys.AnalyticsDnaEvolution,
@@ -122,10 +122,10 @@ public static class DataSourceCatalog
             Id: "nba-pbp",
             Sport: SportKind.Nba,
             DatasetLabel: "NBA Play-by-Play Logs",
-            Provider: "NBA.com Stats",
-            ProviderUrl: "https://www.nba.com/stats",
+            Provider: "ESPN",
+            ProviderUrl: "https://www.espn.com/nba/scoreboard",
             RefreshCadence: "Post-game & nightly",
-            Description: "Timestamped possession and event logs powering game flow charts, clutch splits, and Film Study breakdowns.",
+            Description: "Timestamped possession and event logs powering game flow charts, assist networks, clutch splits, and Film Study breakdowns.",
             RequiredAnyFeatureKeys:
             [
                 FeatureKeys.AnalyticsFilmStudy,

@@ -9,7 +9,7 @@ public sealed partial class PbpAnalyticsService(
     IDbContextFactory<ChalkboardDbContext> dbFactory,
     PbpAnalyticsCache cache)
 {
-    [GeneratedRegex(@"\(([^()]+?)\s+\d+\s+AST\)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\(([^()]+?)(?:\s+\d+\s+AST|\s+assists)\)", RegexOptions.IgnoreCase)]
     private static partial Regex AssistRegex();
     public async Task<Result<LeagueSpatialSummaryDto>> GetLeagueSpatialSummaryAsync(
         string season,

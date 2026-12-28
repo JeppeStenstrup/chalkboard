@@ -1,191 +1,68 @@
-"""Fetch league-wide player season stats (base, advanced, clutch, bio) and single-game box-score logs."""
+"""Aggregate NBA player game logs and season stats from cached ESPN game summaries."""
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
-
-from nba_api.stats.endpoints import (
-    LeagueDashPlayerBioStats,
-    LeagueDashPlayerClutch,
-    LeagueDashPlayerStats,
-    PlayerGameLogs,
-)
 
 from ..config import ScraperConfig
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, write_json_atomic
+from .espn_client import (
+    canonical_team_id,
+    format_iso_clock,
+    get_or_fetch_game_summary,
+    load_cached_schedule_games,
+    normalize_espn_abbr,
+)
+from .schedule import fetch_schedule
 
 logger = logging.getLogger(__name__)
 
 
-def _int(value: Any, default: int = 0) -> int:
-    if value is None or value == "":
-        return default
-    return int(float(value))
-
-
-def _int_or_none(value: Any) -> int | None:
-    if value is None or value == "":
-        return None
+def _parse_int(val: Any) -> int:
+    if val is None or val == "" or val == "--":
+        return 0
     try:
-        return int(float(value))
-    except (ValueError, TypeError):
-        return None
+        return int(float(str(val).replace("+", "")))
+    except (TypeError, ValueError):
+        return 0
 
 
-def _float(value: Any, default: float = 0.0) -> float:
-    if value is None or value == "":
-        return default
-    return float(value)
-
-
-def _float_or_none(value: Any) -> float | None:
-    if value is None or value == "":
-        return None
+def _parse_float(val: Any) -> float:
+    if val is None or val == "" or val == "--":
+        return 0.0
+    s = str(val).strip()
+    if ":" in s:
+        try:
+            m, sec = s.split(":", 1)
+            return float(m) + float(sec) / 60.0
+        except ValueError:
+            return 0.0
     try:
-        return float(value)
-    except (ValueError, TypeError):
-        return None
+        return float(s.replace("+", ""))
+    except (TypeError, ValueError):
+        return 0.0
 
 
-def _str_or_none(value: Any) -> str | None:
-    if value is None:
-        return None
-    text = str(value).strip()
-    return text if text else None
+def _parse_made_att(val: Any) -> tuple[int, int]:
+    s = str(val or "0-0").strip()
+    if "-" not in s:
+        return 0, 0
+    a, b = s.split("-", 1)
+    return _parse_int(a), _parse_int(b)
 
 
-def normalize_season_stats(
-    base_rows: list[dict[str, Any]],
-    advanced_rows: list[dict[str, Any]],
-    clutch_rows: list[dict[str, Any]],
-    bio_rows: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Merge base, advanced, clutch, and bio player rows by PLAYER_ID."""
-    adv_by_id = {_int(r.get("PLAYER_ID")): r for r in advanced_rows if r.get("PLAYER_ID")}
-    clutch_by_id = {_int(r.get("PLAYER_ID")): r for r in clutch_rows if r.get("PLAYER_ID")}
-    bio_by_id = {_int(r.get("PLAYER_ID")): r for r in bio_rows if r.get("PLAYER_ID")}
-
-    merged: list[dict[str, Any]] = []
-    for row in base_rows:
-        player_id = _int(row.get("PLAYER_ID"))
-        if player_id <= 0:
-            continue
-
-        adv = adv_by_id.get(player_id, {})
-        clutch = clutch_by_id.get(player_id, {})
-        bio = bio_by_id.get(player_id, {})
-
-        merged.append(
-            {
-                "player_id": player_id,
-                "player_name": str(row.get("PLAYER_NAME") or ""),
-                "team_id": _int_or_none(row.get("TEAM_ID")),
-                "team_abbreviation": str(row.get("TEAM_ABBREVIATION") or ""),
-                "age": _float_or_none(row.get("AGE")),
-                "games_played": _int(row.get("GP")),
-                "wins": _int(row.get("W")),
-                "losses": _int(row.get("L")),
-                "win_pct": _float_or_none(row.get("W_PCT")),
-                "minutes_per_game": _float(row.get("MIN")),
-                "fgm": _float(row.get("FGM")),
-                "fga": _float(row.get("FGA")),
-                "fg_pct": _float_or_none(row.get("FG_PCT")),
-                "fg3m": _float(row.get("FG3M")),
-                "fg3a": _float(row.get("FG3A")),
-                "fg3_pct": _float_or_none(row.get("FG3_PCT")),
-                "ftm": _float(row.get("FTM")),
-                "fta": _float(row.get("FTA")),
-                "ft_pct": _float_or_none(row.get("FT_PCT")),
-                "oreb": _float(row.get("OREB")),
-                "dreb": _float(row.get("DREB")),
-                "reb": _float(row.get("REB")),
-                "ast": _float(row.get("AST")),
-                "tov": _float(row.get("TOV")),
-                "stl": _float(row.get("STL")),
-                "blk": _float(row.get("BLK")),
-                "pf": _float(row.get("PF")),
-                "pts": _float(row.get("PTS")),
-                "plus_minus": _float(row.get("PLUS_MINUS")),
-                "double_doubles": _int(row.get("DD2")),
-                "triple_doubles": _int(row.get("TD3")),
-                # Advanced
-                "off_rating": _float_or_none(adv.get("OFF_RATING")),
-                "def_rating": _float_or_none(adv.get("DEF_RATING")),
-                "net_rating": _float_or_none(adv.get("NET_RATING")),
-                "ast_pct": _float_or_none(adv.get("AST_PCT")),
-                "ast_to_ratio": _float_or_none(adv.get("AST_TO")),
-                "reb_pct": _float_or_none(adv.get("REB_PCT")),
-                "efg_pct": _float_or_none(adv.get("EFG_PCT")),
-                "ts_pct": _float_or_none(adv.get("TS_PCT")),
-                "usg_pct": _float_or_none(adv.get("USG_PCT")),
-                "pace": _float_or_none(adv.get("PACE")),
-                "pie": _float_or_none(adv.get("PIE")),
-                # Clutch (last 5 min, <= 5 pt margin)
-                "clutch_gp": _int_or_none(clutch.get("GP")),
-                "clutch_min": _float_or_none(clutch.get("MIN")),
-                "clutch_pts": _float_or_none(clutch.get("PTS")),
-                "clutch_fg_pct": _float_or_none(clutch.get("FG_PCT")),
-                "clutch_fg3_pct": _float_or_none(clutch.get("FG3_PCT")),
-                "clutch_plus_minus": _float_or_none(clutch.get("PLUS_MINUS")),
-                # Bio / Draft metadata
-                "height": _str_or_none(bio.get("PLAYER_HEIGHT")),
-                "weight": _str_or_none(bio.get("PLAYER_WEIGHT")),
-                "college": _str_or_none(bio.get("COLLEGE")),
-                "country": _str_or_none(bio.get("COUNTRY")),
-                "draft_year": _str_or_none(bio.get("DRAFT_YEAR")),
-                "draft_round": _str_or_none(bio.get("DRAFT_ROUND")),
-                "draft_number": _str_or_none(bio.get("DRAFT_NUMBER")),
-            }
-        )
-
-    return sorted(merged, key=lambda r: (-r["pts"], r["player_name"]))
-
-
-def normalize_game_logs(raw_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Normalize season-wide player single-game box-score logs."""
-    normalized: list[dict[str, Any]] = []
-    for row in raw_rows:
-        player_id = _int(row.get("PLAYER_ID"))
-        game_id = str(row.get("GAME_ID") or "").strip()
-        if player_id <= 0 or not game_id:
-            continue
-
-        game_date_raw = str(row.get("GAME_DATE") or "")
-        game_date = game_date_raw[:10] if len(game_date_raw) >= 10 else game_date_raw
-
-        normalized.append(
-            {
-                "game_id": game_id,
-                "game_date": game_date,
-                "matchup": str(row.get("MATCHUP") or ""),
-                "wl": _str_or_none(row.get("WL")),
-                "player_id": player_id,
-                "player_name": str(row.get("PLAYER_NAME") or ""),
-                "team_id": _int_or_none(row.get("TEAM_ID")),
-                "team_abbreviation": str(row.get("TEAM_ABBREVIATION") or ""),
-                "minutes": _float(row.get("MIN")),
-                "fgm": _int(row.get("FGM")),
-                "fga": _int(row.get("FGA")),
-                "fg3m": _int(row.get("FG3M")),
-                "fg3a": _int(row.get("FG3A")),
-                "ftm": _int(row.get("FTM")),
-                "fta": _int(row.get("FTA")),
-                "oreb": _int(row.get("OREB")),
-                "dreb": _int(row.get("DREB")),
-                "reb": _int(row.get("REB")),
-                "ast": _int(row.get("AST")),
-                "tov": _int(row.get("TOV")),
-                "stl": _int(row.get("STL")),
-                "blk": _int(row.get("BLK")),
-                "pf": _int(row.get("PF")),
-                "pts": _int(row.get("PTS")),
-                "plus_minus": _int(row.get("PLUS_MINUS")),
-            }
-        )
-
-    return sorted(normalized, key=lambda r: (r["game_date"], r["game_id"], r["player_id"]), reverse=True)
+def _load_player_bio(config: ScraperConfig) -> dict[str, dict[str, Any]]:
+    bio_path = config.output_dir / ".espn_player_bio.json"
+    if not bio_path.exists():
+        return {}
+    try:
+        data = json.loads(bio_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
 
 
 def fetch_player_stats(
@@ -193,104 +70,306 @@ def fetch_player_stats(
     requester: RateLimitedRequester,
     manifest: ExportManifest,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Export `player_season_stats.json` and `player_game_logs.json`."""
-    logger.info("Fetching league-wide Base player stats for %s...", config.season)
-    base_rows = requester.execute(
-        f"LeagueDashPlayerStats(Base, {config.season})",
-        lambda: LeagueDashPlayerStats(
-            season=config.season,
-            season_type_all_star=config.season_type,
-            per_mode_detailed="PerGame",
-            measure_type_detailed_defense="Base",
-            timeout=config.timeout_seconds,
-            proxy=config.nba_proxy,
-        )
-        .get_normalized_dict()
-        .get("LeagueDashPlayerStats", []),
-    )
+    """Export `player_season_stats.json` and `player_game_logs.json` from ESPN game summaries."""
+    games = load_cached_schedule_games(config)
+    if not games:
+        fetch_schedule(config, requester, manifest)
+        games = load_cached_schedule_games(config)
 
-    logger.info("Fetching league-wide Advanced player stats for %s...", config.season)
-    advanced_rows = requester.execute(
-        f"LeagueDashPlayerStats(Advanced, {config.season})",
-        lambda: LeagueDashPlayerStats(
-            season=config.season,
-            season_type_all_star=config.season_type,
-            per_mode_detailed="PerGame",
-            measure_type_detailed_defense="Advanced",
-            timeout=config.timeout_seconds,
-            proxy=config.nba_proxy,
-        )
-        .get_normalized_dict()
-        .get("LeagueDashPlayerStats", []),
-    )
+    bio_by_id = _load_player_bio(config)
+    summary_cache_dir = config.output_dir / ".espn_summaries"
+    fetched_new = 0
+    fetch_cap = config.max_games if config.max_games > 0 else len(games)
 
-    logger.info("Fetching league-wide Clutch player stats for %s...", config.season)
-    clutch_rows = requester.execute(
-        f"LeagueDashPlayerClutch({config.season})",
-        lambda: LeagueDashPlayerClutch(
-            season=config.season,
-            season_type_all_star=config.season_type,
-            per_mode_detailed="PerGame",
-            clutch_time="Last 5 Minutes",
-            point_diff="5",
-            timeout=config.timeout_seconds,
-            proxy=config.nba_proxy,
-        )
-        .get_normalized_dict()
-        .get("LeagueDashPlayerClutch", []),
-    )
+    game_logs: list[dict[str, Any]] = []
+    # Track clutch scoring per player across games from PBP.
+    clutch_acc: dict[int, dict[str, Any]] = {}
 
-    logger.info("Fetching league-wide Bio/Draft player stats for %s...", config.season)
-    bio_rows = requester.execute(
-        f"LeagueDashPlayerBioStats({config.season})",
-        lambda: LeagueDashPlayerBioStats(
-            season=config.season,
-            season_type_all_star=config.season_type,
-            per_mode_simple="PerGame",
-            league_id="00",
-            timeout=config.timeout_seconds,
-            proxy=config.nba_proxy,
-        )
-        .get_normalized_dict()
-        .get("LeagueDashPlayerBioStats", []),
-    )
+    for game in games:
+        game_id = game["game_id"]
+        cached_file = summary_cache_dir / f"{game_id}.json"
+        if not cached_file.exists():
+            if fetched_new >= fetch_cap:
+                continue
+            fetched_new += 1
 
-    season_stats = normalize_season_stats(base_rows, advanced_rows, clutch_rows, bio_rows)
-    stats_path = config.output_dir / "player_season_stats.json"
+        summary = get_or_fetch_game_summary(game_id, config, requester, is_final=True)
+        if summary is None:
+            continue
+
+        home_abbr = str(game.get("home_team_abbreviation") or "").upper()
+        away_abbr = str(game.get("away_team_abbreviation") or "").upper()
+        home_score = game.get("home_score")
+        away_score = game.get("away_score")
+        game_date = str(game.get("game_date") or "")
+
+        for team_blk in (summary.get("boxscore") or {}).get("players") or []:
+            team_info = team_blk.get("team") or {}
+            abbr = normalize_espn_abbr(team_info.get("abbreviation"))
+            nba_tid = canonical_team_id(abbr)
+            if not nba_tid:
+                continue
+
+            is_home = abbr == home_abbr
+            opp_abbr = away_abbr if is_home else home_abbr
+            matchup = f"{abbr} vs. {opp_abbr}" if is_home else f"{abbr} @ {opp_abbr}"
+            wl: str | None = None
+            if home_score is not None and away_score is not None:
+                won = (home_score > away_score) if is_home else (away_score > home_score)
+                wl = "W" if won else "L"
+
+            stat_groups = team_blk.get("statistics") or []
+            if not stat_groups:
+                continue
+            grp = stat_groups[0]
+            labels = [str(l).upper() for l in (grp.get("labels") or [])]
+            label_idx = {lbl: i for i, lbl in enumerate(labels)}
+
+            for entry in grp.get("athletes") or []:
+                if entry.get("didNotPlay"):
+                    continue
+                stats_arr = entry.get("stats") or []
+                if not stats_arr:
+                    continue
+                ath = entry.get("athlete") or {}
+                pid = _parse_int(ath.get("id"))
+                if pid <= 0:
+                    continue
+                pname = str(ath.get("displayName") or ath.get("shortName") or "").strip()
+
+                def _col(name: str) -> Any:
+                    i = label_idx.get(name)
+                    return stats_arr[i] if i is not None and i < len(stats_arr) else None
+
+                mins = _parse_float(_col("MIN"))
+                if mins <= 0 and _parse_int(_col("PTS")) == 0 and _parse_int(_col("REB")) == 0:
+                    continue
+
+                fgm, fga = _parse_made_att(_col("FG"))
+                fg3m, fg3a = _parse_made_att(_col("3PT"))
+                ftm, fta = _parse_made_att(_col("FT"))
+
+                game_logs.append(
+                    {
+                        "game_id": game_id,
+                        "game_date": game_date,
+                        "matchup": matchup,
+                        "wl": wl,
+                        "player_id": pid,
+                        "player_name": pname,
+                        "team_id": nba_tid,
+                        "team_abbreviation": abbr,
+                        "minutes": round(mins, 1),
+                        "fgm": fgm,
+                        "fga": fga,
+                        "fg3m": fg3m,
+                        "fg3a": fg3a,
+                        "ftm": ftm,
+                        "fta": fta,
+                        "oreb": _parse_int(_col("OREB")),
+                        "dreb": _parse_int(_col("DREB")),
+                        "reb": _parse_int(_col("REB")),
+                        "ast": _parse_int(_col("AST")),
+                        "tov": _parse_int(_col("TO")),
+                        "stl": _parse_int(_col("STL")),
+                        "blk": _parse_int(_col("BLK")),
+                        "pf": _parse_int(_col("PF")),
+                        "pts": _parse_int(_col("PTS")),
+                        "plus_minus": _parse_int(_col("+/-")),
+                    }
+                )
+
+        # Accumulate clutch stats from PBP plays (period >= 4, <= 5:00 remaining, margin <= 5).
+        last_h, last_a = 0, 0
+        clutch_players_this_game: set[int] = set()
+        for play in summary.get("plays") or []:
+            period = int((play.get("period") or {}).get("number") or 0)
+            _, secs_rem = format_iso_clock((play.get("clock") or {}).get("displayValue"))
+            if play.get("homeScore") is not None:
+                last_h = _parse_int(play.get("homeScore"))
+            if play.get("awayScore") is not None:
+                last_a = _parse_int(play.get("awayScore"))
+            if period < 4 or secs_rem is None or secs_rem > 300.0 or abs(last_h - last_a) > 5:
+                continue
+            participants = play.get("participants") or []
+            if not participants:
+                continue
+            pid = _parse_int((participants[0].get("athlete") or {}).get("id"))
+            if pid <= 0:
+                continue
+            clutch_players_this_game.add(pid)
+            acc = clutch_acc.setdefault(pid, {"games": set(), "pts": 0, "fgm": 0, "fga": 0, "fg3m": 0, "fg3a": 0})
+            acc["games"].add(game_id)
+            if play.get("shootingPlay"):
+                desc = str(play.get("text") or "").lower()
+                scored = bool(play.get("scoringPlay"))
+                pts_val = _parse_int(play.get("scoreValue"))
+                if "free throw" in desc:
+                    if scored:
+                        acc["pts"] += 1
+                else:
+                    is_three = pts_val == 3 or "three point" in desc
+                    acc["fga"] += 1
+                    if is_three:
+                        acc["fg3a"] += 1
+                    if scored:
+                        acc["fgm"] += 1
+                        if is_three:
+                            acc["fg3m"] += 1
+                        acc["pts"] += pts_val or (3 if is_three else 2)
+
+    game_logs.sort(key=lambda r: (r["game_date"], r["game_id"], r["player_id"]), reverse=True)
+
+    # Aggregate season averages from game_logs.
+    by_player: dict[int, dict[str, Any]] = {}
+    for g in game_logs:
+        pid = g["player_id"]
+        rec = by_player.get(pid)
+        if rec is None:
+            rec = {
+                "player_id": pid,
+                "player_name": g["player_name"],
+                "team_id": g["team_id"],
+                "team_abbreviation": g["team_abbreviation"],
+                "gp": 0,
+                "wins": 0,
+                "losses": 0,
+                "min": 0.0,
+                "fgm": 0,
+                "fga": 0,
+                "fg3m": 0,
+                "fg3a": 0,
+                "ftm": 0,
+                "fta": 0,
+                "oreb": 0,
+                "dreb": 0,
+                "reb": 0,
+                "ast": 0,
+                "tov": 0,
+                "stl": 0,
+                "blk": 0,
+                "pf": 0,
+                "pts": 0,
+                "pm": 0,
+                "dd2": 0,
+                "td3": 0,
+            }
+            by_player[pid] = rec
+
+        rec["gp"] += 1
+        if g["wl"] == "W":
+            rec["wins"] += 1
+        elif g["wl"] == "L":
+            rec["losses"] += 1
+        rec["min"] += g["minutes"]
+        for k in ("fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "oreb", "dreb", "reb", "ast", "tov", "stl", "blk", "pf", "pts"):
+            rec[k] += g[k]
+        rec["pm"] += g["plus_minus"]
+
+        tens = sum(1 for k in ("pts", "reb", "ast", "stl", "blk") if g[k] >= 10)
+        if tens >= 2:
+            rec["dd2"] += 1
+        if tens >= 3:
+            rec["td3"] += 1
+
+    season_stats: list[dict[str, Any]] = []
+    for pid, r in by_player.items():
+        gp = r["gp"]
+        if gp <= 0:
+            continue
+        bio = bio_by_id.get(str(pid), {})
+        cl = clutch_acc.get(pid)
+        cl_gp = len(cl["games"]) if cl else None
+
+        efg = (r["fgm"] + 0.5 * r["fg3m"]) / r["fga"] if r["fga"] > 0 else None
+        tsa = r["fga"] + 0.44 * r["fta"]
+        ts = r["pts"] / (2.0 * tsa) if tsa > 0 else None
+        ast_to = r["ast"] / r["tov"] if r["tov"] > 0 else (float(r["ast"]) if r["ast"] > 0 else None)
+
+        season_stats.append(
+            {
+                "player_id": pid,
+                "player_name": r["player_name"],
+                "team_id": r["team_id"],
+                "team_abbreviation": r["team_abbreviation"],
+                "age": bio.get("age"),
+                "games_played": gp,
+                "wins": r["wins"],
+                "losses": r["losses"],
+                "win_pct": round(r["wins"] / gp, 3),
+                "minutes_per_game": round(r["min"] / gp, 1),
+                "fgm": round(r["fgm"] / gp, 1),
+                "fga": round(r["fga"] / gp, 1),
+                "fg_pct": round(r["fgm"] / r["fga"], 3) if r["fga"] > 0 else None,
+                "fg3m": round(r["fg3m"] / gp, 1),
+                "fg3a": round(r["fg3a"] / gp, 1),
+                "fg3_pct": round(r["fg3m"] / r["fg3a"], 3) if r["fg3a"] > 0 else None,
+                "ftm": round(r["ftm"] / gp, 1),
+                "fta": round(r["fta"] / gp, 1),
+                "ft_pct": round(r["ftm"] / r["fta"], 3) if r["fta"] > 0 else None,
+                "oreb": round(r["oreb"] / gp, 1),
+                "dreb": round(r["dreb"] / gp, 1),
+                "reb": round(r["reb"] / gp, 1),
+                "ast": round(r["ast"] / gp, 1),
+                "tov": round(r["tov"] / gp, 1),
+                "stl": round(r["stl"] / gp, 1),
+                "blk": round(r["blk"] / gp, 1),
+                "pf": round(r["pf"] / gp, 1),
+                "pts": round(r["pts"] / gp, 1),
+                "plus_minus": round(r["pm"] / gp, 1),
+                "double_doubles": r["dd2"],
+                "triple_doubles": r["td3"],
+                "off_rating": None,
+                "def_rating": None,
+                "net_rating": None,
+                "ast_pct": None,
+                "ast_to_ratio": round(ast_to, 2) if ast_to is not None else None,
+                "reb_pct": None,
+                "efg_pct": round(efg, 3) if efg is not None else None,
+                "ts_pct": round(ts, 3) if ts is not None else None,
+                "usg_pct": None,
+                "pace": None,
+                "pie": None,
+                "clutch_gp": cl_gp,
+                "clutch_min": None,
+                "clutch_pts": round(cl["pts"] / cl_gp, 1) if cl and cl_gp else None,
+                "clutch_fg_pct": round(cl["fgm"] / cl["fga"], 3) if cl and cl["fga"] > 0 else None,
+                "clutch_fg3_pct": round(cl["fg3m"] / cl["fg3a"], 3) if cl and cl["fg3a"] > 0 else None,
+                "clutch_plus_minus": None,
+                "height": bio.get("height"),
+                "weight": bio.get("weight"),
+                "college": bio.get("college"),
+                "country": bio.get("country"),
+                "draft_year": bio.get("draft_year"),
+                "draft_round": bio.get("draft_round"),
+                "draft_number": bio.get("draft_number"),
+            }
+        )
+
+    season_stats.sort(key=lambda r: (-r["pts"], r["player_name"]))
+
+    season_path = config.output_dir / "player_season_stats.json"
     digest, size = write_json_atomic(
-        stats_path,
+        season_path,
         {
             "season": config.season,
             "season_type": config.season_type,
             "players": season_stats,
         },
     )
-    manifest.record_file("player_season_stats", stats_path, len(season_stats), digest, size)
-    logger.info("Wrote %d player season stat rows to %s", len(season_stats), stats_path)
+    manifest.record_file("player_season_stats", season_path, len(season_stats), digest, size)
+    logger.info("Wrote %d player season stat records to %s", len(season_stats), season_path)
 
-    logger.info("Fetching season-wide player game logs for %s...", config.season)
-    raw_logs = requester.execute(
-        f"PlayerGameLogs({config.season})",
-        lambda: PlayerGameLogs(
-            season_nullable=config.season,
-            season_type_nullable=config.season_type,
-            timeout=config.timeout_seconds,
-            proxy=config.nba_proxy,
-        )
-        .get_normalized_dict()
-        .get("PlayerGameLogs", []),
-    )
-    game_logs = normalize_game_logs(raw_logs)
     logs_path = config.output_dir / "player_game_logs.json"
-    log_digest, log_size = write_json_atomic(
+    digest, size = write_json_atomic(
         logs_path,
         {
             "season": config.season,
             "season_type": config.season_type,
-            "logs": game_logs,
+            "game_logs": game_logs,
         },
     )
-    manifest.record_file("player_game_logs", logs_path, len(game_logs), log_digest, log_size)
-    logger.info("Wrote %d player game log rows to %s", len(game_logs), logs_path)
+    manifest.record_file("player_game_logs", logs_path, len(game_logs), digest, size)
+    logger.info("Wrote %d player game logs to %s", len(game_logs), logs_path)
 
     return season_stats, game_logs
