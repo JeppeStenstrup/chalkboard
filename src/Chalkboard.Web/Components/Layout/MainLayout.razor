@@ -1,21 +1,19 @@
 ﻿@inherits LayoutComponentBase
 @implements IDisposable
+@using Chalkboard.Application.Features.Settings
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Features
-@using Chalkboard.Data
 @using Chalkboard.Data.Features
 @using Chalkboard.Data.Ingestion
-@using Chalkboard.Data.Settings
 @using Chalkboard.Web.Http
 @using Chalkboard.Web.State
 @using Microsoft.AspNetCore.Http
+@inject IMediator Mediator
 @inject SportState SportState
 @inject ThemeState ThemeState
 @inject IngestionOptions IngestionOptions
-@inject UserSettingsService SettingsService
 @inject FeatureFlagCache FeatureFlags
-@inject FeatureFlagService FeatureFlagService
 @inject NavigationManager Navigation
 
 <div class="cb-theme-root" data-theme="@ThemeState.ActiveTheme.ToCode()">
@@ -197,22 +195,24 @@
             _isAdmin = authState.User.IsInRole(UserRoles.Admin);
         }
 
-        if (!FeatureFlags.IsInitialized)
-        {
-            await FeatureFlagService.EnsureSeededAndWarmCacheAsync();
-        }
+        await Mediator.Send(new InitializeLayoutSessionCommand(_userId))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    var currentRel = Navigation.ToBaseRelativePath(Navigation.Uri);
+                    if (!_isAdmin && !FeatureFlags.IsPathEnabled(currentRel) && HttpContext is not null && !HttpContext.Response.HasStarted)
+                    {
+                        HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+                    }
 
-        var currentRel = Navigation.ToBaseRelativePath(Navigation.Uri);
-        if (!_isAdmin && !FeatureFlags.IsPathEnabled(currentRel) && HttpContext is not null && !HttpContext.Response.HasStarted)
-        {
-            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
-        }
-
-        var settingsRes = await SettingsService.GetSettingsAsync(_userId);
-        var favSport = settingsRes.TryGetValue(out var settings) ? settings.FavoriteSport : SportKind.Nba;
-        var preferredTheme = settingsRes.TryGetValue(out var themeSettings) ? themeSettings.Theme : ThemeMode.Dark;
-        SportState.InitializeForUser(_isAdmin, favSport);
-        ThemeState.InitializeForUser(preferredTheme);
+                    SportState.InitializeForUser(_isAdmin, vm.FavoriteSport);
+                    ThemeState.InitializeForUser(vm.Theme);
+                },
+                onFailure: _ =>
+                {
+                    SportState.InitializeForUser(_isAdmin, SportKind.Nba);
+                    ThemeState.InitializeForUser(ThemeMode.Dark);
+                });
         _preferencesReady = true;
     }
 
@@ -255,7 +255,7 @@
 
         if (_userId is > 0)
         {
-            await SettingsService.SaveActiveSportAsync(_userId.Value, sport);
+            await Mediator.Send(new SaveActiveSportCommand(_userId.Value, sport));
         }
 
         SportState.SetSport(sport);

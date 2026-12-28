@@ -1,21 +1,15 @@
 @page "/admin"
+@using Chalkboard.Application.Features.Admin
 @using Chalkboard.Core.Admin
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Features
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
-@using Chalkboard.Data.Admin
-@using Chalkboard.Data.Auth
-@using Chalkboard.Data.Features
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Web.Http
 @attribute [Authorize(Roles = UserRoles.Admin)]
-@inject ScraperObservabilityService Observability
-@inject AuthService AuthService
-@inject FeatureFlagService FeatureFlagService
-@inject NbaScraperRunnerService NbaRunner
-@inject NhlScraperRunnerService NhlRunner
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject IngestionOptions IngestionOptions
 
@@ -316,33 +310,24 @@ else
         {
             _errorMessage = null;
         }
-        try
+
+        if (AuthStateTask is not null)
         {
-            if (AuthStateTask is not null)
-            {
-                var authState = await AuthStateTask;
-                _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
-                _currentUsername = authState.User.Identity?.Name;
-            }
-
-            var res = await Observability.GetAdminDashboardAsync();
-            if (res.TryGetValue(out var data))
-                _dashboard = data;
-            else
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to load admin status.";
-
-            var usersRes = await AuthService.GetAllUsersAsync();
-            if (usersRes.TryGetValue(out var users))
-                _users = users;
-
-            var flagsRes = await FeatureFlagService.GetAdminGroupsAsync();
-            if (flagsRes.TryGetValue(out var groups))
-                _featureGroups = groups;
+            var authState = await AuthStateTask;
+            _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+            _currentUsername = authState.User.Identity?.Name;
         }
-        finally
-        {
-            _isLoading = false;
-        }
+
+        await Mediator.Send(new GetAdminDashboardPageQuery())
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _dashboard = vm.Dashboard;
+                    _users = vm.Users;
+                    _featureGroups = vm.FeatureGroups;
+                },
+                onFailure: err => _errorMessage = err.Description);
+        _isLoading = false;
     }
 
     private async Task ToggleFlagAsync(string key, bool isEnabled, string label)
@@ -350,19 +335,12 @@ else
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        try
-        {
-            var res = await FeatureFlagService.SetFlagAsync(key, isEnabled, _currentUsername);
-            if (!res.TryGetError(out var err))
-                _statusMessage = $"{label} {(isEnabled ? "enabled" : "disabled")} for normal users.";
-            else
-                _errorMessage = err.Description;
-        }
-        finally
-        {
-            _isBusy = false;
-            await LoadAsync(clearMessages: false);
-        }
+        await Mediator.Send(new SetFeatureFlagCommand(key, isEnabled, _currentUsername))
+            .HandleAsync(
+                onSuccess: () => _statusMessage = $"{label} {(isEnabled ? "enabled" : "disabled")} for normal users.",
+                onFailure: err => _errorMessage = err.Description);
+        _isBusy = false;
+        await LoadAsync(clearMessages: false);
     }
 
     private async Task EnableAllFeaturesAsync()
@@ -370,19 +348,12 @@ else
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        try
-        {
-            var res = await FeatureFlagService.SetAllFlagsAsync(true, _currentUsername);
-            if (!res.TryGetError(out var err))
-                _statusMessage = "All feature groups and features enabled for normal users.";
-            else
-                _errorMessage = err.Description;
-        }
-        finally
-        {
-            _isBusy = false;
-            await LoadAsync(clearMessages: false);
-        }
+        await Mediator.Send(new SetAllFeatureFlagsCommand(true, _currentUsername))
+            .HandleAsync(
+                onSuccess: () => _statusMessage = "All feature groups and features enabled for normal users.",
+                onFailure: err => _errorMessage = err.Description);
+        _isBusy = false;
+        await LoadAsync(clearMessages: false);
     }
 
     private async Task ChangeUserRoleAsync(UserAccountDto user, string newRole)
@@ -390,23 +361,12 @@ else
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        try
-        {
-            var res = await AuthService.UpdateUserRoleAsync(user.Id, newRole);
-            if (res.TryGetValue(out var updated))
-                _statusMessage = $"Updated {updated.Username} to {updated.Role}.";
-            else
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to update user role.";
-        }
-        catch (Exception ex)
-        {
-            _errorMessage = ex.Message;
-        }
-        finally
-        {
-            _isBusy = false;
-            await LoadAsync(clearMessages: false);
-        }
+        await Mediator.Send(new UpdateUserRoleCommand(user.Id, newRole))
+            .HandleAsync(
+                onSuccess: updated => _statusMessage = $"Updated {updated.Username} to {updated.Role}.",
+                onFailure: err => _errorMessage = err.Description);
+        _isBusy = false;
+        await LoadAsync(clearMessages: false);
     }
 
     private RenderFragment RenderSportCard(ScraperScheduleStatusDto status, bool isNba) => __builder =>
@@ -530,31 +490,17 @@ else
         _activeOperation = $"Running NBA {trigger}...";
         _liveLogs.Clear();
         StateHasChanged();
-        try
-        {
-            var res = await NbaRunner.RunScraperAndIngestAsync(
-                forceIngest: force,
-                maxGames: 10,
-                onOutputLine: AppendLiveLog,
-                jobs: jobs,
-                delaySeconds: jobs is null ? 1.2 : 0.9,
-                triggerType: trigger);
 
-            if (res.TryGetValue(out var summary))
-                _statusMessage = $"NBA {trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).";
-            else
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "NBA run failed.";
-        }
-        catch (Exception ex)
-        {
-            _errorMessage = ex.Message;
-        }
-        finally
-        {
-            _isBusy = false;
-            _activeOperation = null;
-            await LoadAsync(clearMessages: false);
-        }
+        await Mediator.Send(new RunScraperCommand(
+                SportKind.Nba, force, MaxGames: 10, Jobs: jobs,
+                DelaySeconds: jobs is null ? 1.2 : 0.9, TriggerType: trigger, OnOutputLine: AppendLiveLog))
+            .HandleAsync(
+                onSuccess: summary => _statusMessage = $"NBA {trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
+                onFailure: err => _errorMessage = err.Description);
+
+        _isBusy = false;
+        _activeOperation = null;
+        await LoadAsync(clearMessages: false);
     }
 
     private async Task TriggerNhlAsync(string trigger, IReadOnlyList<string>? jobs, bool force)
@@ -565,32 +511,18 @@ else
         _activeOperation = $"Running NHL {trigger}...";
         _liveLogs.Clear();
         StateHasChanged();
-        try
-        {
-            var isFullPull = trigger.Contains("Full", StringComparison.OrdinalIgnoreCase);
-            var res = await NhlRunner.RunScraperAndIngestAsync(
-                forceIngest: force,
-                maxGames: isFullPull ? 80 : 15,
-                onOutputLine: AppendLiveLog,
-                jobs: jobs,
-                delaySeconds: 0.6,
-                triggerType: trigger);
 
-            if (res.TryGetValue(out var summary))
-                _statusMessage = $"NHL {trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).";
-            else
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "NHL run failed.";
-        }
-        catch (Exception ex)
-        {
-            _errorMessage = ex.Message;
-        }
-        finally
-        {
-            _isBusy = false;
-            _activeOperation = null;
-            await LoadAsync(clearMessages: false);
-        }
+        var isFullPull = trigger.Contains("Full", StringComparison.OrdinalIgnoreCase);
+        await Mediator.Send(new RunScraperCommand(
+                SportKind.Nhl, force, MaxGames: isFullPull ? 80 : 15, Jobs: jobs,
+                DelaySeconds: 0.6, TriggerType: trigger, OnOutputLine: AppendLiveLog))
+            .HandleAsync(
+                onSuccess: summary => _statusMessage = $"NHL {trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
+                onFailure: err => _errorMessage = err.Description);
+
+        _isBusy = false;
+        _activeOperation = null;
+        await LoadAsync(clearMessages: false);
     }
 
     private async Task TogglePauseAsync(string sport, bool pause)
@@ -598,20 +530,12 @@ else
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        try
-        {
-            await Observability.SetAutoSchedulePausedAsync(sport, pause);
-            _statusMessage = $"{sport} auto-scheduler {(pause ? "paused" : "resumed")}.";
-        }
-        catch (Exception ex)
-        {
-            _errorMessage = ex.Message;
-        }
-        finally
-        {
-            _isBusy = false;
-            await LoadAsync(clearMessages: false);
-        }
+        await Mediator.Send(new SetAutoSchedulePausedCommand(sport, pause))
+            .HandleAsync(
+                onSuccess: () => _statusMessage = $"{sport} auto-scheduler {(pause ? "paused" : "resumed")}.",
+                onFailure: err => _errorMessage = err.Description);
+        _isBusy = false;
+        await LoadAsync(clearMessages: false);
     }
 
     private string FormatLocal(DateTime? utc)

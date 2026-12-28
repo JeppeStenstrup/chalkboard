@@ -6,11 +6,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Chalkboard.Data.Features;
 
 public sealed class FeatureFlagService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     FeatureFlagCache cache)
 {
     public async Task EnsureSeededAndWarmCacheAsync(CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var existing = await dbContext.FeatureFlags.ToListAsync(cancellationToken);
         var byKey = existing.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
 
@@ -49,6 +51,8 @@ public sealed class FeatureFlagService(
         CancellationToken cancellationToken = default)
     {
         await EnsureSeededAndWarmCacheAsync(cancellationToken);
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var rows = await dbContext.FeatureFlags
             .AsNoTracking()
@@ -103,6 +107,8 @@ public sealed class FeatureFlagService(
                 Error.BadRequest("FeatureFlag.InvalidKey", $"Unknown feature flag key '{key}'."));
         }
 
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var now = DateTime.UtcNow;
         var entity = await dbContext.FeatureFlags
             .FirstOrDefaultAsync(x => x.Key == key, cancellationToken);
@@ -136,6 +142,8 @@ public sealed class FeatureFlagService(
         string? updatedByUsername,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var existing = await dbContext.FeatureFlags
             .ToDictionaryAsync(x => x.Key, StringComparer.OrdinalIgnoreCase, cancellationToken);
 

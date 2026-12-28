@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Chalkboard.Data.Auth;
 
 public sealed class AuthService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     AuthOptions authOptions)
 {
     public async Task<Result<UserAccountDto>> RegisterAsync(
@@ -30,6 +30,8 @@ public sealed class AuthService(
                     "Auth.WeakPassword",
                     "Password must be between 8 and 128 characters."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var normalized = trimmed.ToUpperInvariant();
         var exists = await dbContext.UserAccounts
@@ -84,6 +86,8 @@ public sealed class AuthService(
                 Error.Unauthorized("Auth.InvalidCredentials", "Invalid username or password."));
         }
 
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var normalized = username.Trim().ToUpperInvariant();
         var entity = await dbContext.UserAccounts
             .FirstOrDefaultAsync(u => u.NormalizedUsername == normalized, cancellationToken);
@@ -112,6 +116,8 @@ public sealed class AuthService(
         int userId,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var entity = await dbContext.UserAccounts
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
@@ -122,6 +128,8 @@ public sealed class AuthService(
     public async Task<Result<IReadOnlyList<UserAccountDto>>> GetAllUsersAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var users = await dbContext.UserAccounts
             .AsNoTracking()
             .OrderBy(u => u.CreatedUtc)
@@ -142,6 +150,8 @@ public sealed class AuthService(
             return Result.Failure<UserAccountDto>(
                 Error.BadRequest("Auth.InvalidRole", $"Role '{newRole}' is not valid."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var entity = await dbContext.UserAccounts
             .FirstOrDefaultAsync(u => u.Id == targetUserId, cancellationToken);
@@ -175,6 +185,8 @@ public sealed class AuthService(
     {
         if (string.IsNullOrWhiteSpace(authOptions.AdminUsername))
             return;
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var configuredAdmin = authOptions.AdminUsername.Trim().ToUpperInvariant();
         var entity = await dbContext.UserAccounts

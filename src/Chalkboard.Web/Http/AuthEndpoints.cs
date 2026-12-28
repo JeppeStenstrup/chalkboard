@@ -1,6 +1,7 @@
 using System.Security.Claims;
+using Chalkboard.Application.Features.Auth;
 using Chalkboard.Core.Auth;
-using Chalkboard.Data.Auth;
+using Mediator;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -42,14 +43,14 @@ public static class AuthEndpoints
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPost("/auth/login", async (HttpContext ctx, AuthService authService, CancellationToken ct) =>
+        endpoints.MapPost("/auth/login", async (HttpContext ctx, IMediator mediator, CancellationToken ct) =>
         {
             var form = await ctx.Request.ReadFormAsync(ct);
             var username = form["username"].ToString();
             var password = form["password"].ToString();
             var safeReturnUrl = GetSafeReturnUrl(form["returnUrl"].ToString());
 
-            var res = await authService.ValidateCredentialsAsync(username, password, ct);
+            var res = await mediator.Send(new ValidateCredentialsQuery(username, password), ct);
             if (!res.TryGetValue(out var user))
             {
                 var message = res.TryGetError(out var err) ? err.Description : "Invalid username or password.";
@@ -64,7 +65,7 @@ public static class AuthEndpoints
             return Results.LocalRedirect(safeReturnUrl);
         }).DisableAntiforgery();
 
-        endpoints.MapPost("/auth/register", async (HttpContext ctx, AuthService authService, CancellationToken ct) =>
+        endpoints.MapPost("/auth/register", async (HttpContext ctx, IMediator mediator, CancellationToken ct) =>
         {
             var form = await ctx.Request.ReadFormAsync(ct);
             var username = form["username"].ToString();
@@ -77,7 +78,7 @@ public static class AuthEndpoints
                 return Results.Redirect($"/register?error={Uri.EscapeDataString("Passwords do not match.")}&returnUrl={Uri.EscapeDataString(safeReturnUrl)}");
             }
 
-            var res = await authService.RegisterAsync(username, password, ct);
+            var res = await mediator.Send(new RegisterUserCommand(username, password), ct);
             if (!res.TryGetValue(out var user))
             {
                 var message = res.TryGetError(out var err) ? err.Description : "Registration failed.";

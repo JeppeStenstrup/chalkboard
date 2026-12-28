@@ -1,5 +1,8 @@
 @page "/settings"
 @attribute [Authorize]
+@using Chalkboard.Application.Features.Admin
+@using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Settings
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
@@ -10,11 +13,7 @@
 @using Chalkboard.Data.Settings
 @using Chalkboard.Web.Http
 @using Chalkboard.Web.State
-@inject UserSettingsService SettingsService
-@inject NbaDataIngestionService IngestionService
-@inject NbaScraperRunnerService ScraperRunner
-@inject NhlDataIngestionService NhlIngestionService
-@inject NhlScraperRunnerService NhlScraperRunner
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 @inject ThemeState ThemeState
@@ -595,38 +594,47 @@ else if (_statusMessage is not null)
             };
         }
 
-        await LoadOptionsAsync();
+        await Mediator.Send(new GetSettingsPageQuery(_currentUserId, SportState.CanAccessNhl))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _teams = vm.Options.Teams;
+                    _players = vm.Options.Players;
+                    _nhlTeams = vm.Options.NhlTeams;
+                    _nhlPlayers = vm.Options.NhlPlayers;
 
-        var settingsRes = await SettingsService.GetSettingsAsync(_currentUserId);
-        if (settingsRes.TryGetValue(out var settings))
-        {
-            _favoriteSport = settings.FavoriteSport;
-            _selectedTeam = settings.FavoriteTeamAbbreviation ?? string.Empty;
-            _selectedNhlTeam = settings.FavoriteNhlTeamAbbreviation ?? string.Empty;
-            _use24HourClock = settings.Use24HourClock;
-            _selectedTimeZoneId = settings.TimeZoneId;
-            _tonightSlateLayout = settings.TonightSlateLayout;
-            _theme = settings.Theme;
-            ThemeState.SetTheme(settings.Theme);
+                    if (vm.Settings is { } settings)
+                    {
+                        _favoriteSport = settings.FavoriteSport;
+                        _selectedTeam = settings.FavoriteTeamAbbreviation ?? string.Empty;
+                        _selectedNhlTeam = settings.FavoriteNhlTeamAbbreviation ?? string.Empty;
+                        _use24HourClock = settings.Use24HourClock;
+                        _selectedTimeZoneId = settings.TimeZoneId;
+                        _tonightSlateLayout = settings.TonightSlateLayout;
+                        _theme = settings.Theme;
+                        ThemeState.SetTheme(settings.Theme);
 
-            _selectedPlayerIds.Clear();
-            foreach (var id in settings.FavoritePlayerIds) _selectedPlayerIds.Add(id);
+                        _selectedPlayerIds.Clear();
+                        foreach (var id in settings.FavoritePlayerIds) _selectedPlayerIds.Add(id);
 
-            _selectedNhlPlayerIds.Clear();
-            foreach (var id in settings.FavoriteNhlPlayerIds) _selectedNhlPlayerIds.Add(id);
-        }
+                        _selectedNhlPlayerIds.Clear();
+                        foreach (var id in settings.FavoriteNhlPlayerIds) _selectedNhlPlayerIds.Add(id);
+                    }
+                },
+                onFailure: err => _errorMessage = err.Description);
     }
 
-    private async Task LoadOptionsAsync()
-    {
-        if ((await SettingsService.GetTeamOptionsAsync()).TryGetValue(out var teams)) _teams = teams;
-        if ((await SettingsService.GetPlayerOptionsAsync()).TryGetValue(out var players)) _players = players;
-        if (SportState.CanAccessNhl)
-        {
-            if ((await SettingsService.GetNhlTeamOptionsAsync()).TryGetValue(out var nhlTeams)) _nhlTeams = nhlTeams;
-            if ((await SettingsService.GetNhlPlayerOptionsAsync()).TryGetValue(out var nhlPlayers)) _nhlPlayers = nhlPlayers;
-        }
-    }
+    private Task LoadOptionsAsync() =>
+        Mediator.Send(new GetSettingsOptionsQuery(SportState.CanAccessNhl))
+            .HandleAsync(
+                onSuccess: opts =>
+                {
+                    _teams = opts.Teams;
+                    _players = opts.Players;
+                    _nhlTeams = opts.NhlTeams;
+                    _nhlPlayers = opts.NhlPlayers;
+                },
+                onFailure: err => _errorMessage = err.Description);
 
     private void TogglePlayer(int playerId)
     {
@@ -649,13 +657,10 @@ else if (_statusMessage is not null)
 
         if (_currentUserId is > 0)
         {
-            var res = await SettingsService.SaveThemeAsync(_currentUserId.Value, mode);
-            if (res.TryGetError(out var err))
-            {
-                _errorMessage = err.Description;
-                return;
-            }
-            _statusMessage = $"Theme switched to {mode.DisplayName()} mode.";
+            await Mediator.Send(new SaveUserThemeCommand(_currentUserId.Value, mode))
+                .HandleAsync(
+                    onSuccess: () => _statusMessage = $"Theme switched to {mode.DisplayName()} mode.",
+                    onFailure: err => _errorMessage = err.Description);
         }
     }
 
@@ -664,37 +669,29 @@ else if (_statusMessage is not null)
         _isSaving = true;
         _errorMessage = null;
         _statusMessage = null;
-        try
-        {
-            var res = await SettingsService.SaveSettingsAsync(
+        await Mediator.Send(new SaveUserSettingsCommand(
                 _currentUserId,
                 _selectedTeam,
                 _selectedPlayerIds,
-                use24HourClock: _use24HourClock,
-                timeZoneId: _selectedTimeZoneId,
-                favoriteSport: SportState.CanAccessNhl ? _favoriteSport : SportKind.Nba,
-                favoriteNhlTeamAbbreviation: _selectedNhlTeam,
-                favoriteNhlPlayerIds: _selectedNhlPlayerIds,
-                tonightSlateLayout: _tonightSlateLayout,
-                theme: _theme);
-
-            if (!res.TryGetValue(out var saved))
-            {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to save settings.";
-                return;
-            }
-
-            SportState.SetSport(saved.FavoriteSport);
-            var nbaLabel = saved.FavoriteTeamAbbreviation ?? "None";
-            var nhlLabel = saved.FavoriteNhlTeamAbbreviation ?? "None";
-            _statusMessage = SportState.CanAccessNhl
-                ? $"Saved! Default sport: {saved.FavoriteSport.DisplayName()} • NBA: {nbaLabel} • NHL: {nhlLabel}."
-                : $"Saved! Favorite NBA team: {nbaLabel}.";
-        }
-        finally
-        {
-            _isSaving = false;
-        }
+                _use24HourClock,
+                _selectedTimeZoneId,
+                SportState.CanAccessNhl ? _favoriteSport : SportKind.Nba,
+                _selectedNhlTeam,
+                _selectedNhlPlayerIds,
+                _tonightSlateLayout,
+                _theme))
+            .HandleAsync(
+                onSuccess: saved =>
+                {
+                    SportState.SetSport(saved.FavoriteSport);
+                    var nbaLabel = saved.FavoriteTeamAbbreviation ?? "None";
+                    var nhlLabel = saved.FavoriteNhlTeamAbbreviation ?? "None";
+                    _statusMessage = SportState.CanAccessNhl
+                        ? $"Saved! Default sport: {saved.FavoriteSport.DisplayName()} • NBA: {nbaLabel} • NHL: {nhlLabel}."
+                        : $"Saved! Favorite NBA team: {nbaLabel}.";
+                },
+                onFailure: err => _errorMessage = err.Description);
+        _isSaving = false;
     }
 
     private async Task RunIngestAsync(bool force)
@@ -703,21 +700,15 @@ else if (_statusMessage is not null)
         _errorMessage = null;
         _ingestSummary = null;
         _scrapeSummary = null;
-        try
-        {
-            var res = await IngestionService.IngestAsync(force: force);
-            if (!res.TryGetValue(out var summary))
-            {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "NBA ingestion failed.";
-                return;
-            }
-            _ingestSummary = summary;
-            await LoadOptionsAsync();
-        }
-        finally
-        {
-            _isIngesting = false;
-        }
+        await Mediator.Send(new IngestSportDataCommand(SportKind.Nba, Force: force))
+            .HandleAsync(
+                onSuccess: async summary =>
+                {
+                    _ingestSummary = summary;
+                    await LoadOptionsAsync();
+                },
+                onFailure: err => _errorMessage = err.Description);
+        _isIngesting = false;
     }
 
     private async Task RunFullScrapeAndIngestAsync()
@@ -729,31 +720,24 @@ else if (_statusMessage is not null)
         _scrapeSummary = null;
         _scraperLogs.Clear();
 
-        try
-        {
-            var res = await ScraperRunner.RunScraperAndIngestAsync(
-                forceIngest: true,
-                maxGames: 10,
-                onOutputLine: line => _ = InvokeAsync(() =>
+        await Mediator.Send(new RunScraperCommand(
+                SportKind.Nba, ForceIngest: true, MaxGames: 10,
+                OnOutputLine: line => _ = InvokeAsync(() =>
                 {
                     _scraperLogs.Add(line);
                     if (_scraperLogs.Count > 25) _scraperLogs.RemoveAt(0);
                     StateHasChanged();
-                }));
+                })))
+            .HandleAsync(
+                onSuccess: async summary =>
+                {
+                    _scrapeSummary = summary;
+                    await LoadOptionsAsync();
+                },
+                onFailure: err => _errorMessage = err.Description);
 
-            if (!res.TryGetValue(out var summary))
-            {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "NBA scrape failed.";
-                return;
-            }
-            _scrapeSummary = summary;
-            await LoadOptionsAsync();
-        }
-        finally
-        {
-            _isScraping = false;
-            _isIngesting = false;
-        }
+        _isScraping = false;
+        _isIngesting = false;
     }
 
     private async Task RunNhlIngestAsync(bool force)
@@ -762,21 +746,15 @@ else if (_statusMessage is not null)
         _errorMessage = null;
         _nhlIngestSummary = null;
         _nhlScrapeSummary = null;
-        try
-        {
-            var res = await NhlIngestionService.IngestAsync(force: force);
-            if (!res.TryGetValue(out var summary))
-            {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "NHL ingestion failed.";
-                return;
-            }
-            _nhlIngestSummary = summary;
-            await LoadOptionsAsync();
-        }
-        finally
-        {
-            _isNhlIngesting = false;
-        }
+        await Mediator.Send(new IngestSportDataCommand(SportKind.Nhl, Force: force))
+            .HandleAsync(
+                onSuccess: async summary =>
+                {
+                    _nhlIngestSummary = summary;
+                    await LoadOptionsAsync();
+                },
+                onFailure: err => _errorMessage = err.Description);
+        _isNhlIngesting = false;
     }
 
     private async Task RunFullNhlScrapeAndIngestAsync()
@@ -788,30 +766,23 @@ else if (_statusMessage is not null)
         _nhlScrapeSummary = null;
         _nhlScraperLogs.Clear();
 
-        try
-        {
-            var res = await NhlScraperRunner.RunScraperAndIngestAsync(
-                forceIngest: true,
-                maxGames: 80,
-                onOutputLine: line => _ = InvokeAsync(() =>
+        await Mediator.Send(new RunScraperCommand(
+                SportKind.Nhl, ForceIngest: true, MaxGames: 80, DelaySeconds: 0.6,
+                OnOutputLine: line => _ = InvokeAsync(() =>
                 {
                     _nhlScraperLogs.Add(line);
                     if (_nhlScraperLogs.Count > 25) _nhlScraperLogs.RemoveAt(0);
                     StateHasChanged();
-                }));
+                })))
+            .HandleAsync(
+                onSuccess: async summary =>
+                {
+                    _nhlScrapeSummary = summary;
+                    await LoadOptionsAsync();
+                },
+                onFailure: err => _errorMessage = err.Description);
 
-            if (!res.TryGetValue(out var summary))
-            {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "NHL scrape failed.";
-                return;
-            }
-            _nhlScrapeSummary = summary;
-            await LoadOptionsAsync();
-        }
-        finally
-        {
-            _isNhlScraping = false;
-            _isNhlIngesting = false;
-        }
+        _isNhlScraping = false;
+        _isNhlIngesting = false;
     }
 }

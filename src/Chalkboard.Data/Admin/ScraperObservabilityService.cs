@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Chalkboard.Data.Admin;
 
 public sealed class ScraperObservabilityService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     IngestionOptions options)
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
@@ -20,6 +20,8 @@ public sealed class ScraperObservabilityService(
         bool usedProxy,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var sportCode = sport.ToUpperInvariant();
         var jobsText = jobs is { Count: > 0 } ? string.Join(",", jobs) : "all";
         var now = DateTime.UtcNow;
@@ -35,7 +37,7 @@ public sealed class ScraperObservabilityService(
         };
         dbContext.ScraperRuns.Add(run);
 
-        var state = await GetOrCreateStateAsync(sportCode, cancellationToken);
+        var state = await GetOrCreateStateAsync(dbContext, sportCode, cancellationToken);
         state.IsRunning = true;
         state.CurrentJobLabel = $"{triggerType}: {jobsText}";
         state.LastHeartbeatUtc = now;
@@ -56,6 +58,8 @@ public sealed class ScraperObservabilityService(
         IReadOnlyList<string>? logTail,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var sportCode = sport.ToUpperInvariant();
         var now = DateTime.UtcNow;
 
@@ -71,7 +75,7 @@ public sealed class ScraperObservabilityService(
             run.LogTail = logTail is { Count: > 0 } ? Truncate(string.Join("\n", logTail), 8000) : null;
         }
 
-        var state = await GetOrCreateStateAsync(sportCode, cancellationToken);
+        var state = await GetOrCreateStateAsync(dbContext, sportCode, cancellationToken);
         state.IsRunning = false;
         state.CurrentJobLabel = null;
         state.LastHeartbeatUtc = now;
@@ -96,9 +100,11 @@ public sealed class ScraperObservabilityService(
         IReadOnlyList<PlannedScrapeWaveDto> waves,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var sportCode = sport.ToUpperInvariant();
         var now = DateTime.UtcNow;
-        var state = await GetOrCreateStateAsync(sportCode, cancellationToken);
+        var state = await GetOrCreateStateAsync(dbContext, sportCode, cancellationToken);
         var next = waves.FirstOrDefault();
 
         state.LastHeartbeatUtc = now;
@@ -116,8 +122,10 @@ public sealed class ScraperObservabilityService(
         bool paused,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var sportCode = sport.ToUpperInvariant();
-        var state = await GetOrCreateStateAsync(sportCode, cancellationToken);
+        var state = await GetOrCreateStateAsync(dbContext, sportCode, cancellationToken);
         state.IsAutoSchedulePaused = paused;
         state.UpdatedUtc = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -126,6 +134,8 @@ public sealed class ScraperObservabilityService(
 
     public async Task<bool> IsAutoSchedulePausedAsync(string sport, CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var sportCode = sport.ToUpperInvariant();
         var state = await dbContext.ScraperScheduleStates
             .AsNoTracking()
@@ -138,6 +148,8 @@ public sealed class ScraperObservabilityService(
         string? triggerType = null,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var sportCode = sport.ToUpperInvariant();
         var query = dbContext.ScraperRuns
             .AsNoTracking()
@@ -156,6 +168,8 @@ public sealed class ScraperObservabilityService(
         string sport,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var now = DateTime.UtcNow;
         var windowStart = now.AddHours(-6);
         var windowEnd = now.AddHours(24);
@@ -204,6 +218,8 @@ public sealed class ScraperObservabilityService(
     public async Task<Result<AdminObservabilityDashboardDto>> GetAdminDashboardAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var states = await dbContext.ScraperScheduleStates
             .AsNoTracking()
             .ToDictionaryAsync(s => s.Sport, StringComparer.OrdinalIgnoreCase, cancellationToken);
@@ -298,7 +314,8 @@ public sealed class ScraperObservabilityService(
             UpdatedUtc: entity?.UpdatedUtc ?? DateTime.UtcNow);
     }
 
-    private async Task<ScraperScheduleStateEntity> GetOrCreateStateAsync(
+    private static async Task<ScraperScheduleStateEntity> GetOrCreateStateAsync(
+        ChalkboardDbContext dbContext,
         string sportCode,
         CancellationToken cancellationToken)
     {

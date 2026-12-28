@@ -74,8 +74,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped(_ => new ChalkboardPreferences());
         services.AddDbContextFactory<ChalkboardDbContext>(options =>
             options.UseNpgsql(connectionString));
-        // Temporary scoped bridge while legacy Chalkboard.Data services migrate to IDbContextFactory (removed in PR 5).
-        services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<ChalkboardDbContext>>().CreateDbContext());
         services.AddScoped<AuthService>();
         services.AddSingleton<FeatureFlagCache>();
         services.AddScoped<FeatureFlagService>();

@@ -36,13 +36,15 @@ public sealed record UserSettingsDto(
     ThemeMode Theme = ThemeMode.Dark);
 
 public sealed class UserSettingsService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     ChalkboardPreferences preferences)
 {
     public async Task<Result<UserSettingsDto>> GetSettingsAsync(
         int? userId = null,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         UserSettingsEntity? entity = null;
         if (userId is > 0)
         {
@@ -122,6 +124,8 @@ public sealed class UserSettingsService(
             return Result.Failure<UserSettingsDto>(
                 Error.Unauthorized("Settings.AuthRequired", "Please sign in to save your favorites and preferences."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var entity = await dbContext.UserSettings
             .FirstOrDefaultAsync(x => x.UserId == userId.Value, cancellationToken);
@@ -239,6 +243,8 @@ public sealed class UserSettingsService(
         if (userId <= 0)
             return Result.Failure(Error.Unauthorized("Settings.AuthRequired", "Sign in required."));
 
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var now = DateTime.UtcNow;
         var entity = await dbContext.UserSettings
             .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
@@ -280,6 +286,8 @@ public sealed class UserSettingsService(
         if (userId <= 0)
             return Result.Failure(Error.Unauthorized("Settings.AuthRequired", "Sign in required."));
 
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var now = DateTime.UtcNow;
         var entity = await dbContext.UserSettings
             .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
@@ -316,6 +324,8 @@ public sealed class UserSettingsService(
     public async Task<Result<IReadOnlyList<SettingsTeamOption>>> GetTeamOptionsAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var rows = await dbContext.Teams
             .AsNoTracking()
             .OrderBy(t => t.FullName)
@@ -337,6 +347,8 @@ public sealed class UserSettingsService(
     public async Task<Result<IReadOnlyList<SettingsTeamOption>>> GetNhlTeamOptionsAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var rows = await dbContext.NhlTeams
             .AsNoTracking()
             .OrderBy(t => t.FullName)
@@ -359,6 +371,8 @@ public sealed class UserSettingsService(
     public async Task<Result<IReadOnlyList<SettingsPlayerOption>>> GetPlayerOptionsAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var latestSeason = await dbContext.PlayerSeasonStats
             .AsNoTracking()
             .OrderByDescending(x => x.Season)
@@ -390,6 +404,8 @@ public sealed class UserSettingsService(
     public async Task<Result<IReadOnlyList<SettingsPlayerOption>>> GetNhlPlayerOptionsAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var latestSeason = await dbContext.NhlSkaterSeasonStats
             .AsNoTracking()
             .OrderByDescending(x => x.Season)
