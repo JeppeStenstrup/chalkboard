@@ -74,7 +74,10 @@
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayers, "/teams/all", SportState.IsNhl ? "Skaters & Goalies" : "Players")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab")
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", SportState.IsNhl ? "Strength & Shot Profile" : "Play-Type Pairing")
+                @if (SportState.IsNhl)
+                {
+                    @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", "Strength & Shot Profile")
+                }
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsFilmStudy, "/film-study", SportState.IsNhl ? "Film & Goal Replays" : "Film Study")
             </CbNavSection>
         }
@@ -122,29 +125,46 @@
                 </div>
             }
 
-            <div class="cb-sidebar-footer-links">
-                <a class="cb-sidebar-version"
-                   href="/changelog"
-                   title="View Weakside changelog">
-                    @if (ShowMonthlyPopover)
-                    {
-                        <span class="cb-release-dot-inline" aria-hidden="true"></span>
-                    }
-                    <span>@_buildInfo.DisplayVersion</span>
-                </a>
-                @if (_isAdmin)
-                {
-                    <a class="cb-sidebar-commit"
-                       href="/admin"
-                       title="@($"Admin & Sync · {_buildInfo.CommitSha} ({_buildInfo.GitBranch})")">
-                        @_buildInfo.ShortCommitSha
+            <div class="cb-sidebar-footer-row">
+                <div class="cb-sidebar-footer-links">
+                    <a class="cb-sidebar-version"
+                       href="/changelog"
+                       title="View Weakside changelog">
+                        @if (ShowMonthlyPopover)
+                        {
+                            <span class="cb-release-dot-inline" aria-hidden="true"></span>
+                        }
+                        <span>@_buildInfo.DisplayVersion</span>
                     </a>
+                    @if (_isAdmin)
+                    {
+                        @if (_buildInfo.CommitUrl is { } commitUrl)
+                        {
+                            <a class="cb-sidebar-commit"
+                               href="@commitUrl"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               title="@($"View commit {_buildInfo.CommitSha} on GitHub ({_buildInfo.GitBranch})")">
+                                @_buildInfo.ShortCommitSha
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="cb-sidebar-commit"
+                                  title="@($"Local build ({_buildInfo.GitBranch})")">
+                                @_buildInfo.ShortCommitSha
+                            </span>
+                        }
+                    }
+                </div>
+                @if (!_isAdmin)
+                {
+                    <span class="cb-sidebar-brand-foot">@AppIdentity.Name</span>
                 }
             </div>
-            @if (!_isAdmin)
-            {
-                <span class="cb-sidebar-brand-foot">@AppIdentity.Name</span>
-            }
+            <p class="cb-sidebar-disclaimer">
+                Independent project. Not affiliated with or endorsed by the NBA or NHL.
+            </p>
         </div>
     </Sidebar>
 

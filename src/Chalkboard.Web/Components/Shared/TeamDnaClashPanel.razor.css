@@ -39,6 +39,14 @@
     color: var(--ec-primary, #4f46e5);
 }
 
+.dna-prob-pct.is-away {
+    color: var(--team-away, var(--ec-warning, #d97706));
+}
+
+.dna-prob-pct.is-home {
+    color: var(--team-home, var(--ec-primary, #4f46e5));
+}
+
 .dna-prob-bar-wrap {
     display: flex;
     flex-direction: column;
@@ -54,11 +62,11 @@
 }
 
 .dna-prob-fill.away {
-    background: var(--ec-warning, #d97706);
+    background: var(--team-away, var(--ec-warning, #d97706));
 }
 
 .dna-prob-fill.home {
-    background: var(--ec-primary, #4f46e5);
+    background: var(--team-home, var(--ec-primary, #4f46e5));
 }
 
 .dna-prob-meta {
@@ -117,8 +125,8 @@
     font-variant-numeric: tabular-nums;
 }
 
-.dna-factor-delta.is-home { color: var(--ec-primary, #4f46e5); }
-.dna-factor-delta.is-away { color: var(--ec-warning-text, #b45309); }
+.dna-factor-delta.is-home { color: var(--team-home, var(--ec-primary, #4f46e5)); }
+.dna-factor-delta.is-away { color: var(--team-away, var(--ec-warning-text, #b45309)); }
 .dna-factor-delta.is-even { color: var(--ec-text-muted, #64748b); }
 
 .dna-factor-desc {
@@ -301,11 +309,11 @@
 }
 
 .dna-dot-swatch.is-away {
-    background: var(--ec-warning, #d97706);
+    background: var(--team-away, var(--ec-warning, #d97706));
 }
 
 .dna-dot-swatch.is-home {
-    background: var(--ec-primary, #4f46e5);
+    background: var(--team-home, var(--ec-primary, #4f46e5));
 }
 
 .dna-adj-hint {
@@ -407,8 +415,8 @@
     stroke-linecap: round;
 }
 
-.dna-db-conn.is-away { stroke: var(--ec-warning, #d97706); }
-.dna-db-conn.is-home { stroke: var(--ec-primary, #4f46e5); }
+.dna-db-conn.is-away { stroke: var(--team-away, var(--ec-warning, #d97706)); }
+.dna-db-conn.is-home { stroke: var(--team-home, var(--ec-primary, #4f46e5)); }
 .dna-db-conn.is-flat { stroke: #94a3b8; }
 
 .dna-db-dot {
@@ -416,8 +424,8 @@
     stroke-width: 1.4;
 }
 
-.dna-db-dot.is-away { fill: var(--ec-warning, #d97706); }
-.dna-db-dot.is-home { fill: var(--ec-primary, #4f46e5); }
+.dna-db-dot.is-away { fill: var(--team-away, var(--ec-warning, #d97706)); }
+.dna-db-dot.is-home { fill: var(--team-home, var(--ec-primary, #4f46e5)); }
 
 .dna-db-rank {
     font-size: 9.5px;
@@ -425,8 +433,8 @@
     font-variant-numeric: tabular-nums;
 }
 
-.dna-db-rank.is-away { fill: var(--ec-warning-text, #b45309); }
-.dna-db-rank.is-home { fill: var(--ec-primary, #4f46e5); }
+.dna-db-rank.is-away { fill: var(--team-away, var(--ec-warning-text, #b45309)); }
+.dna-db-rank.is-home { fill: var(--team-home, var(--ec-primary, #4f46e5)); }
 .dna-db-rank.is-flat { fill: var(--ec-text-muted, #64748b); }
 
 .dna-db-val {
@@ -464,8 +472,8 @@
     font-weight: 700;
 }
 
-.dna-clash-ball.is-away { color: var(--ec-warning-text, #b45309); }
-.dna-clash-ball.is-home { color: var(--ec-primary, #4f46e5); }
+.dna-clash-ball.is-away { color: var(--team-away, var(--ec-warning-text, #b45309)); }
+.dna-clash-ball.is-home { color: var(--team-home, var(--ec-primary, #4f46e5)); }
 
 .dna-clash-sub {
     font-size: 0.7rem;

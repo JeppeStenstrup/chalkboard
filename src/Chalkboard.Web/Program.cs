@@ -80,11 +80,6 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddHttpClient(LogoEndpoints.HttpClientName, client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(15);
-    client.DefaultRequestHeaders.UserAgent.ParseAdd($"Mozilla/5.0 (X11; Linux x86_64) {AppIdentity.Name}/{AppIdentity.GetBuildInfo().Version}");
-});
 
 builder.Services.AddScoped<CbToastService>();
 builder.Services.AddScoped<SportState>();
@@ -152,7 +147,6 @@ app.MapGet("/api/admin/status", async (HttpContext ctx, IngestionOptions opts, I
 app.MapAuthEndpoints();
 app.MapChangelogEndpoints();
 app.MapStatsExportEndpoints();
-app.MapLogoEndpoints();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

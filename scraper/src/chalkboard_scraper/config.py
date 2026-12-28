@@ -7,6 +7,7 @@ from pathlib import Path
 import os
 
 ALL_JOBS = ("teams", "shots", "playtypes", "pbp", "player_stats", "passing", "team_dna", "schedule", "injuries", "highlights", "team_stats", "game_logs")
+NBA_DEFAULT_JOBS = ("teams", "shots", "pbp", "player_stats", "passing", "team_dna", "schedule", "injuries", "highlights")
 NHL_JOBS = ("teams", "schedule", "player_stats", "team_stats", "game_logs", "pbp", "injuries", "highlights")
 SUPPORTED_SPORTS = ("nba", "nhl")
 
@@ -20,7 +21,7 @@ class ScraperConfig:
     season_type: str = "Regular Season"
     output_dir: Path = field(default_factory=lambda: Path("data/nba"))
     state_file: Path | None = None
-    jobs: tuple[str, ...] = ALL_JOBS
+    jobs: tuple[str, ...] = NBA_DEFAULT_JOBS
     teams: tuple[str, ...] = ()  # Empty means all teams
     max_games: int = 20
     request_delay_seconds: float = 0.8

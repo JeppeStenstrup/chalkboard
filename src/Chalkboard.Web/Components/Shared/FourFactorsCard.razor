@@ -1,7 +1,15 @@
+@implements IDisposable
 @using System.Globalization
+@using Chalkboard.Core.Common
 @using Chalkboard.Core.Nba
+@using Chalkboard.Web.State
+@inject ThemeState ThemeState
 
-<div class="cb-ff-card">
+@{
+    var ffColors = TeamColors.ResolveMatchup(SportKind.Nba, FourFactors.Away.TeamAbbreviation, FourFactors.Home.TeamAbbreviation, ThemeState.IsDark);
+}
+
+<div class="cb-ff-card" style="@($"--team-away:{ffColors.First};--team-home:{ffColors.Second};")">
     <div class="cb-ff-head">
         <div>
             <span class="cb-ff-eyebrow">Possession Efficiency</span>
@@ -34,6 +42,10 @@
 @code {
     [Parameter, EditorRequired] public FourFactorsSummaryDto FourFactors { get; set; } = default!;
 
+    protected override void OnInitialized() => ThemeState.OnChanged += HandleThemeChanged;
+    private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => ThemeState.OnChanged -= HandleThemeChanged;
+
     private RenderFragment RenderFactorRow(
         string term,
         double awayVal,
@@ -51,7 +63,7 @@
         <div class="cb-ff-row">
             <div class="cb-ff-side cb-ff-left">
                 <div class="cb-ff-track cb-ff-track-left">
-                    <div class="cb-ff-bar @(awayLeads ? "is-lead" : "is-trail")" style="width: @($"{awayPct:0.#}%")"></div>
+                    <div class="cb-ff-bar @(awayLeads ? "is-away-lead" : "is-trail")" style="width: @($"{awayPct:0.#}%")"></div>
                 </div>
                 <span class="cb-ff-val ec-mono @(awayLeads ? "is-strong" : "")">@awayDisp</span>
             </div>
@@ -59,7 +71,7 @@
             <div class="cb-ff-side cb-ff-right">
                 <span class="cb-ff-val ec-mono @(homeLeads ? "is-strong" : "")">@homeDisp</span>
                 <div class="cb-ff-track cb-ff-track-right">
-                    <div class="cb-ff-bar @(homeLeads ? "is-lead" : "is-trail")" style="width: @($"{homePct:0.#}%")"></div>
+                    <div class="cb-ff-bar @(homeLeads ? "is-home-lead" : "is-trail")" style="width: @($"{homePct:0.#}%")"></div>
                 </div>
             </div>
         </div>

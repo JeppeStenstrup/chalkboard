@@ -376,3 +376,12 @@
 .cb-flag-toggle.is-off .cb-flag-knob {
     background: var(--ec-danger);
 }
+
+.cb-admin-commit-link {
+    color: var(--ec-primary);
+    text-decoration: none;
+}
+
+.cb-admin-commit-link:hover {
+    text-decoration: underline;
+}
