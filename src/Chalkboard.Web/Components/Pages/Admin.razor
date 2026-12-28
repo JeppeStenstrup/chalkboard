@@ -562,7 +562,7 @@ else
 
         await Mediator.Send(new RunScraperCommand(
                 SportKind.Nba, force, MaxGames: 10, Jobs: jobs,
-                DelaySeconds: jobs is null ? 1.2 : 0.9, TriggerType: trigger, OnOutputLine: AppendLiveLog))
+                DelaySeconds: 0.25, TriggerType: trigger, OnOutputLine: AppendLiveLog))
             .HandleAsync(
                 onSuccess: summary => _statusMessage = $"NBA {trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
                 onFailure: err => _errorMessage = err.Description);

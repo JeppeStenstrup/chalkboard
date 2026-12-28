@@ -200,9 +200,12 @@ def fetch_games_and_pbp(
         digest, size = write_json_atomic(
             pbp_path,
             {
+                "game_id": game_id,
+                "game_date": game["game_date"],
+                "home_team_abbreviation": game["home_team_abbreviation"],
+                "away_team_abbreviation": game["away_team_abbreviation"],
                 "season": config.season,
                 "season_type": config.season_type,
-                "game": game,
                 "clutch_event_count": clutch_count,
                 "events": events,
             },

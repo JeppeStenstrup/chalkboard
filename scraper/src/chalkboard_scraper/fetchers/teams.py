@@ -90,6 +90,7 @@ def fetch_teams_and_players(
                 config.timeout_seconds,
                 requester,
                 f"ESPN.NBA.Roster({abbr})",
+                proxy=config.nba_proxy,
             )
         except Exception as exc:
             logger.warning("Failed to fetch ESPN roster for %s: %s", abbr, exc)

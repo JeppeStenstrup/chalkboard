@@ -69,7 +69,13 @@ def fetch_schedule(
         espn_tid = team_entry["espn_id"]
         url = f"{ESPN_NBA_BASE}/teams/{espn_tid}/schedule?season={espn_year}&seasontype={target_season_type}"
         try:
-            payload = espn_get_json(url, config.timeout_seconds, requester, f"ESPN.NBA.Schedule({abbr})")
+            payload = espn_get_json(
+                url,
+                config.timeout_seconds,
+                requester,
+                f"ESPN.NBA.Schedule({abbr})",
+                proxy=config.nba_proxy,
+            )
         except Exception as exc:
             logger.warning("Failed to fetch ESPN schedule for %s: %s", abbr, exc)
             continue
