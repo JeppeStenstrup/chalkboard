@@ -8,6 +8,7 @@ from typing import Any
 from nba_api.stats.static import teams as nba_static_teams
 
 from ..config import ScraperConfig
+from ..errors import ScraperFatalError
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, write_json_atomic
 from .espn_client import (
@@ -290,6 +291,12 @@ def fetch_team_dna_stats(
                 "opp_atb3_freq_pct": def_z["atb3_freq_pct"],
                 "opp_atb3_fg_pct": def_z["atb3_fg_pct"],
             }
+        )
+
+    if not records:
+        raise ScraperFatalError(
+            "EMPTY_DATASET",
+            "ESPN Team DNA aggregation produced 0 teams; preserving existing team_dna.json.",
         )
 
     out_path = config.output_dir / "team_dna.json"

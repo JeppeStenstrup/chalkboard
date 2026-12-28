@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..config import ScraperConfig
+from ..errors import ScraperFatalError
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, write_json_atomic
 from .espn_client import (
@@ -19,6 +22,27 @@ from .espn_client import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+try:
+    _NBA_ET_TZ: timezone | ZoneInfo = ZoneInfo("America/New_York")
+except ZoneInfoNotFoundError:
+    _NBA_ET_TZ = timezone(timedelta(hours=-5))
+
+
+def _utc_to_nba_eastern_date(utc_str: str) -> str:
+    """Convert an ISO-8601 UTC timestamp to the official NBA US/Eastern calendar date (YYYY-MM-DD)."""
+    text = (utc_str or "").strip()
+    if not text:
+        return ""
+    try:
+        iso = text[:-1] + "+00:00" if text.endswith("Z") else text
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(_NBA_ET_TZ).strftime("%Y-%m-%d")
+    except ValueError:
+        return text[:10] if len(text) >= 10 else ""
 
 
 def _int_or_none(value: Any) -> int | None:
@@ -76,6 +100,8 @@ def fetch_schedule(
                 f"ESPN.NBA.Schedule({abbr})",
                 proxy=config.nba_proxy,
             )
+        except ScraperFatalError:
+            raise
         except Exception as exc:
             logger.warning("Failed to fetch ESPN schedule for %s: %s", abbr, exc)
             continue
@@ -105,7 +131,7 @@ def fetch_schedule(
                 continue
 
             utc_str = str(comp.get("date") or event.get("date") or "").strip()
-            game_date = utc_str[:10] if len(utc_str) >= 10 else ""
+            game_date = _utc_to_nba_eastern_date(utc_str)
             status_type = (comp.get("status") or {}).get("type") or {}
             status = _status_code(status_type)
             status_text = str(status_type.get("shortDetail") or status_type.get("description") or "")
@@ -154,6 +180,11 @@ def fetch_schedule(
         schedule_by_id.values(),
         key=lambda r: (r["game_time_utc"] or r["game_date"], r["game_id"]),
     )
+    if not games:
+        raise ScraperFatalError(
+            "EMPTY_DATASET",
+            "ESPN schedule scrape returned 0 games; preserving existing schedule.json.",
+        )
     out_path = config.output_dir / "schedule.json"
     digest, size = write_json_atomic(
         out_path,

@@ -617,13 +617,42 @@ public sealed class TeamDnaService(
                 .Select(g => new { GameId = g.Key, GameStatus = g.Max(x => x.GameStatus) })
                 .ToDictionaryAsync(x => x.GameId, x => x.GameStatus, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
+            var unmatchedSnapshots = snapshots.Where(s => !gamesById.ContainsKey(s.GameId)).ToList();
+            List<GameEntity> fallbackGames = [];
+            if (unmatchedSnapshots.Count > 0)
+            {
+                var candidateDates = unmatchedSnapshots
+                    .SelectMany(s => ExpandDateWindow(s.GameDate))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+
+                if (candidateDates.Count > 0)
+                {
+                    fallbackGames = await dbContext.Games
+                        .AsNoTracking()
+                        .Where(g => candidateDates.Contains(g.GameDate)
+                            && g.AwayScore.HasValue
+                            && g.HomeScore.HasValue)
+                        .ToListAsync(cancellationToken);
+                }
+            }
+
             foreach (var snap in snapshots)
             {
                 if (!gamesById.TryGetValue(snap.GameId, out var game))
+                {
+                    var window = ExpandDateWindow(snap.GameDate);
+                    game = fallbackGames.FirstOrDefault(g =>
+                        window.Contains(g.GameDate, StringComparer.Ordinal)
+                        && string.Equals(g.AwayTeamAbbreviation, snap.AwayTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(g.HomeTeamAbbreviation, snap.HomeTeamAbbreviation, StringComparison.OrdinalIgnoreCase));
+                    if (game is null)
+                        continue;
+                }
+                else if (schedStatusById.TryGetValue(snap.GameId, out var status) && status != 3)
+                {
                     continue;
-
-                if (schedStatusById.TryGetValue(snap.GameId, out var status) && status != 3)
-                    continue;
+                }
 
                 var awayScore = game.AwayScore!.Value;
                 var homeScore = game.HomeScore!.Value;
@@ -659,6 +688,21 @@ public sealed class TeamDnaService(
         {
             await dbContext.SaveChangesAsync(cancellationToken);
         }
+    }
+
+    private static List<string> ExpandDateWindow(string gameDate)
+    {
+        if (DateOnly.TryParseExact(gameDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            return
+            [
+                parsed.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                parsed.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            ];
+        }
+
+        return string.IsNullOrWhiteSpace(gameDate) ? [] : [gameDate];
     }
 
     private static bool ApplyGradeToSnapshot(GamePredictionSnapshotEntity snap, int awayScore, int homeScore)
@@ -1678,6 +1722,25 @@ public sealed class TeamDnaService(
         var sportCode = sport.ToCode();
         var existing = await dbContext.GamePredictionSnapshots
             .FirstOrDefaultAsync(s => s.Sport == sportCode && s.GameId == gameId, cancellationToken);
+
+        // Fallback across NBA->ESPN GameId migration: reuse existing snapshot for same matchup/date window.
+        if (existing is null && sport == SportKind.Nba)
+        {
+            var window = ExpandDateWindow(gameDate);
+            existing = await dbContext.GamePredictionSnapshots
+                .FirstOrDefaultAsync(
+                    s => s.Sport == sportCode
+                        && window.Contains(s.GameDate)
+                        && s.AwayTeamAbbreviation == awayTeam
+                        && s.HomeTeamAbbreviation == homeTeam,
+                    cancellationToken);
+
+            if (existing is not null && !string.Equals(existing.GameId, gameId, StringComparison.OrdinalIgnoreCase))
+            {
+                existing.GameId = gameId;
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+        }
 
         // Once a game has started or completed, NEVER overwrite an existing pre-game snapshot!
         if (existing is not null && isLocked)

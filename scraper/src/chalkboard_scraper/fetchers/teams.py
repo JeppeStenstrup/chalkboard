@@ -8,6 +8,7 @@ from typing import Any
 from nba_api.stats.static import teams as nba_static_teams
 
 from ..config import ScraperConfig
+from ..errors import ScraperFatalError
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, write_json_atomic
 from .espn_client import ESPN_NBA_BASE, espn_get_json, fetch_espn_team_directory
@@ -92,6 +93,8 @@ def fetch_teams_and_players(
                 f"ESPN.NBA.Roster({abbr})",
                 proxy=config.nba_proxy,
             )
+        except ScraperFatalError:
+            raise
         except Exception as exc:
             logger.warning("Failed to fetch ESPN roster for %s: %s", abbr, exc)
             continue
@@ -122,6 +125,11 @@ def fetch_teams_and_players(
             bio_by_id[str(pid)] = _extract_bio(athlete)
 
     players = sorted(players_by_id.values(), key=lambda p: p["player_id"])
+    if not players:
+        raise ScraperFatalError(
+            "EMPTY_DATASET",
+            "ESPN roster scrape returned 0 players; preserving existing players.json.",
+        )
     players_path = config.output_dir / "players.json"
     digest, size = write_json_atomic(
         players_path,

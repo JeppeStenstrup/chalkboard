@@ -6,9 +6,22 @@ namespace Chalkboard.Core.Nba;
 /// </summary>
 public static class PbpSpatialEngine
 {
-    public static string ClassifyZone(int x, int y, string description)
+    public static bool IsThreePoint(string? description, string? actionType = null)
     {
-        var isThree = description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(actionType, "3pt", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (string.IsNullOrWhiteSpace(description))
+            return false;
+
+        return description.Contains("3PT", StringComparison.OrdinalIgnoreCase)
+            || description.Contains("3-PT", StringComparison.OrdinalIgnoreCase)
+            || description.Contains("three point", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string ClassifyZone(int x, int y, string description, string? actionType = null)
+    {
+        var isThree = IsThreePoint(description, actionType);
         if (isThree)
         {
             if (x <= -210 && y <= 95)
@@ -70,7 +83,7 @@ public static class PbpSpatialEngine
 
             var offTeam = s.ShootingTeam.Trim().ToUpperInvariant();
             var defTeam = s.DefendingTeam.Trim().ToUpperInvariant();
-            var zoneId = ClassifyZone(s.XLegacy, s.YLegacy, s.Description);
+            var zoneId = ClassifyZone(s.XLegacy, s.YLegacy, s.Description, s.ActionType);
             var isThree = zoneId is CourtZoneId.LeftCorner3 or CourtZoneId.RightCorner3 or CourtZoneId.AboveBreak3;
             var madeInt = s.Made ? 1 : 0;
 

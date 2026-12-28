@@ -27,7 +27,7 @@ public static partial class PlayByPlayPlayMatcher
 
         var lower = text.ToLowerInvariant();
         var isAssisted = lower.Contains("ast)") || lower.Contains("assist");
-        var isThree = lower.Contains("3pt") || lower.Contains("3-pt") || string.Equals(actionType, "3pt", StringComparison.OrdinalIgnoreCase);
+        var isThree = PbpSpatialEngine.IsThreePoint(description, actionType);
         var isCorner = xLegacy.HasValue && yLegacy.HasValue && Math.Abs(xLegacy.Value) >= 210 && yLegacy.Value <= 95;
 
         // 1. Transition / Fast Break

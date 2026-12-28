@@ -119,12 +119,12 @@ public sealed class NhlScraperRunnerService(
             var tail = logLines.ToList();
             if (process.ExitCode != 0)
             {
-                var lastLine = tail.LastOrDefault() ?? "Unknown error";
-                var errMsg = $"NHL scraper exited with code {process.ExitCode}: {lastLine}";
+                var classified = ScraperFailureClassifier.Deduce("NHL", process.ExitCode, tail);
+                var persistedTail = classified.IsClassified ? null : tail.TakeLast(10).ToList();
                 if (runId.HasValue)
-                    await observability.CompleteRunAsync(runId.Value, "NHL", false, 0, 0, sw.Elapsed.TotalSeconds, errMsg, tail, cancellationToken);
+                    await observability.CompleteRunAsync(runId.Value, "NHL", false, 0, 0, sw.Elapsed.TotalSeconds, classified.Reason, persistedTail, cancellationToken);
                 return Result.Failure<ScrapeAndIngestSummary>(
-                    Error.Failure("NhlScraper.NonZeroExit", errMsg));
+                    Error.Failure("NhlScraper.NonZeroExit", classified.Reason));
             }
 
             onOutputLine?.Invoke("NHL scrape finished. Starting PostgreSQL ingestion...");
@@ -139,8 +139,9 @@ public sealed class NhlScraperRunnerService(
                 var err = ingestRes.TryGetError(out var e)
                     ? e
                     : Error.Failure("NhlScraper.IngestFailed", "NHL scrape succeeded, but PostgreSQL ingestion failed.");
+                var reason = $"[Ingestion Failed] {err.Description}";
                 if (runId.HasValue)
-                    await observability.CompleteRunAsync(runId.Value, "NHL", false, 0, 0, sw.Elapsed.TotalSeconds, err.Description, tail, cancellationToken);
+                    await observability.CompleteRunAsync(runId.Value, "NHL", false, 0, 0, sw.Elapsed.TotalSeconds, reason, null, cancellationToken);
                 return Result.Failure<ScrapeAndIngestSummary>(err);
             }
 
@@ -149,7 +150,7 @@ public sealed class NhlScraperRunnerService(
                 await observability.CompleteRunAsync(
                     runId.Value, "NHL", true,
                     ingestSummary.FilesIngested, ingestSummary.RecordsUpserted,
-                    sw.Elapsed.TotalSeconds, null, tail, cancellationToken);
+                    sw.Elapsed.TotalSeconds, null, null, cancellationToken);
             }
 
             return Result.Success(new ScrapeAndIngestSummary(

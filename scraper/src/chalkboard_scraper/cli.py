@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 from .config import ALL_JOBS, NBA_DEFAULT_JOBS, NHL_JOBS, SUPPORTED_SPORTS, ScraperConfig
+from .errors import FAILURE_MARKER_PREFIX, ScraperFatalError
 from .runner import run_loop
 
 
@@ -135,6 +136,18 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         logging.getLogger(__name__).info("Interrupted by user, exiting cleanly.")
         return 130
+    except ScraperFatalError as exc:
+        logging.getLogger(__name__).error("%s", exc.summary)
+        print(exc.format_marker_line(), file=sys.stderr, flush=True)
+        return 1
+    except Exception as exc:
+        logging.getLogger(__name__).exception("Unhandled scraper error: %s", exc)
+        print(
+            f"{FAILURE_MARKER_PREFIX} UNEXPECTED_ERROR | {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return 1
     return 0
 
 
