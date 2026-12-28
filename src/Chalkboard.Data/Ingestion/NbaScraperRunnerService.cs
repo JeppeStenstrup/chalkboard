@@ -61,20 +61,15 @@ public sealed class NbaScraperRunnerService(
 
             var dataRoot = Path.GetFullPath(options.ScraperDataDir);
             var (season, targetDir) = ResolveActiveSeasonAndDir(dataRoot);
-            var effectiveProxy = !string.IsNullOrWhiteSpace(proxyUrl) ? proxyUrl.Trim() : options.NbaProxyUrl;
-            var usesProxy = !string.IsNullOrWhiteSpace(effectiveProxy)
-                && (jobs is null || jobs.Count == 0 || jobs.Any(j =>
-                    !string.Equals(j, "injuries", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(j, "highlights", StringComparison.OrdinalIgnoreCase)));
+            const bool usesProxy = false;
 
             runId = await observability.StartRunAsync("NBA", triggerType, jobs, usesProxy, cancellationToken);
 
             logger.LogInformation(
-                "Starting NBA scraper via {Script} for season {Season} jobs={Jobs} proxy={Proxy} -> {OutputDir}",
+                "Starting NBA scraper via {Script} for season {Season} jobs={Jobs} proxy=direct -> {OutputDir}",
                 scriptPath,
                 season,
                 jobs is { Count: > 0 } ? string.Join(",", jobs) : "all",
-                usesProxy ? "configured" : "direct",
                 targetDir);
 
             using var process = new Process
@@ -109,12 +104,6 @@ public sealed class NbaScraperRunnerService(
             {
                 process.StartInfo.ArgumentList.Add("--delay");
                 process.StartInfo.ArgumentList.Add(delaySeconds.Value.ToString("0.##", CultureInfo.InvariantCulture));
-            }
-
-            if (!string.IsNullOrWhiteSpace(effectiveProxy))
-            {
-                process.StartInfo.ArgumentList.Add("--proxy");
-                process.StartInfo.ArgumentList.Add(effectiveProxy);
             }
 
             void HandleLine(string? line)

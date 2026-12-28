@@ -1,15 +1,22 @@
-"""Fetch the full NBA season schedule (including upcoming games) via ScheduleLeagueV2."""
+"""Fetch the full NBA season schedule (including upcoming & completed games) via ESPN public API."""
 
 from __future__ import annotations
 
 import logging
 from typing import Any
 
-from nba_api.stats.endpoints import ScheduleLeagueV2
-
 from ..config import ScraperConfig
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, write_json_atomic
+from .espn_client import (
+    ESPN_NBA_BASE,
+    canonical_team_id,
+    espn_get_json,
+    espn_season_type_id,
+    fetch_espn_team_directory,
+    normalize_espn_abbr,
+    season_to_espn_year,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -17,55 +24,21 @@ logger = logging.getLogger(__name__)
 def _int_or_none(value: Any) -> int | None:
     if value is None or value == "":
         return None
+    if isinstance(value, dict):
+        value = value.get("value") or value.get("displayValue")
     try:
         return int(float(value))
     except (ValueError, TypeError):
         return None
 
 
-def _str_or_none(value: Any) -> str | None:
-    if value is None:
-        return None
-    text = str(value).strip()
-    return text if text else None
-
-
-def normalize_schedule(raw_rows: list[dict[str, Any]], team_filter: tuple[str, ...]) -> list[dict[str, Any]]:
-    """Normalize ScheduleLeagueV2 SeasonGames rows into schedule records."""
-    wanted = {abbr.upper() for abbr in team_filter}
-    normalized: list[dict[str, Any]] = []
-
-    for row in raw_rows:
-        game_id = str(row.get("gameId") or "").strip()
-        home_abbr = str(row.get("homeTeam_teamTricode") or "").strip().upper()
-        away_abbr = str(row.get("awayTeam_teamTricode") or "").strip().upper()
-        if not game_id or not home_abbr or not away_abbr:
-            continue
-
-        if wanted and home_abbr not in wanted and away_abbr not in wanted:
-            continue
-
-        utc_str = str(row.get("gameDateTimeUTC") or "").strip()
-        game_date = utc_str[:10] if len(utc_str) >= 10 else str(row.get("gameDate") or "")[:10]
-
-        normalized.append(
-            {
-                "game_id": game_id,
-                "game_date": game_date,
-                "game_time_utc": utc_str or None,
-                "game_status": int(row.get("gameStatus") or 1),
-                "status_text": str(row.get("gameStatusText") or ""),
-                "home_team_id": _int_or_none(row.get("homeTeam_teamId")),
-                "home_team_abbreviation": home_abbr,
-                "away_team_id": _int_or_none(row.get("awayTeam_teamId")),
-                "away_team_abbreviation": away_abbr,
-                "arena_name": _str_or_none(row.get("arenaName")),
-                "arena_city": _str_or_none(row.get("arenaCity")),
-                "broadcaster": _str_or_none(row.get("nationalBroadcasters_broadcasterDisplay")),
-            }
-        )
-
-    return sorted(normalized, key=lambda r: (r["game_time_utc"] or r["game_date"], r["game_id"]))
+def _status_code(status_type: dict[str, Any]) -> int:
+    state = str(status_type.get("state") or "").lower()
+    if state == "post" or status_type.get("completed"):
+        return 3
+    if state == "in":
+        return 2
+    return 1
 
 
 def fetch_schedule(
@@ -73,21 +46,108 @@ def fetch_schedule(
     requester: RateLimitedRequester,
     manifest: ExportManifest,
 ) -> list[dict[str, Any]]:
-    """Export full season schedule (including upcoming games) to `schedule.json`."""
-    logger.info("Fetching full NBA schedule for %s...", config.season)
-    raw_rows = requester.execute(
-        f"ScheduleLeagueV2({config.season})",
-        lambda: ScheduleLeagueV2(
-            league_id="00",
-            season=config.season,
-            timeout=config.timeout_seconds,
-            proxy=config.nba_proxy,
-        )
-        .get_normalized_dict()
-        .get("SeasonGames", []),
-    )
-    games = normalize_schedule(raw_rows, config.teams)
+    """Export full season schedule to `schedule.json` and completed-game index for downstream jobs."""
+    espn_year = season_to_espn_year(config.season)
+    target_season_type = espn_season_type_id(config.season_type)
+    wanted = {abbr.upper() for abbr in config.teams}
 
+    logger.info(
+        "Fetching full NBA schedule via ESPN for %s (espn_season=%d, type=%d)...",
+        config.season,
+        espn_year,
+        target_season_type,
+    )
+    directory = fetch_espn_team_directory(config, requester)
+
+    schedule_by_id: dict[str, dict[str, Any]] = {}
+    games_index_by_id: dict[str, dict[str, Any]] = {}
+
+    for team_entry in directory:
+        abbr = team_entry["abbreviation"]
+        if wanted and abbr not in wanted:
+            continue
+        espn_tid = team_entry["espn_id"]
+        url = f"{ESPN_NBA_BASE}/teams/{espn_tid}/schedule?season={espn_year}&seasontype={target_season_type}"
+        try:
+            payload = espn_get_json(url, config.timeout_seconds, requester, f"ESPN.NBA.Schedule({abbr})")
+        except Exception as exc:
+            logger.warning("Failed to fetch ESPN schedule for %s: %s", abbr, exc)
+            continue
+
+        for event in payload.get("events") or []:
+            game_id = str(event.get("id") or "").strip()
+            if not game_id:
+                continue
+            comps = event.get("competitions") or []
+            if not comps:
+                continue
+            comp = comps[0]
+            competitors = comp.get("competitors") or []
+            home = next((c for c in competitors if c.get("homeAway") == "home"), None)
+            away = next((c for c in competitors if c.get("homeAway") == "away"), None)
+            if not home or not away:
+                continue
+
+            home_abbr = normalize_espn_abbr((home.get("team") or {}).get("abbreviation"))
+            away_abbr = normalize_espn_abbr((away.get("team") or {}).get("abbreviation"))
+            home_id = canonical_team_id(home_abbr)
+            away_id = canonical_team_id(away_abbr)
+            if not home_id or not away_id:
+                continue
+
+            if wanted and home_abbr not in wanted and away_abbr not in wanted:
+                continue
+
+            utc_str = str(comp.get("date") or event.get("date") or "").strip()
+            game_date = utc_str[:10] if len(utc_str) >= 10 else ""
+            status_type = (comp.get("status") or {}).get("type") or {}
+            status = _status_code(status_type)
+            status_text = str(status_type.get("shortDetail") or status_type.get("description") or "")
+
+            venue = comp.get("venue") or {}
+            arena_name = str(venue.get("fullName") or "").strip() or None
+            arena_city = str((venue.get("address") or {}).get("city") or "").strip() or None
+
+            broadcaster = None
+            broadcasts = comp.get("broadcasts") or []
+            if broadcasts:
+                names = broadcasts[0].get("names") or broadcasts[0].get("media", {})
+                if isinstance(names, list) and names:
+                    broadcaster = str(names[0]).strip() or None
+                elif isinstance(names, dict) and names.get("shortName"):
+                    broadcaster = str(names["shortName"]).strip() or None
+
+            schedule_by_id[game_id] = {
+                "game_id": game_id,
+                "game_date": game_date,
+                "game_time_utc": utc_str or None,
+                "game_status": status,
+                "status_text": status_text,
+                "home_team_id": home_id,
+                "home_team_abbreviation": home_abbr,
+                "away_team_id": away_id,
+                "away_team_abbreviation": away_abbr,
+                "arena_name": arena_name,
+                "arena_city": arena_city,
+                "broadcaster": broadcaster,
+            }
+
+            if status == 3:
+                games_index_by_id[game_id] = {
+                    "game_id": game_id,
+                    "game_date": game_date,
+                    "home_team_id": home_id,
+                    "home_team_abbreviation": home_abbr,
+                    "home_score": _int_or_none(home.get("score")),
+                    "away_team_id": away_id,
+                    "away_team_abbreviation": away_abbr,
+                    "away_score": _int_or_none(away.get("score")),
+                }
+
+    games = sorted(
+        schedule_by_id.values(),
+        key=lambda r: (r["game_time_utc"] or r["game_date"], r["game_id"]),
+    )
     out_path = config.output_dir / "schedule.json"
     digest, size = write_json_atomic(
         out_path,
@@ -98,4 +158,11 @@ def fetch_schedule(
     )
     manifest.record_file("schedule", out_path, len(games), digest, size)
     logger.info("Wrote %d scheduled games to %s", len(games), out_path)
+
+    completed_index = sorted(
+        games_index_by_id.values(),
+        key=lambda g: (g["game_date"], g["game_id"]),
+        reverse=True,
+    )
+    write_json_atomic(config.output_dir / ".espn_games_index.json", completed_index)
     return games

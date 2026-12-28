@@ -1,32 +1,24 @@
-"""Fetch recent NBA games and PlayByPlayV3 logs with clutch tagging."""
+"""Fetch NBA completed games and Play-by-Play logs with clutch tagging via ESPN public API."""
 
 from __future__ import annotations
 
 import logging
-import re
 from typing import Any
-
-from nba_api.stats.endpoints import LeagueGameFinder, PlayByPlayV3
 
 from ..config import ScraperConfig
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, SyncState, write_json_atomic
+from .espn_client import (
+    canonical_team_id,
+    espn_coord_to_nba_loc,
+    format_iso_clock,
+    get_or_fetch_game_summary,
+    load_cached_schedule_games,
+    normalize_espn_abbr,
+)
+from .schedule import fetch_schedule
 
 logger = logging.getLogger(__name__)
-
-_ISO_CLOCK_RE = re.compile(r"^PT(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$")
-
-
-def parse_pbp_clock_seconds(clock: str | None) -> float | None:
-    """Parse an NBA PlayByPlayV3 ISO-8601 clock like 'PT04M32.00S' into seconds remaining."""
-    if not clock:
-        return None
-    match = _ISO_CLOCK_RE.match(clock.strip())
-    if not match:
-        return None
-    minutes = int(match.group(1) or 0)
-    seconds = float(match.group(2) or 0.0)
-    return minutes * 60.0 + seconds
 
 
 def _int_or_none(value: Any) -> int | None:
@@ -38,68 +30,58 @@ def _int_or_none(value: Any) -> int | None:
         return None
 
 
-def normalize_games(raw_rows: list[dict[str, Any]], team_filter: tuple[str, ...]) -> list[dict[str, Any]]:
-    """Collapse two-row-per-game LeagueGameFinder output into one record per game."""
-    wanted = {abbr.upper() for abbr in team_filter}
-    grouped: dict[str, dict[str, Any]] = {}
-
-    for row in raw_rows:
-        game_id = str(row["GAME_ID"])
-        matchup = str(row.get("MATCHUP") or "")
-        abbr = str(row.get("TEAM_ABBREVIATION") or "")
-        team_id = int(row["TEAM_ID"])
-        pts = _int_or_none(row.get("PTS"))
-
-        game = grouped.setdefault(
-            game_id,
-            {
-                "game_id": game_id,
-                "game_date": str(row.get("GAME_DATE") or ""),
-                "home_team_id": None,
-                "home_team_abbreviation": None,
-                "home_score": None,
-                "away_team_id": None,
-                "away_team_abbreviation": None,
-                "away_score": None,
-            },
-        )
-        # In NBA MATCHUP strings: "DEN vs. BOS" means DEN is home; "BOS @ DEN" means BOS is away.
-        if "vs." in matchup:
-            game["home_team_id"] = team_id
-            game["home_team_abbreviation"] = abbr
-            game["home_score"] = pts
-        else:
-            game["away_team_id"] = team_id
-            game["away_team_abbreviation"] = abbr
-            game["away_score"] = pts
-
-    games = list(grouped.values())
-    if wanted:
-        games = [
-            g
-            for g in games
-            if (g["home_team_abbreviation"] or "").upper() in wanted
-            or (g["away_team_abbreviation"] or "").upper() in wanted
-        ]
-
-    # Sort newest games first.
-    games.sort(key=lambda g: (g["game_date"], g["game_id"]), reverse=True)
-    return games
+def _build_team_id_map(summary: dict[str, Any]) -> dict[str, tuple[int, str]]:
+    """Map ESPN team id -> (canonical NBA team_id, canonical 3-letter abbr)."""
+    mapping: dict[str, tuple[int, str]] = {}
+    for comp in (summary.get("header") or {}).get("competitions") or []:
+        for c in comp.get("competitors") or []:
+            team = c.get("team") or {}
+            espn_id = str(team.get("id") or "").strip()
+            abbr = normalize_espn_abbr(team.get("abbreviation"))
+            nba_id = canonical_team_id(abbr)
+            if espn_id and nba_id:
+                mapping[espn_id] = (nba_id, abbr)
+    for t in (summary.get("boxscore") or {}).get("teams") or []:
+        team = t.get("team") or {}
+        espn_id = str(team.get("id") or "").strip()
+        abbr = normalize_espn_abbr(team.get("abbreviation"))
+        nba_id = canonical_team_id(abbr)
+        if espn_id and nba_id and espn_id not in mapping:
+            mapping[espn_id] = (nba_id, abbr)
+    return mapping
 
 
-def normalize_pbp_events(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Normalize PlayByPlayV3 events and annotate clutch-time possessions."""
+def _build_athlete_name_map(summary: dict[str, Any]) -> dict[int, str]:
+    """Map ESPN athlete id -> display name from game boxscore."""
+    names: dict[int, str] = {}
+    for team_blk in (summary.get("boxscore") or {}).get("players") or []:
+        for stat_grp in team_blk.get("statistics") or []:
+            for entry in stat_grp.get("athletes") or []:
+                ath = entry.get("athlete") or {}
+                aid = _int_or_none(ath.get("id"))
+                name = str(ath.get("shortName") or ath.get("displayName") or "").strip()
+                if aid and name:
+                    names[aid] = name
+    return names
+
+
+def normalize_espn_pbp_events(summary: dict[str, Any]) -> list[dict[str, Any]]:
+    """Normalize ESPN `/summary` plays into the canonical Chalkboard PBP schema."""
+    team_map = _build_team_id_map(summary)
+    athlete_names = _build_athlete_name_map(summary)
+    raw_plays = summary.get("plays") or []
+
     normalized: list[dict[str, Any]] = []
     last_home = 0
     last_away = 0
 
-    for row in raw_events:
-        period = int(row.get("period") or 0)
-        clock = str(row.get("clock") or "")
-        seconds_remaining = parse_pbp_clock_seconds(clock)
+    for idx, play in enumerate(raw_plays, start=1):
+        period = int((play.get("period") or {}).get("number") or 0)
+        display_clock = (play.get("clock") or {}).get("displayValue")
+        clock_iso, seconds_remaining = format_iso_clock(display_clock)
 
-        score_home = _int_or_none(row.get("scoreHome"))
-        score_away = _int_or_none(row.get("scoreAway"))
+        score_home = _int_or_none(play.get("homeScore"))
+        score_away = _int_or_none(play.get("awayScore"))
         if score_home is not None:
             last_home = score_home
         if score_away is not None:
@@ -113,26 +95,52 @@ def normalize_pbp_events(raw_events: list[dict[str, Any]]) -> list[dict[str, Any
             and margin <= 5
         )
 
+        espn_tid = str((play.get("team") or {}).get("id") or "").strip()
+        nba_tid, abbr = team_map.get(espn_tid, (None, None))
+
+        player_id: int | None = None
+        participants = play.get("participants") or []
+        if participants:
+            player_id = _int_or_none((participants[0].get("athlete") or {}).get("id"))
+        player_name = athlete_names.get(player_id) if player_id else None
+
+        play_type = str((play.get("type") or {}).get("text") or "").strip()
+        description = str(play.get("text") or "").strip()
+        is_free_throw = "free throw" in play_type.lower() or "free throw" in description.lower()
+        is_fg = bool(play.get("shootingPlay")) and not is_free_throw
+
+        shot_result: str | None = None
+        if is_fg:
+            shot_result = "Made" if play.get("scoringPlay") else "Missed"
+
+        loc = espn_coord_to_nba_loc(play.get("coordinate")) if is_fg else None
+        x_legacy = loc[0] if loc else None
+        y_legacy = loc[1] if loc else None
+
+        action_type = "3pt" if (is_fg and (play.get("scoreValue") == 3 or "three point" in description.lower())) else (
+            "2pt" if is_fg else play_type
+        )
+
         normalized.append(
             {
-                "action_number": int(row.get("actionNumber") or 0),
+                "action_number": idx,
                 "period": period,
-                "clock": clock,
+                "clock": clock_iso,
                 "seconds_remaining": seconds_remaining,
-                "team_id": _int_or_none(row.get("teamId")),
-                "team_abbreviation": str(row.get("teamTricode") or "") or None,
-                "player_id": _int_or_none(row.get("personId")),
-                "player_name": str(row.get("playerNameI") or row.get("playerName") or "") or None,
-                "action_type": str(row.get("actionType") or ""),
-                "sub_type": str(row.get("subType") or "") or None,
-                "description": str(row.get("description") or ""),
+                "team_id": nba_tid,
+                "team_abbreviation": abbr,
+                "player_id": player_id,
+                "player_name": player_name,
+                "action_type": action_type,
+                "sub_type": play_type or None,
+                "description": description,
                 "score_home": last_home,
                 "score_away": last_away,
                 "score_margin": margin,
-                "is_field_goal": bool(row.get("isFieldGoal", 0)),
-                "shot_result": str(row.get("shotResult") or "") or None,
-                "x_legacy": _int_or_none(row.get("xLegacy")),
-                "y_legacy": _int_or_none(row.get("yLegacy")),
+                "is_field_goal": is_fg,
+                "shot_result": shot_result,
+                "x_legacy": x_legacy,
+                "y_legacy": y_legacy,
                 "is_clutch": is_clutch,
             }
         )
@@ -146,19 +154,11 @@ def fetch_games_and_pbp(
     manifest: ExportManifest,
     sync_state: SyncState,
 ) -> tuple[list[dict[str, Any]], int]:
-    """Export `games.json` and incremental `pbp/<GAME_ID>.json` logs."""
-    logger.info("Fetching recent NBA games for %s (%s)...", config.season, config.season_type)
-    raw_games = requester.execute(
-        f"LeagueGameFinder({config.season})",
-        lambda: LeagueGameFinder(
-            league_id_nullable="00",
-            season_nullable=config.season,
-            season_type_nullable=config.season_type,
-            timeout=config.timeout_seconds,
-            proxy=config.nba_proxy,
-        ).get_normalized_dict().get("LeagueGameFinderResults", []),
-    )
-    games = normalize_games(raw_games, config.teams)
+    """Export `games.json` and incremental `pbp/<GAME_ID>.json` logs via ESPN."""
+    games = load_cached_schedule_games(config)
+    if not games:
+        fetch_schedule(config, requester, manifest)
+        games = load_cached_schedule_games(config)
 
     games_path = config.output_dir / "games.json"
     digest, size = write_json_atomic(
@@ -170,10 +170,11 @@ def fetch_games_and_pbp(
         },
     )
     manifest.record_file("games", games_path, len(games), digest, size)
-    logger.info("Wrote %d games to %s", len(games), games_path)
+    logger.info("Wrote %d completed NBA games to %s", len(games), games_path)
 
     pbp_targets = games[: config.max_games] if config.max_games >= 0 else games
     fetched_count = 0
+
     for game in pbp_targets:
         game_id = game["game_id"]
         pbp_path = config.output_dir / "pbp" / f"{game_id}.json"
@@ -183,34 +184,38 @@ def fetch_games_and_pbp(
             continue
 
         logger.info(
-            "Fetching PlayByPlayV3 for game %s (%s @ %s on %s)...",
+            "Fetching ESPN summary/PBP for game %s (%s @ %s on %s)...",
             game_id,
             game["away_team_abbreviation"],
             game["home_team_abbreviation"],
             game["game_date"],
         )
-        raw_events = requester.execute(
-            f"PlayByPlayV3({game_id})",
-            lambda gid=game_id: PlayByPlayV3(
-                game_id=gid,
-                timeout=config.timeout_seconds,
-            proxy=config.nba_proxy,
-            ).get_normalized_dict().get("PlayByPlay", []),
-        )
-        events = normalize_pbp_events(raw_events)
+        summary = get_or_fetch_game_summary(game_id, config, requester, is_final=True)
+        if summary is None:
+            continue
+
+        events = normalize_espn_pbp_events(summary)
+        clutch_count = sum(1 for e in events if e["is_clutch"])
+
         digest, size = write_json_atomic(
             pbp_path,
             {
-                "game_id": game_id,
-                "game_date": game["game_date"],
-                "home_team_abbreviation": game["home_team_abbreviation"],
-                "away_team_abbreviation": game["away_team_abbreviation"],
+                "season": config.season,
+                "season_type": config.season_type,
+                "game": game,
+                "clutch_event_count": clutch_count,
                 "events": events,
             },
         )
         manifest.record_file("pbp", pbp_path, len(events), digest, size)
         sync_state.synced_pbp_game_ids.add(game_id)
         fetched_count += 1
-        logger.info("Wrote %d PBP events for game %s", len(events), game_id)
+        logger.info(
+            "Wrote %d PBP events (%d clutch) for game %s to %s",
+            len(events),
+            clutch_count,
+            game_id,
+            pbp_path,
+        )
 
     return games, fetched_count
