@@ -159,6 +159,35 @@ public sealed class TeamDnaService(
             : await GetNbaTonightSlateAsync(dbContext, dateOverride, cancellationToken);
     }
 
+    /// <summary>
+    /// Background helper invoked after scraper waves to lock pre-game prediction snapshots
+    /// and grade newly completed games' autopsies for today and yesterday (US Eastern).
+    /// </summary>
+    public async Task<int> SyncDailyPredictionSnapshotsAsync(
+        SportKind sport,
+        CancellationToken cancellationToken = default)
+    {
+        var etZone = GameTimeFormatter.ResolveTimeZone("America/New_York");
+        var etToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, etZone));
+        var dates = new[]
+        {
+            etToday.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            etToday.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        };
+
+        var processed = 0;
+        foreach (var date in dates)
+        {
+            var res = await GetTonightSlateAsync(sport, date, cancellationToken);
+            if (res.TryGetValue(out var slate))
+            {
+                processed += slate.Games.Count;
+            }
+        }
+
+        return processed;
+    }
+
     public async Task<Result<UnifiedGameDetailDto>> GetUnifiedGameAsync(
         SportKind sport,
         string gameId,
