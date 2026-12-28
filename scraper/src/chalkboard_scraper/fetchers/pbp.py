@@ -21,6 +21,55 @@ from .schedule import fetch_schedule
 
 logger = logging.getLogger(__name__)
 
+PBP_FORMAT_VERSION = "espn_v2"
+
+
+def _normalize_espn_action_type(
+    raw_play_type: str,
+    description: str,
+    is_fg: bool,
+    is_free_throw: bool,
+    score_value: Any,
+) -> tuple[str, str | None]:
+    """Map ESPN granular play types to canonical NBA action_type + sub_type."""
+    cleaned_type = " ".join((raw_play_type or "").split())
+    type_low = cleaned_type.lower()
+    desc_low = (description or "").lower()
+
+    if is_fg:
+        is_three = score_value == 3 or "three point" in desc_low or "3-pt" in desc_low or "3pt" in desc_low
+        return ("3pt" if is_three else "2pt"), (cleaned_type or None)
+    if is_free_throw:
+        return "Free Throw", (cleaned_type or None)
+    if "substitution" in type_low or "enters the game for" in desc_low:
+        return "Substitution", (cleaned_type or None)
+    if "turnover" in type_low or "turnover" in desc_low or "traveling" in type_low or "bad pass" in type_low:
+        return "Turnover", (cleaned_type or None)
+    if "rebound" in type_low or "rebound" in desc_low:
+        return "Rebound", (cleaned_type or None)
+    if "foul" in type_low:
+        return "Foul", (cleaned_type or None)
+    if "challenge" in type_low or "review" in type_low:
+        return "Instant Replay", (cleaned_type or None)
+    if "timeout" in type_low or "timeout" in desc_low:
+        return "Timeout", (cleaned_type or None)
+    if "end period" in type_low or "end game" in type_low or "end of " in desc_low:
+        return "period", "end"
+    if "jumpball" in type_low or "jump ball" in type_low:
+        return "Jump Ball", (cleaned_type or None)
+    if "violation" in type_low or "goaltending" in type_low or "kicked ball" in type_low or "delay of game" in type_low:
+        return "Violation", (cleaned_type or None)
+    return cleaned_type, (cleaned_type or None)
+
+
+def _pbp_file_has_current_format(path: Any) -> bool:
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            head = fh.read(512)
+        return f'"pbp_format": "{PBP_FORMAT_VERSION}"' in head
+    except OSError:
+        return False
+
 
 def _int_or_none(value: Any) -> int | None:
     if value is None or value == "":
@@ -111,15 +160,15 @@ def normalize_espn_pbp_events(summary: dict[str, Any]) -> list[dict[str, Any]]:
         is_fg = bool(play.get("shootingPlay")) and not is_free_throw
 
         shot_result: str | None = None
-        if is_fg:
+        if is_fg or is_free_throw:
             shot_result = "Made" if play.get("scoringPlay") else "Missed"
 
         loc = espn_coord_to_nba_loc(play.get("coordinate")) if is_fg else None
         x_legacy = loc[0] if loc else None
         y_legacy = loc[1] if loc else None
 
-        action_type = "3pt" if (is_fg and (play.get("scoreValue") == 3 or "three point" in description.lower())) else (
-            "2pt" if is_fg else play_type
+        action_type, sub_type = _normalize_espn_action_type(
+            play_type, description, is_fg, is_free_throw, play.get("scoreValue")
         )
 
         normalized.append(
@@ -133,7 +182,7 @@ def normalize_espn_pbp_events(summary: dict[str, Any]) -> list[dict[str, Any]]:
                 "player_id": player_id,
                 "player_name": player_name,
                 "action_type": action_type,
-                "sub_type": play_type or None,
+                "sub_type": sub_type,
                 "description": description,
                 "score_home": last_home,
                 "score_away": last_away,
@@ -186,7 +235,7 @@ def fetch_games_and_pbp(
         game_id = game["game_id"]
         pbp_path = config.output_dir / "pbp" / f"{game_id}.json"
 
-        if game_id in sync_state.synced_pbp_game_ids and pbp_path.exists():
+        if game_id in sync_state.synced_pbp_game_ids and pbp_path.exists() and _pbp_file_has_current_format(pbp_path):
             logger.debug("Skipping already-synced PBP for game %s", game_id)
             continue
 
@@ -207,6 +256,7 @@ def fetch_games_and_pbp(
         digest, size = write_json_atomic(
             pbp_path,
             {
+                "pbp_format": PBP_FORMAT_VERSION,
                 "game_id": game_id,
                 "game_date": game["game_date"],
                 "home_team_abbreviation": game["home_team_abbreviation"],

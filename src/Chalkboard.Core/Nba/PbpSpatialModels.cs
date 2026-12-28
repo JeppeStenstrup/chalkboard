@@ -29,7 +29,8 @@ public sealed record PbpShotInput(
     int XLegacy,
     int YLegacy,
     string Description,
-    bool Made);
+    bool Made,
+    string? ActionType = null);
 
 public sealed record LeagueZoneBaselineDto(
     string ZoneId,

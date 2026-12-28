@@ -11,11 +11,26 @@ namespace Chalkboard.Core.Nba;
 /// </summary>
 public static partial class GameDnaEngine
 {
-    [GeneratedRegex(@"^SUB:\s*(.+?)\s+FOR\s+(.+)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:SUB:\s*(?<in>.+?)\s+FOR\s+(?<out>.+)|(?<in>.+?)\s+enters the game for\s+(?<out>.+?)\.?)$", RegexOptions.IgnoreCase)]
     private static partial Regex SubRegex();
 
-    [GeneratedRegex(@"\(([^()]+?)\s+\d+\s+AST\)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\(([^()]+?)(?:\s+\d+\s+AST|\s+assists)\)", RegexOptions.IgnoreCase)]
     private static partial Regex AssistRegex();
+
+    private static bool IsMadeFieldGoal(GameDnaPbpInput ev) =>
+        (ev.IsFieldGoal && string.Equals(ev.ShotResult, "Made", StringComparison.OrdinalIgnoreCase))
+        || string.Equals(ev.ActionType, "Made Shot", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMissedFieldGoal(GameDnaPbpInput ev) =>
+        (ev.IsFieldGoal && string.Equals(ev.ShotResult, "Missed", StringComparison.OrdinalIgnoreCase))
+        || string.Equals(ev.ActionType, "Missed Shot", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMadeFreeThrow(GameDnaPbpInput ev) =>
+        string.Equals(ev.ActionType, "Free Throw", StringComparison.OrdinalIgnoreCase)
+        && (string.Equals(ev.ShotResult, "Made", StringComparison.OrdinalIgnoreCase)
+            || (string.IsNullOrWhiteSpace(ev.ShotResult)
+                && !ev.Description.StartsWith("MISS", StringComparison.OrdinalIgnoreCase)
+                && !ev.Description.Contains("misses", StringComparison.OrdinalIgnoreCase)));
 
     [GeneratedRegex(@"PT(?:(?<m>\d+)M)?(?:(?<s>\d+(?:\.\d+)?)S)?", RegexOptions.IgnoreCase)]
     private static partial Regex IsoClockRegex();
@@ -310,7 +325,7 @@ public static partial class GameDnaEngine
                 pts += curScore - baseScore;
                 baseScore = curScore;
                 // Keep scanning free throws on same possession
-                if (string.Equals(next.ActionType, "Made Shot", StringComparison.OrdinalIgnoreCase))
+                if (IsMadeFieldGoal(next))
                 {
                     return (pts, $"ATO: +{pts} PTS");
                 }
@@ -322,7 +337,7 @@ public static partial class GameDnaEngine
                 break;
             }
 
-            if (isSameTeam && (string.Equals(next.ActionType, "Missed Shot", StringComparison.OrdinalIgnoreCase)
+            if (isSameTeam && (IsMissedFieldGoal(next)
                                || string.Equals(next.ActionType, "Turnover", StringComparison.OrdinalIgnoreCase)))
             {
                 return (pts, pts > 0 ? $"ATO: +{pts} PTS" : "ATO: 0 PTS");
@@ -593,8 +608,9 @@ public static partial class GameDnaEngine
                     var m = SubRegex().Match(ev.Description);
                     if (m.Success)
                     {
-                        var inKey = ResolvePlayerKey(null, m.Groups[1].Value);
-                        var outKey = ResolvePlayerKey(ev.PlayerId, m.Groups[2].Value);
+                        var isEspnSub = ev.Description.Contains("enters the game for", StringComparison.OrdinalIgnoreCase);
+                        var inKey = ResolvePlayerKey(isEspnSub ? ev.PlayerId : null, m.Groups["in"].Value);
+                        var outKey = ResolvePlayerKey(isEspnSub ? null : ev.PlayerId, m.Groups["out"].Value);
                         if (!enteredViaSub.Contains(outKey))
                         {
                             starters.Add(outKey);
@@ -682,8 +698,9 @@ public static partial class GameDnaEngine
 
                     RecordLineupWindow(elapsed, curTeam, curOpp);
 
-                    var inKey = ResolvePlayerKey(null, m.Groups[1].Value);
-                    var outKey = ResolvePlayerKey(ev.PlayerId, m.Groups[2].Value);
+                    var isEspnSub = ev.Description.Contains("enters the game for", StringComparison.OrdinalIgnoreCase);
+                    var inKey = ResolvePlayerKey(isEspnSub ? ev.PlayerId : null, m.Groups["in"].Value);
+                    var outKey = ResolvePlayerKey(isEspnSub ? null : ev.PlayerId, m.Groups["out"].Value);
 
                     if (active.TryGetValue(outKey, out var outStint))
                     {
@@ -724,7 +741,7 @@ public static partial class GameDnaEngine
 
                 if (ev.IsFieldGoal && actorKey is not null && active.TryGetValue(actorKey, out var shooterStint))
                 {
-                    var isThree = ev.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+                    var isThree = PbpSpatialEngine.IsThreePoint(ev.Description, ev.ActionType);
                     var made = string.Equals(ev.ShotResult, "Made", StringComparison.OrdinalIgnoreCase);
                     shooterStint.PlayerFga++;
                     if (isThree) shooterStint.PlayerFg3a++;
@@ -748,10 +765,9 @@ public static partial class GameDnaEngine
                         }
                     }
                 }
-                else if (string.Equals(ev.ActionType, "Free Throw", StringComparison.OrdinalIgnoreCase)
+                else if (IsMadeFreeThrow(ev)
                          && actorKey is not null
-                         && active.TryGetValue(actorKey, out var ftStint)
-                         && !ev.Description.StartsWith("MISS", StringComparison.OrdinalIgnoreCase))
+                         && active.TryGetValue(actorKey, out var ftStint))
                 {
                     ftStint.PlayerPts += 1;
                 }
@@ -1082,7 +1098,7 @@ public static partial class GameDnaEngine
             }
 
             fga++;
-            var isThree = ev.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+            var isThree = PbpSpatialEngine.IsThreePoint(ev.Description, ev.ActionType);
             var made = string.Equals(ev.ShotResult, "Made", StringComparison.OrdinalIgnoreCase);
             var ptVal = isThree ? 3 : 2;
             var actShotPts = made ? ptVal : 0;
@@ -1095,7 +1111,7 @@ public static partial class GameDnaEngine
             }
 
             var zone = ev.XLegacy.HasValue && ev.YLegacy.HasValue
-                ? PbpSpatialEngine.ClassifyZone(ev.XLegacy.Value, ev.YLegacy.Value, ev.Description)
+                ? PbpSpatialEngine.ClassifyZone(ev.XLegacy.Value, ev.YLegacy.Value, ev.Description, ev.ActionType)
                 : (isThree ? CourtZoneId.AboveBreak3 : CourtZoneId.Paint);
 
             var baseFg = leagueSpatial is not null && leagueSpatial.Baselines.TryGetValue(zone, out var b)
@@ -1188,7 +1204,7 @@ public static partial class GameDnaEngine
 
             var passer = match.Groups[1].Value.Trim();
             var scorer = string.IsNullOrWhiteSpace(ev.PlayerName) ? "Scorer" : ev.PlayerName.Trim();
-            var isThree = ev.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+            var isThree = PbpSpatialEngine.IsThreePoint(ev.Description, ev.ActionType);
             var pts = isThree ? 3 : 2;
             var x = ev.XLegacy ?? 0;
             var y = ev.YLegacy ?? 20;
@@ -1206,7 +1222,7 @@ public static partial class GameDnaEngine
                 awayAstPts += pts;
             }
 
-            var zoneId = PbpSpatialEngine.ClassifyZone(x, y, ev.Description);
+            var zoneId = PbpSpatialEngine.ClassifyZone(x, y, ev.Description, ev.ActionType);
             var zoneLabel = CourtZoneId.All.FirstOrDefault(z => z.Id == zoneId).Label ?? zoneId;
             var clockDisp = PlayByPlayPlayMatcher.FormatClock(ev.Clock);
             var creationType = ClassifyAssistCreation(ev.Description, ev.SubType, isThree);
@@ -1408,7 +1424,7 @@ public static partial class GameDnaEngine
         {
             fgm = ordered.Count(e => e.IsFieldGoal && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase) && string.Equals(e.ShotResult, "Made", StringComparison.OrdinalIgnoreCase));
             fga = ordered.Count(e => e.IsFieldGoal && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase));
-            fg3m = ordered.Count(e => e.IsFieldGoal && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase) && string.Equals(e.ShotResult, "Made", StringComparison.OrdinalIgnoreCase) && e.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase));
+            fg3m = ordered.Count(e => e.IsFieldGoal && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase) && string.Equals(e.ShotResult, "Made", StringComparison.OrdinalIgnoreCase) && PbpSpatialEngine.IsThreePoint(e.Description, e.ActionType));
             fta = ordered.Count(e => string.Equals(e.ActionType, "Free Throw", StringComparison.OrdinalIgnoreCase) && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase));
             tov = ordered.Count(e => string.Equals(e.ActionType, "Turnover", StringComparison.OrdinalIgnoreCase) && string.Equals(e.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase));
             oreb = 0;
@@ -1445,7 +1461,7 @@ public static partial class GameDnaEngine
             var elapsed = ComputeElapsedSeconds(ev.Period, ev.SecondsRemaining, ev.Clock);
             var isTeam = string.Equals(ev.TeamAbbreviation, teamAbbr, StringComparison.OrdinalIgnoreCase);
 
-            if (string.Equals(ev.ActionType, "Missed Shot", StringComparison.OrdinalIgnoreCase))
+            if (IsMissedFieldGoal(ev))
             {
                 lastMissedTeam = ev.TeamAbbreviation;
                 continue;
@@ -1486,12 +1502,12 @@ public static partial class GameDnaEngine
 
             if (ev.IsFieldGoal && isTeam && string.Equals(ev.ShotResult, "Made", StringComparison.OrdinalIgnoreCase))
             {
-                var isThree = ev.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+                var isThree = PbpSpatialEngine.IsThreePoint(ev.Description, ev.ActionType);
                 var pts = isThree ? 3 : 2;
 
                 if (!isThree && ev.XLegacy.HasValue && ev.YLegacy.HasValue)
                 {
-                    var zone = PbpSpatialEngine.ClassifyZone(ev.XLegacy.Value, ev.YLegacy.Value, ev.Description);
+                    var zone = PbpSpatialEngine.ClassifyZone(ev.XLegacy.Value, ev.YLegacy.Value, ev.Description, ev.ActionType);
                     if (zone is CourtZoneId.Rim or CourtZoneId.Paint)
                     {
                         paint += 2;
@@ -1520,9 +1536,7 @@ public static partial class GameDnaEngine
                 continue;
             }
 
-            if (string.Equals(ev.ActionType, "Free Throw", StringComparison.OrdinalIgnoreCase)
-                && isTeam
-                && !ev.Description.StartsWith("MISS", StringComparison.OrdinalIgnoreCase))
+            if (IsMadeFreeThrow(ev) && isTeam)
             {
                 if (orebExpiry.HasValue && ev.Period == orebPeriod && elapsed <= orebExpiry.Value)
                 {
