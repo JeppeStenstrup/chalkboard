@@ -74,7 +74,10 @@
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayers, "/teams/all", SportState.IsNhl ? "Skaters & Goalies" : "Players")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab")
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", SportState.IsNhl ? "Strength & Shot Profile" : "Play-Type Pairing")
+                @if (SportState.IsNhl)
+                {
+                    @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayTypes, "/play-types", "Strength & Shot Profile")
+                }
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsFilmStudy, "/film-study", SportState.IsNhl ? "Film & Goal Replays" : "Film Study")
             </CbNavSection>
         }
