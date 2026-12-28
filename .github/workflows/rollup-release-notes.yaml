@@ -210,7 +210,7 @@ jobs:
           overview.append("### Included PRs")
           if merged_prs:
               for pr in merged_prs:
-                  overview.append(f"- #{pr['number']} {pr['title']}")
+                  overview.append(f"- #{pr['number']}")
           else:
               overview.append("- _No feature PRs merged into this release branch yet._")
           overview.append("")
