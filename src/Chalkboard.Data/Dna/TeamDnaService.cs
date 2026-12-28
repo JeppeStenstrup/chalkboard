@@ -298,7 +298,7 @@ public sealed class TeamDnaService(
         CancellationToken cancellationToken = default)
     {
         var sportCode = sport.ToCode();
-        var query = dbContext.GamePredictionSnapshots.AsNoTracking().Where(s => s.Sport == sportCode);
+        var query = dbContext.GamePredictionSnapshots.Where(s => s.Sport == sportCode);
         if (!string.IsNullOrWhiteSpace(season))
             query = query.Where(s => s.Season == season);
 
@@ -307,6 +307,8 @@ public sealed class TeamDnaService(
             .ThenByDescending(s => s.CapturedUtc)
             .Take(100)
             .ToListAsync(cancellationToken);
+
+        await ReconcilePredictionSnapshotsAsync(sport, rows, cancellationToken);
 
         var items = rows.Select(r => new PredictionLedgerItemDto(
             GameId: r.GameId,
@@ -336,6 +338,99 @@ public sealed class TeamDnaService(
             UpsetCount: upsets,
             AccuracyPct: acc,
             Items: items));
+    }
+
+    private async Task ReconcilePredictionSnapshotsAsync(
+        SportKind sport,
+        List<GamePredictionSnapshotEntity> snapshots,
+        CancellationToken cancellationToken)
+    {
+        if (snapshots.Count == 0)
+            return;
+
+        var gameIds = snapshots
+            .Select(s => s.GameId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var changed = false;
+
+        if (sport == SportKind.Nba)
+        {
+            var gamesById = await dbContext.Games
+                .AsNoTracking()
+                .Where(g => gameIds.Contains(g.GameId) && g.AwayScore.HasValue && g.HomeScore.HasValue)
+                .ToDictionaryAsync(g => g.GameId, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+            var schedStatusById = await dbContext.ScheduledGames
+                .AsNoTracking()
+                .Where(g => gameIds.Contains(g.GameId))
+                .GroupBy(g => g.GameId)
+                .Select(g => new { GameId = g.Key, GameStatus = g.Max(x => x.GameStatus) })
+                .ToDictionaryAsync(x => x.GameId, x => x.GameStatus, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+            foreach (var snap in snapshots)
+            {
+                if (!gamesById.TryGetValue(snap.GameId, out var game))
+                    continue;
+
+                if (schedStatusById.TryGetValue(snap.GameId, out var status) && status != 3)
+                    continue;
+
+                var awayScore = game.AwayScore!.Value;
+                var homeScore = game.HomeScore!.Value;
+                if (ApplyGradeToSnapshot(snap, awayScore, homeScore))
+                    changed = true;
+            }
+        }
+        else
+        {
+            var nhlGamesById = await dbContext.NhlGames
+                .AsNoTracking()
+                .Where(g => gameIds.Contains(g.GameId) && g.AwayScore.HasValue && g.HomeScore.HasValue)
+                .ToDictionaryAsync(g => g.GameId, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+            foreach (var snap in snapshots)
+            {
+                if (!nhlGamesById.TryGetValue(snap.GameId, out var game))
+                    continue;
+
+                var isFinal = game.GameStatus == 3
+                    || string.Equals(game.StatusText, "Final", StringComparison.OrdinalIgnoreCase);
+                if (!isFinal)
+                    continue;
+
+                var awayScore = game.AwayScore!.Value;
+                var homeScore = game.HomeScore!.Value;
+                if (ApplyGradeToSnapshot(snap, awayScore, homeScore))
+                    changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private static bool ApplyGradeToSnapshot(GamePredictionSnapshotEntity snap, int awayScore, int homeScore)
+    {
+        if (snap.IsGraded && snap.ActualAwayScore == awayScore && snap.ActualHomeScore == homeScore)
+            return false;
+
+        var homeWon = homeScore > awayScore;
+        var predictedHome = snap.HomeWinProbabilityPct >= 50.0;
+        var correct = homeWon == predictedHome;
+        var favProb = Math.Max(snap.HomeWinProbabilityPct, snap.AwayWinProbabilityPct);
+        var wasUpset = !correct && favProb >= 58.0;
+
+        snap.IsGraded = true;
+        snap.ActualAwayScore = awayScore;
+        snap.ActualHomeScore = homeScore;
+        snap.PredictionCorrect = correct;
+        snap.WasUpset = wasUpset;
+        snap.GradedUtc = DateTime.UtcNow;
+        return true;
     }
 
     // ─────────────────────────────── NBA ───────────────────────────────
@@ -399,7 +494,7 @@ public sealed class TeamDnaService(
         {
             seenIds.Add(s.GameId);
             concludedOnDate.TryGetValue(s.GameId, out var finalGame);
-            var isCompleted = s.GameStatus == 3 || (finalGame?.HomeScore.HasValue == true && finalGame?.AwayScore.HasValue == true);
+            var isCompleted = s.GameStatus == 3;
             var isLive = s.GameStatus == 2 && !isCompleted;
 
             var item = await BuildNbaSlateItemAsync(
@@ -454,7 +549,9 @@ public sealed class TeamDnaService(
         }
 
         var clash = TeamDnaEngine.BuildNbaMatchupClash(awayRaw, homeRaw, awayDna, homeDna);
-        var isCompleted = sched?.GameStatus == 3 || (game?.HomeScore.HasValue == true && game?.AwayScore.HasValue == true);
+        var isCompleted = sched is not null
+            ? sched.GameStatus == 3
+            : (game?.HomeScore.HasValue == true && game?.AwayScore.HasValue == true);
         var isLive = sched?.GameStatus == 2 && !isCompleted;
 
         await EnsurePredictionSnapshotSavedAsync(SportKind.Nba, season, gameId, gameDate, awayAbbr, homeAbbr, clash, isCompleted, cancellationToken);
@@ -828,7 +925,7 @@ public sealed class TeamDnaService(
             gameId, SportKind.Nba, gameDate, awayAbbr, homeAbbr, prediction, keys, actual,
             hadPreGameSnapshot: snap is not null, snapshotCapturedUtc: snap?.CapturedUtc, comparisons);
 
-        if (snap is not null && !snap.IsGraded)
+        if (snap is not null && (!snap.IsGraded || snap.ActualAwayScore != awayScore || snap.ActualHomeScore != homeScore))
         {
             snap.IsGraded = true;
             snap.ActualAwayScore = awayScore;
@@ -1243,7 +1340,7 @@ public sealed class TeamDnaService(
             g.GameId, SportKind.Nhl, g.GameDate, g.AwayTeamAbbreviation, g.HomeTeamAbbreviation,
             prediction, keys, actual, hadPreGameSnapshot: snap is not null, snapshotCapturedUtc: snap?.CapturedUtc, comparisons);
 
-        if (snap is not null && !snap.IsGraded)
+        if (snap is not null && (!snap.IsGraded || snap.ActualAwayScore != g.AwayScore || snap.ActualHomeScore != g.HomeScore))
         {
             snap.IsGraded = true;
             snap.ActualAwayScore = g.AwayScore;

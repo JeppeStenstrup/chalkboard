@@ -629,9 +629,19 @@ else
         <CbCard>
             <CbCardHeader Title="Frozen Pre-Game Prediction Ledger">
                 <Actions>
-                    @if (_ledger is not null)
+                    @if (_ledger is not null && _ledger.Items.Count > 0)
                     {
-                        <CbBadge Variant="CbVariant.Neutral">@_ledger.TotalSnapshots snapshots</CbBadge>
+                        var heldCount = _ledger.Items.Count(i => i.IsGraded && i.WasUpset != true && i.PredictionCorrect == true);
+                        var upsetCount = _ledger.Items.Count(i => i.IsGraded && i.WasUpset == true);
+                        var flipCount = _ledger.Items.Count(i => i.IsGraded && i.WasUpset != true && i.PredictionCorrect != true);
+                        var pendingCount = _ledger.Items.Count(i => !i.IsGraded);
+                        <div class="evo-pill-group" role="group" aria-label="Filter prediction ledger">
+                            <button type="button" class="evo-pill-btn @(_ledgerFilter == "all" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "all")">All (@_ledger.Items.Count)</button>
+                            <button type="button" class="evo-pill-btn @(_ledgerFilter == "held" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "held")">Held (@heldCount)</button>
+                            <button type="button" class="evo-pill-btn @(_ledgerFilter == "upset" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "upset")">Upsets (@upsetCount)</button>
+                            <button type="button" class="evo-pill-btn @(_ledgerFilter == "flip" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "flip")">Flips (@flipCount)</button>
+                            <button type="button" class="evo-pill-btn @(_ledgerFilter == "pending" ? "is-active" : "")" @onclick="@(() => _ledgerFilter = "pending")">Pending (@pendingCount)</button>
+                        </div>
                     }
                 </Actions>
             </CbCardHeader>
@@ -642,43 +652,51 @@ else
                 }
                 else
                 {
-                    <div class="evo-ledger-table">
-                        <div class="evo-ledger-head">
-                            <span>Date</span>
-                            <span>Matchup</span>
-                            <span>Pre-Game Pick</span>
-                            <span>Volatility</span>
-                            <span>Result</span>
+                    var filteredLedger = GetFilteredLedgerItems();
+                    @if (filteredLedger.Count == 0)
+                    {
+                        <p class="evo-muted">No games match the selected filter.</p>
+                    }
+                    else
+                    {
+                        <div class="evo-ledger-table">
+                            <div class="evo-ledger-head">
+                                <span>Date</span>
+                                <span>Matchup</span>
+                                <span>Pre-Game Pick</span>
+                                <span>Volatility</span>
+                                <span>Result</span>
+                            </div>
+                            @foreach (var item in filteredLedger)
+                            {
+                                var sportCode = SportState.IsNhl ? "nhl" : "nba";
+                                <a class="evo-ledger-row" href="/game/@item.GameId?sport=@sportCode&from=%2Fdna-evolution">
+                                    <span>@item.GameDate</span>
+                                    <strong>@item.AwayTeam @@ @item.HomeTeam</strong>
+                                    <span>@item.FavoredTeam (@($"{item.FavoredWinPct:0.0}%"))</span>
+                                    <span class="evo-muted">@item.VolatilityLabel</span>
+                                    <span>
+                                        @if (!item.IsGraded)
+                                        {
+                                            <CbBadge Variant="CbVariant.Neutral">Pending</CbBadge>
+                                        }
+                                        else if (item.WasUpset == true)
+                                        {
+                                            <CbBadge Variant="CbVariant.Warning">Upset (@item.ActualAwayScore–@item.ActualHomeScore)</CbBadge>
+                                        }
+                                        else if (item.PredictionCorrect == true)
+                                        {
+                                            <CbBadge Variant="CbVariant.Success">Held (@item.ActualAwayScore–@item.ActualHomeScore)</CbBadge>
+                                        }
+                                        else
+                                        {
+                                            <CbBadge Variant="CbVariant.Info">Flip (@item.ActualAwayScore–@item.ActualHomeScore)</CbBadge>
+                                        }
+                                    </span>
+                                </a>
+                            }
                         </div>
-                        @foreach (var item in _ledger.Items)
-                        {
-                            var sportCode = SportState.IsNhl ? "nhl" : "nba";
-                            <a class="evo-ledger-row" href="/game/@item.GameId?sport=@sportCode&from=%2Fdna-evolution">
-                                <span>@item.GameDate</span>
-                                <strong>@item.AwayTeam @@ @item.HomeTeam</strong>
-                                <span>@item.FavoredTeam (@($"{item.FavoredWinPct:0.0}%"))</span>
-                                <span class="evo-muted">@item.VolatilityLabel</span>
-                                <span>
-                                    @if (!item.IsGraded)
-                                    {
-                                        <CbBadge Variant="CbVariant.Neutral">Pending</CbBadge>
-                                    }
-                                    else if (item.WasUpset == true)
-                                    {
-                                        <CbBadge Variant="CbVariant.Warning">Upset (@item.ActualAwayScore–@item.ActualHomeScore)</CbBadge>
-                                    }
-                                    else if (item.PredictionCorrect == true)
-                                    {
-                                        <CbBadge Variant="CbVariant.Success">Held (@item.ActualAwayScore–@item.ActualHomeScore)</CbBadge>
-                                    }
-                                    else
-                                    {
-                                        <CbBadge Variant="CbVariant.Info">Flip (@item.ActualAwayScore–@item.ActualHomeScore)</CbBadge>
-                                    }
-                                </span>
-                            </a>
-                        }
-                    </div>
+                    }
                 }
             </CbCardBody>
         </CbCard>
@@ -720,8 +738,22 @@ else
     private string _radarFilter = "core";
     private string _dumbbellFilter = "moves";
     private string _trajectoryPreset = "movers";
+    private string _ledgerFilter = "all";
     private HashSet<string> _activeTrajectoryAxes = new(StringComparer.Ordinal);
     private int _inspectedSnapIndex = -1;
+
+    private List<PredictionLedgerItemDto> GetFilteredLedgerItems()
+    {
+        if (_ledger is null) return [];
+        return _ledgerFilter switch
+        {
+            "held" => _ledger.Items.Where(i => i.IsGraded && i.WasUpset != true && i.PredictionCorrect == true).ToList(),
+            "upset" => _ledger.Items.Where(i => i.IsGraded && i.WasUpset == true).ToList(),
+            "flip" => _ledger.Items.Where(i => i.IsGraded && i.WasUpset != true && i.PredictionCorrect != true).ToList(),
+            "pending" => _ledger.Items.Where(i => !i.IsGraded).ToList(),
+            _ => _ledger.Items.ToList()
+        };
+    }
 
     protected override async Task OnInitializedAsync()
     {
