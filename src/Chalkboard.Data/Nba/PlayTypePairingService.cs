@@ -39,11 +39,13 @@ public sealed record PlayTypeBreakdownResult(
     string Season,
     IReadOnlyList<PlayTypeStatPairing> PlayTypes);
 
-public sealed class PlayTypePairingService(ChalkboardDbContext dbContext)
+public sealed class PlayTypePairingService(IDbContextFactory<ChalkboardDbContext> dbFactory)
 {
     public async Task<Result<IReadOnlyList<PlayTypeEntityOption>>> GetEntitiesAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var rows = await dbContext.PlayTypeStats
             .AsNoTracking()
             .GroupBy(s => new { s.EntityType, s.TeamAbbreviation, s.TeamName, s.PlayerId, s.PlayerName })
@@ -87,6 +89,8 @@ public sealed class PlayTypePairingService(ChalkboardDbContext dbContext)
         PlayTypeEntityOption entity,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var query = dbContext.PlayTypeStats
             .AsNoTracking()
             .Where(s => s.EntityType == entity.EntityType && s.TeamAbbreviation == entity.TeamAbbreviation);

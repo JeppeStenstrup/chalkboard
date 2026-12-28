@@ -1,7 +1,8 @@
+@using Chalkboard.Application.Features.Nhl.ShotProfile
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data
 @using Chalkboard.Data.Nhl
-@inject NhlStatsService NhlStatsService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 
 <PageTitle>NHL Strength &amp; Shot Profile — Chalkboard</PageTitle>
@@ -133,18 +134,22 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        var res = await NhlStatsService.GetShotProfileEntitiesAsync();
-        if (!res.TryGetValue(out var entities)) return;
-        _entities = entities;
-        if (entities.Count > 0)
-        {
-            var initial = Preferences.HasFavoriteNhlTeam
-                ? (entities.FirstOrDefault(e => e.EntityType == "Team" && string.Equals(e.TeamAbbreviation, Preferences.DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
-                    ?? entities[0])
-                : entities[0];
-            _selectedKey = initial.Key;
-            await LoadBreakdownAsync(initial);
-        }
+        await Mediator.Send(new GetNhlShotProfileEntitiesQuery())
+            .HandleAsync(
+                onSuccess: async entities =>
+                {
+                    _entities = entities;
+                    if (entities.Count > 0)
+                    {
+                        var initial = Preferences.HasFavoriteNhlTeam
+                            ? (entities.FirstOrDefault(e => e.EntityType == "Team" && string.Equals(e.TeamAbbreviation, Preferences.DefaultNhlTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
+                                ?? entities[0])
+                            : entities[0];
+                        _selectedKey = initial.Key;
+                        await LoadBreakdownAsync(initial);
+                    }
+                },
+                onFailure: _ => { });
     }
 
     private async Task OnEntityChangedAsync(ChangeEventArgs e)
@@ -156,7 +161,9 @@ else
 
     private async Task LoadBreakdownAsync(NhlShotProfileEntityOption entity)
     {
-        var res = await NhlStatsService.GetShotProfileBreakdownAsync(entity);
-        _breakdown = res.TryGetValue(out var b) ? b : null;
+        await Mediator.Send(new GetNhlShotProfileBreakdownQuery(entity))
+            .HandleAsync(
+                onSuccess: b => _breakdown = b,
+                onFailure: _ => _breakdown = null);
     }
 }

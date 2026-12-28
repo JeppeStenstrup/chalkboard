@@ -56,12 +56,14 @@ public sealed record ShotChartResult(
     IReadOnlyList<ShotMarkerDto> Shots,
     IReadOnlyList<ShotZoneBreakdown> Zones);
 
-public sealed class ShotChartService(ChalkboardDbContext dbContext)
+public sealed class ShotChartService(IDbContextFactory<ChalkboardDbContext> dbFactory)
 {
     public async Task<Result<ShotFilterOptions>> GetFilterOptionsAsync(
         int? teamId = null,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var teamCounts = await dbContext.Shots
             .AsNoTracking()
             .GroupBy(s => s.TeamId)
@@ -122,6 +124,8 @@ public sealed class ShotChartService(ChalkboardDbContext dbContext)
         ShotChartFilter filter,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var query = dbContext.Shots.AsNoTracking();
 
         if (filter.TeamId.HasValue)

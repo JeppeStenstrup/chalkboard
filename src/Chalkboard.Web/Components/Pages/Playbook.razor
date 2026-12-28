@@ -1,9 +1,9 @@
 @page "/playbook"
 @page "/playbook/{Slug}"
 @attribute [Authorize]
+@using Chalkboard.Application.Features.Playbook
 @using Chalkboard.Core.Playbook
-@using Chalkboard.Data.Playbook
-@inject PlaybookService PlaybookService
+@inject IMediator Mediator
 @inject NavigationManager Navigation
 
 <PageTitle>Playbook Sandbox — Chalkboard</PageTitle>
@@ -230,27 +230,22 @@ else
             ? _selectedCoverage.Keyframes
             : _selectedPlay?.Keyframes ?? [];
 
-    protected override async Task OnInitializedAsync()
-    {
-        var result = await PlaybookService.GetAllPlaysAsync();
-        if (!result.TryGetValue(out var plays))
-        {
-            _errorMessage = result.TryGetError(out var error)
-                ? error.Description
-                : "Failed to load plays from SQLite.";
-            return;
-        }
+    protected override Task OnInitializedAsync() =>
+        Mediator.Send(new GetPlaybookPlaysQuery())
+            .HandleAsync(
+                onSuccess: plays =>
+                {
+                    _allPlays = plays;
+                    _categories = ["All", .. plays.Select(p => p.Category).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c)];
+                    if (!string.IsNullOrWhiteSpace(CategoryQuery)
+                        && _categories.Any(c => string.Equals(c, CategoryQuery, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        _selectedCategory = _categories.First(c => string.Equals(c, CategoryQuery, StringComparison.OrdinalIgnoreCase));
+                    }
 
-        _allPlays = plays;
-        _categories = ["All", .. plays.Select(p => p.Category).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c)];
-        if (!string.IsNullOrWhiteSpace(CategoryQuery)
-            && _categories.Any(c => string.Equals(c, CategoryQuery, StringComparison.OrdinalIgnoreCase)))
-        {
-            _selectedCategory = _categories.First(c => string.Equals(c, CategoryQuery, StringComparison.OrdinalIgnoreCase));
-        }
-
-        SyncSelectedPlayFromSlug();
-    }
+                    SyncSelectedPlayFromSlug();
+                },
+                onFailure: err => _errorMessage = err.Description);
 
     protected override void OnParametersSet()
     {

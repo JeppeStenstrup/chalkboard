@@ -1,11 +1,11 @@
 @page "/shots"
+@using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Nba.ShotCharts
 @using Chalkboard.Core.Court
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
-@using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
-@inject ShotChartService ShotChartService
-@inject NbaDataIngestionService IngestionService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 
@@ -275,84 +275,44 @@ else if (_options is not null)
         await LoadOptionsAndShotsAsync();
     }
 
-    private async Task LoadOptionsAndShotsAsync()
+    private Task LoadOptionsAndShotsAsync()
     {
         _errorMessage = null;
-        var optResult = await ShotChartService.GetFilterOptionsAsync(_selectedTeamId);
-        if (!optResult.TryGetValue(out var options))
-        {
-            _errorMessage = optResult.TryGetError(out var err) ? err.Description : "Failed to load shot chart filters.";
-            return;
-        }
-
-        _options = options;
-
-        if (!_appliedDefaultTeam && _selectedTeamId is null && options.Teams.Count > 0)
-        {
-            _appliedDefaultTeam = true;
-            var preferredTeam = Preferences.HasFavoriteTeam
-                ? options.Teams.FirstOrDefault(t =>
-                    string.Equals(t.Abbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
-                : null;
-
-            if (preferredTeam is not null)
-            {
-                _selectedTeamId = preferredTeam.TeamId;
-                var teamOptResult = await ShotChartService.GetFilterOptionsAsync(_selectedTeamId);
-                if (teamOptResult.TryGetValue(out var teamOptions))
+        return Mediator.Send(new GetNbaShotChartInitQuery(
+                _selectedTeamId, _selectedPlayerId, _madeFilter, _selectedZone, _appliedDefaultTeam))
+            .HandleAsync(
+                onSuccess: vm =>
                 {
-                    _options = teamOptions;
-                }
-            }
-            else if (options.Teams.Count == 1)
-            {
-                _selectedTeamId = options.Teams[0].TeamId;
-            }
-        }
-
-        await ReloadShotsAsync();
+                    _options = vm.Options;
+                    if (!_appliedDefaultTeam && _selectedTeamId is null && vm.Options.Teams.Count > 0)
+                        _appliedDefaultTeam = true;
+                    _selectedTeamId = vm.ResolvedTeamId;
+                    _result = vm.Result;
+                    _selectedShot = vm.Result.Shots.FirstOrDefault();
+                },
+                onFailure: err => _errorMessage = err.Description);
     }
 
-    private async Task ReloadShotsAsync()
-    {
-        var queryResult = await ShotChartService.QueryShotsAsync(new ShotChartFilter(
-            TeamId: _selectedTeamId,
-            PlayerId: _selectedPlayerId,
-            Made: _madeFilter,
-            ShotZoneBasic: _selectedZone,
-            MaxMarkers: 600));
-
-        if (!queryResult.TryGetValue(out var res))
-        {
-            _errorMessage = queryResult.TryGetError(out var err) ? err.Description : "Failed to query shots.";
-            return;
-        }
-
-        _result = res;
-        _selectedShot = res.Shots.FirstOrDefault();
-    }
+    private Task ReloadShotsAsync() =>
+        Mediator.Send(new QueryNbaShotsQuery(_selectedTeamId, _selectedPlayerId, _madeFilter, _selectedZone, 600))
+            .HandleAsync(
+                onSuccess: res =>
+                {
+                    _errorMessage = null;
+                    _result = res;
+                    _selectedShot = res.Shots.FirstOrDefault();
+                },
+                onFailure: err => _errorMessage = err.Description);
 
     private async Task IngestNowAsync()
     {
         _isIngesting = true;
         _errorMessage = null;
-        try
-        {
-            var ingestResult = await IngestionService.IngestAsync();
-            if (!ingestResult.TryGetValue(out _))
-            {
-                _errorMessage = ingestResult.TryGetError(out var err)
-                    ? err.Description
-                    : "Ingestion failed.";
-                return;
-            }
-
-            await LoadOptionsAndShotsAsync();
-        }
-        finally
-        {
-            _isIngesting = false;
-        }
+        await Mediator.Send(new IngestSportDataCommand(SportKind.Nba))
+            .HandleAsync(
+                onSuccess: async _ => await LoadOptionsAndShotsAsync(),
+                onFailure: err => _errorMessage = err.Description);
+        _isIngesting = false;
     }
 
     private async Task OnTeamChangedAsync(ChangeEventArgs e)
