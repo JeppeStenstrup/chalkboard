@@ -50,6 +50,10 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<ScraperRunEntity> ScraperRuns => Set<ScraperRunEntity>();
     public DbSet<ScraperScheduleStateEntity> ScraperScheduleStates => Set<ScraperScheduleStateEntity>();
 
+    // First-Party Usage Analytics
+    public DbSet<UsageEventEntity> UsageEvents => Set<UsageEventEntity>();
+    public DbSet<UsageDailyRollupEntity> UsageDailyRollups => Set<UsageDailyRollupEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -385,3 +385,201 @@
 .cb-admin-commit-link:hover {
     text-decoration: underline;
 }
+
+/* Usage & Growth Telemetry Dashboard */
+.cb-usage-window-pills {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 0.15rem;
+    border-radius: 8px;
+    background: var(--ec-bg-canvas, #f8fafc);
+    border: 1px solid var(--ec-border-subtle, #e2e8f0);
+}
+
+.cb-usage-pill {
+    border: none;
+    background: transparent;
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.25rem 0.55rem;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.cb-usage-pill.is-active {
+    background: var(--ec-accent, #2563eb);
+    color: #fff;
+}
+
+.cb-usage-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.65rem;
+}
+
+.cb-usage-sport-bar-wrap {
+    margin-top: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.cb-usage-sport-bar-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-usage-sport-bar {
+    display: flex;
+    height: 8px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--ec-border-subtle, #e2e8f0);
+}
+
+.cb-usage-sport-nba {
+    background: var(--ec-accent, #2563eb);
+}
+
+.cb-usage-sport-nhl {
+    background: #14b8a6;
+}
+
+.cb-usage-chart-wrap {
+    margin-top: 1rem;
+    padding: 0.75rem;
+    border-radius: 10px;
+    border: 1px solid var(--ec-border-subtle, #e2e8f0);
+    background: var(--ec-bg-canvas, #f8fafc);
+}
+
+.cb-usage-chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--ec-text-muted, #64748b);
+    margin-bottom: 0.45rem;
+}
+
+.cb-usage-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-weight: 600;
+}
+
+.cb-usage-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+}
+
+.cb-usage-dot.is-views {
+    background: rgba(59, 130, 246, 0.35);
+}
+
+.cb-usage-dot.is-visitors {
+    background: var(--ec-accent, #2563eb);
+}
+
+.cb-usage-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.cb-usage-bar-views {
+    fill: rgba(59, 130, 246, 0.32);
+}
+
+.cb-usage-bar-visitors {
+    fill: var(--ec-accent, #2563eb);
+}
+
+.cb-usage-axis {
+    font-size: 10px;
+    fill: var(--ec-text-muted, #64748b);
+    font-family: var(--ec-font-family-mono);
+}
+
+.cb-usage-tables-grid {
+    margin-top: 1rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 0.85rem;
+}
+
+.cb-usage-dim-card {
+    padding: 0.75rem;
+    border-radius: 10px;
+    border: 1px solid var(--ec-border-subtle, #e2e8f0);
+    background: var(--ec-bg-canvas, #f8fafc);
+}
+
+.cb-usage-dim-title {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ec-text-muted, #64748b);
+    margin-bottom: 0.55rem;
+}
+
+.cb-usage-dim-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.cb-usage-dim-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    padding-bottom: 0.3rem;
+    border-bottom: 1px solid var(--ec-border-subtle, #e2e8f0);
+}
+
+.cb-usage-dim-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.cb-usage-dim-label {
+    color: var(--ec-text, #0f172a);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cb-usage-dim-nums {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    white-space: nowrap;
+}
+
+.cb-usage-dim-nums small {
+    font-size: 0.72rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-usage-meta-foot {
+    margin-top: 0.85rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--ec-border-subtle, #e2e8f0);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    font-size: 0.76rem;
+    color: var(--ec-text-muted, #64748b);
+}
