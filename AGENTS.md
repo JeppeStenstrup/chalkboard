@@ -40,3 +40,18 @@ Railway Oriented Programming (ROP) with `Result`, `Result<T>`, and `Error` (`Cha
 - Prefer inline `<svg>` + CSS transitions (`transition: transform`) and standard Blazor event handlers (`@onclick`, `@onmouseover`) over JavaScript interop.
 - Keep `.razor` pages thin: inject `IMediator` (not `Chalkboard.Data.*Service`), dispatch `IQuery<Result<T>>` / `ICommand<Result>` requests, and handle outcomes via `.HandleAsync(onSuccess: ..., onFailure: ...)`.
 - Never add `DbContext` concurrency guards, `CancellationTokenSource`, or query-lifetime `IDisposable` patterns to `.razor` pages — `ChalkboardDbContext` is registered via `AddDbContextFactory<ChalkboardDbContext>` and each data operation creates and disposes its own short-lived `DbContext`.
+
+## Release & PR Workflow
+
+Keep feature/fix PRs strictly separate from release (version bump) PRs:
+
+- **Feature / Fix PRs (`feat/*`, `fix/*`, `chore/*`):**
+  - Target the active release branch (`patch/YYYY.0M.P` for patch releases or `rc/YYYY.0M` for monthly releases), **never** `main` directly unless explicitly requested.
+  - Contain only code/feature changes plus a small release-note fragment in `releases/unreleased/<slug>.md` (following `releases/README.md`: `**<title>**: <text>`, no em-dashes/en-dashes), or the `skip-changelog` label for internal chores.
+  - **Never** edit `VERSION` or `releases/YYYY.0M.P.md` in a feature/fix PR.
+  - Attach the matching GitHub Milestone (`vYYYY.0M.P`) when creating the PR.
+- **Release / Version Bump PRs (`patch/YYYY.0M.P` or `rc/YYYY.0M` -> `main`):**
+  - Managed automatically by `.github/workflows/rollup-release-notes.yaml` when PRs merge into the release branch.
+  - **Title:** `vYYYY.0M.P` (matching `VERSION`).
+  - **Description:** clean overview showing the Milestone, the list of PRs merged into the release branch, and the rolled-up release notes.
+
