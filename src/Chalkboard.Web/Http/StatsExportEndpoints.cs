@@ -1,14 +1,11 @@
 using System.Globalization;
-using System.Text;
+using Chalkboard.Application.Features.Exports;
 using Chalkboard.Core.Auth;
+using Chalkboard.Core.Common;
 using Chalkboard.Core.Features;
 using Chalkboard.Core.Nba;
-using Chalkboard.Core.Nhl;
-using Chalkboard.Data;
 using Chalkboard.Data.Features;
-using Chalkboard.Data.Nba;
-using Chalkboard.Data.Nhl;
-using Chalkboard.Data.Settings;
+using Mediator;
 
 namespace Chalkboard.Web.Http;
 
@@ -24,8 +21,7 @@ public static class StatsExportEndpoints
     private static async Task<IResult> ExportPlayerStatsCsvAsync(
         HttpContext httpContext,
         FeatureFlagCache featureFlags,
-        PlayerStatsService statsService,
-        NhlStatsService nhlStatsService,
+        IMediator mediator,
         string? sport,
         string? role,
         string? team,
@@ -41,121 +37,23 @@ public static class StatsExportEndpoints
             return Results.NotFound();
         }
 
-        if (string.Equals(sport, "nhl", StringComparison.OrdinalIgnoreCase))
+        var isNhl = string.Equals(sport, "nhl", StringComparison.OrdinalIgnoreCase);
+        if (isNhl && !httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.SportNhl))
         {
-            if (!httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.SportNhl))
-                return Results.NotFound();
-
-            var nhlRes = await nhlStatsService.GetSeasonPlayerStatsAsync(
-                team, search, minGp ?? 0, minMpg ?? 0, ParseRules(httpContext.Request.Query["rule"]),
-                string.IsNullOrWhiteSpace(sortBy) ? "pts" : sortBy, desc ?? true, ct);
-            if (!nhlRes.TryGetValue(out var nhlData))
-                return nhlRes.ToHttpResult();
-
-            var nhlSb = new StringBuilder();
-            if (string.Equals(role, "goalies", StringComparison.OrdinalIgnoreCase))
-            {
-                nhlSb.AppendLine("Goalie,Team,GP,GS,W,L,OTL,SV%,GAA,SA,SV,GA,SO,TOI");
-                foreach (var g in nhlData.Goalies)
-                {
-                    nhlSb.AppendLine(string.Join(",",
-                        Csv(g.PlayerName), Csv(g.TeamAbbreviation),
-                        g.GamesPlayed, g.GamesStarted, g.Wins, g.Losses, g.OtLosses,
-                        g.SavePct.ToString(".000", CultureInfo.InvariantCulture),
-                        g.GoalsAgainstAvg.ToString("0.00", CultureInfo.InvariantCulture),
-                        g.ShotsAgainst, g.Saves, g.GoalsAgainst, g.Shutouts,
-                        g.ToiMinutes.ToString("0", CultureInfo.InvariantCulture)));
-                }
-            }
-            else
-            {
-                nhlSb.AppendLine("Skater,Team,Pos,GP,G,A,PTS,+/-,PIM,PPG,SHG,GWG,OTG,SOG,SH%,TOI/G,FO%");
-                foreach (var s in nhlData.Skaters)
-                {
-                    nhlSb.AppendLine(string.Join(",",
-                        Csv(s.PlayerName), Csv(s.TeamAbbreviation), Csv(s.Position),
-                        s.GamesPlayed, s.Goals, s.Assists, s.Points, s.PlusMinus, s.PenaltyMinutes,
-                        s.PowerPlayGoals, s.ShorthandedGoals, s.GameWinningGoals, s.OvertimeGoals,
-                        s.Shots, s.ShootingPct.ToString("0.0", CultureInfo.InvariantCulture),
-                        s.AvgToiMinutes.ToString("0.0", CultureInfo.InvariantCulture),
-                        s.FaceoffWinPct.ToString("0.0", CultureInfo.InvariantCulture)));
-                }
-            }
-
-            var nhlSuffix = string.IsNullOrWhiteSpace(team) ? "nhl" : team.Trim().ToLowerInvariant();
-            return Results.File(Encoding.UTF8.GetBytes(nhlSb.ToString()), "text/csv; charset=utf-8", $"chalkboard-nhl-stats-{nhlSuffix}.csv");
+            return Results.NotFound();
         }
+
         var rules = ParseRules(httpContext.Request.Query["rule"]);
-
-        var result = await statsService.QuerySeasonStatsAsync(
-            new PlayerStatsQuery(
-                TeamAbbreviation: string.IsNullOrWhiteSpace(team) ? null : team,
-                SearchTerm: search,
-                MinGamesPlayed: minGp,
-                MinMinutesPerGame: minMpg,
-                NumericRules: rules,
-                SortBy: string.IsNullOrWhiteSpace(sortBy) ? "pts" : sortBy,
-                SortDescending: desc ?? true),
-            ct);
-
-        if (!result.TryGetValue(out var data))
-        {
-            return result.ToHttpResult();
-        }
-
-        var sb = new StringBuilder();
-        sb.AppendLine("Player,Team,Season,GP,MIN,PTS,REB,AST,STL,BLK,TOV,FG%,3P%,FT%,eFG%,TS%,USG%,NetRtg,AST/TO,PIE%,ClutchPTS,DD2,TD3,College,Country,Draft");
-
-        foreach (var p in data.Players)
-        {
-            var draft = p.IsUndrafted
-                ? "Undrafted"
-                : string.IsNullOrWhiteSpace(p.DraftYear)
-                    ? ""
-                    : $"{p.DraftYear} R{p.DraftRound} #{p.DraftNumber}";
-
-            sb.AppendLine(string.Join(",",
-                Csv(p.PlayerName),
-                Csv(p.TeamAbbreviation),
-                Csv(p.Season),
-                p.GamesPlayed.ToString(CultureInfo.InvariantCulture),
-                F(p.MinutesPerGame),
-                F(p.Pts),
-                F(p.Reb),
-                F(p.Ast),
-                F(p.Stl),
-                F(p.Blk),
-                F(p.Tov),
-                FPct(p.FgPct),
-                FPct(p.Fg3Pct),
-                FPct(p.FtPct),
-                FPct(p.EfgPct),
-                FPct(p.TsPct),
-                FPct(p.UsgPct),
-                FNull(p.NetRating),
-                FNull(p.AstToRatio, "0.00"),
-                FPct(p.Pie),
-                FNull(p.ClutchPts),
-                p.DoubleDoubles.ToString(CultureInfo.InvariantCulture),
-                p.TripleDoubles.ToString(CultureInfo.InvariantCulture),
-                Csv(p.College ?? ""),
-                Csv(p.Country ?? ""),
-                Csv(draft)));
-        }
-
-        var suffix = string.IsNullOrWhiteSpace(team) ? "nba" : team.Trim().ToLowerInvariant();
-        var fileName = $"chalkboard-player-stats-{suffix}.csv";
-        var bytes = Encoding.UTF8.GetBytes(sb.ToString());
-        return Results.File(bytes, "text/csv; charset=utf-8", fileName);
+        return await mediator.Send(new ExportPlayerStatsCsvQuery(
+                isNhl ? SportKind.Nhl : SportKind.Nba,
+                role, team, search, minGp, minMpg, sortBy, desc, rules), ct)
+            .ToHttpResultAsync(file => Results.File(file.Content, file.ContentType, file.FileName));
     }
 
     private static async Task<IResult> ExportFunStatsDigestAsync(
         HttpContext httpContext,
         FeatureFlagCache featureFlags,
-        PlayerStatsService statsService,
-        NhlStatsService nhlStatsService,
-        UserSettingsService settingsService,
-        ChalkboardPreferences preferences,
+        IMediator mediator,
         string? sport,
         bool? focusOnly,
         CancellationToken ct)
@@ -164,50 +62,19 @@ public static class StatsExportEndpoints
         {
             return Results.NotFound();
         }
+
+        var isNhl = string.Equals(sport, "nhl", StringComparison.OrdinalIgnoreCase);
+        if (isNhl && !httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.SportNhl))
+        {
+            return Results.NotFound();
+        }
+
         int? userId = AuthEndpoints.TryGetUserId(httpContext.User, out var id) ? id : null;
-        await settingsService.GetSettingsAsync(userId, ct);
-
-        if (string.Equals(sport, "nhl", StringComparison.OrdinalIgnoreCase))
-        {
-            if (!httpContext.User.IsInRole(UserRoles.Admin) && !featureFlags.IsFeatureEnabled(FeatureKeys.SportNhl))
-                return Results.NotFound();
-
-            var nhlRes = await nhlStatsService.GetFunStatsDataAsync(ct);
-            if (!nhlRes.TryGetValue(out var data))
-                return nhlRes.ToHttpResult();
-
-            var nhlFocusOnly = (focusOnly ?? false) && preferences.HasFavoriteNhlTeam;
-            var nhlReport = NhlFunStatsEngine.BuildReport(
-                data.Season, data.Skaters, data.Goalies, data.SkaterLogs, data.GoalieLogs,
-                preferences.DefaultNhlTeamAbbreviation, nhlFocusOnly);
-            var md = NhlFunStatsEngine.FormatMarkdownDigest(nhlReport);
-            var nhlScope = nhlFocusOnly ? preferences.DefaultNhlTeamAbbreviation!.ToLowerInvariant() : "nhl";
-            return Results.File(Encoding.UTF8.GetBytes(md), "text/markdown; charset=utf-8", $"chalkboard-nhl-fun-stats-{nhlScope}.md");
-        }
-
-        var playersRes = await statsService.GetAllSeasonStatsAsync(ct);
-        if (!playersRes.TryGetValue(out var players))
-        {
-            return playersRes.ToHttpResult();
-        }
-
-        var logsRes = await statsService.GetAllGameLogsAsync(ct);
-        if (!logsRes.TryGetValue(out var logs))
-        {
-            return logsRes.ToHttpResult();
-        }
-
-        var nbaFocusOnly = (focusOnly ?? false) && preferences.HasFavoriteTeam;
-        var report = FunStatsEngine.BuildReport(
-            players,
-            logs,
-            focusTeam: preferences.DefaultTeamAbbreviation,
-            focusTeamOnly: nbaFocusOnly);
-
-        var markdown = FunStatsEngine.FormatMarkdownDigest(report);
-        var bytes = Encoding.UTF8.GetBytes(markdown);
-        var scope = nbaFocusOnly ? preferences.DefaultTeamAbbreviation!.ToLowerInvariant() : "nba";
-        return Results.File(bytes, "text/markdown; charset=utf-8", $"chalkboard-fun-stats-{scope}.md");
+        return await mediator.Send(new ExportFunStatsDigestQuery(
+                isNhl ? SportKind.Nhl : SportKind.Nba,
+                userId,
+                focusOnly ?? false), ct)
+            .ToHttpResultAsync(file => Results.File(file.Content, file.ContentType, file.FileName));
     }
 
     private static List<NumericStatRule> ParseRules(Microsoft.Extensions.Primitives.StringValues rawRules)
@@ -233,18 +100,4 @@ public static class StatsExportEndpoints
 
         return parsed;
     }
-
-    private static string Csv(string value)
-    {
-        if (value.Contains(',') || value.Contains('"') || value.Contains('\n'))
-        {
-            return $"\"{value.Replace("\"", "\"\"")}\"";
-        }
-
-        return value;
-    }
-
-    private static string F(double val) => val.ToString("0.0", CultureInfo.InvariantCulture);
-    private static string FNull(double? val, string fmt = "0.0") => val.HasValue ? val.Value.ToString(fmt, CultureInfo.InvariantCulture) : "";
-    private static string FPct(double? ratio) => ratio.HasValue ? (ratio.Value * 100.0).ToString("0.0", CultureInfo.InvariantCulture) : "";
 }

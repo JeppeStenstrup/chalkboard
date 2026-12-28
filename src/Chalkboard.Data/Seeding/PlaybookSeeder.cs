@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Chalkboard.Data.Seeding;
 
 public sealed class PlaybookSeeder(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     ILogger<PlaybookSeeder> logger)
 {
     private const string EmbeddedSeedResourceName = "Chalkboard.Data.SeedData.plays.json";
@@ -44,6 +44,8 @@ public sealed class PlaybookSeeder(
             return Result.Failure<int>(
                 Error.BadRequest("PlaybookSeed.Empty", "Playbook seed JSON contained no plays."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var existing = await dbContext.PlayDefinitions
             .ToDictionaryAsync(p => p.Slug, StringComparer.OrdinalIgnoreCase, cancellationToken);

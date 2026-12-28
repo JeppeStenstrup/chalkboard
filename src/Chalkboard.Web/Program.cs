@@ -2,15 +2,19 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Chalkboard.Application;
+using Chalkboard.Application.Features.Admin;
+using Chalkboard.Application.Features.Auth;
+using Chalkboard.Application.Features.Ingestion;
 using Chalkboard.Components;
 using Chalkboard.Core.Auth;
+using Chalkboard.Core.Common;
 using Chalkboard.Data;
-using Chalkboard.Data.Admin;
 using Chalkboard.Data.Auth;
 using Chalkboard.Data.Ingestion;
 using Chalkboard.Web.Components;
 using Chalkboard.Web.Http;
 using Chalkboard.Web.State;
+using Mediator;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
@@ -54,8 +58,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                     return;
                 }
 
-                var authService = context.HttpContext.RequestServices.GetRequiredService<AuthService>();
-                var user = await authService.GetUserByIdAsync(userId, context.HttpContext.RequestAborted);
+                var mediator = context.HttpContext.RequestServices.GetRequiredService<IMediator>();
+                var userRes = await mediator.Send(new GetUserByIdQuery(userId), context.HttpContext.RequestAborted);
+                var user = userRes.TryGetValue(out var foundUser) ? foundUser : null;
                 if (user is null)
                 {
                     context.RejectPrincipal();
@@ -129,20 +134,20 @@ static bool IsAuthorizedApiRequest(HttpContext ctx, IngestionOptions opts)
         Encoding.UTF8.GetBytes(opts.IngestApiKey));
 }
 
-app.MapPost("/api/ingest", async (HttpContext ctx, IngestionOptions opts, NbaDataIngestionService ingestion, CancellationToken ct) =>
+app.MapPost("/api/ingest", async (HttpContext ctx, IngestionOptions opts, IMediator mediator, CancellationToken ct) =>
 {
     if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();
-    return await ingestion.IngestAsync(cancellationToken: ct).ToHttpResultAsync();
+    return await mediator.Send(new IngestSportDataCommand(SportKind.Nba), ct).ToHttpResultAsync();
 });
-app.MapPost("/api/ingest/nhl", async (HttpContext ctx, NhlDataIngestionService ingestion, CancellationToken ct) =>
-{
-    if (!IsAuthorizedApiRequest(ctx, ctx.RequestServices.GetRequiredService<IngestionOptions>())) return Results.Unauthorized();
-    return await ingestion.IngestAsync(cancellationToken: ct).ToHttpResultAsync();
-});
-app.MapGet("/api/admin/status", async (HttpContext ctx, IngestionOptions opts, ScraperObservabilityService obs, CancellationToken ct) =>
+app.MapPost("/api/ingest/nhl", async (HttpContext ctx, IngestionOptions opts, IMediator mediator, CancellationToken ct) =>
 {
     if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();
-    return await obs.GetAdminDashboardAsync(ct).ToHttpResultAsync();
+    return await mediator.Send(new IngestSportDataCommand(SportKind.Nhl), ct).ToHttpResultAsync();
+});
+app.MapGet("/api/admin/status", async (HttpContext ctx, IngestionOptions opts, IMediator mediator, CancellationToken ct) =>
+{
+    if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();
+    return await mediator.Send(new GetAdminObservabilityStatusQuery(), ct).ToHttpResultAsync();
 });
 app.MapAuthEndpoints();
 app.MapStatsExportEndpoints();

@@ -27,4 +27,14 @@ public static class ResultHttpExtensions
         this Task<Result<TValue>> resultTask,
         Func<TValue, IResult>? onSuccess = null) =>
         (await resultTask).ToHttpResult(onSuccess);
+
+    public static async Task<IResult> ToHttpResultAsync(
+        this ValueTask<Result> resultTask,
+        Func<IResult>? onSuccess = null) =>
+        (await resultTask).ToHttpResult(onSuccess);
+
+    public static async Task<IResult> ToHttpResultAsync<TValue>(
+        this ValueTask<Result<TValue>> resultTask,
+        Func<TValue, IResult>? onSuccess = null) =>
+        (await resultTask).ToHttpResult(onSuccess);
 }

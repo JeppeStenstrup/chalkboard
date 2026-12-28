@@ -17,9 +17,10 @@ Keep every component in its designated folder:
 - `src/Chalkboard.AppHost/`: .NET Aspire orchestrator (`chalkboard-web` + explicit-start `nba-scraper` resource).
 - `src/Chalkboard.ServiceDefaults/`: Shared .NET Aspire OpenTelemetry, health checks (`/health`, `/alive`), resilience, and service discovery defaults.
 - `src/Chalkboard.Core/`: Pure domain models, Playbook schema records, and `Result`/`Error` ROP primitives (zero EF Core or ASP.NET dependencies).
+- `src/Chalkboard.Application/`: CQRS queries, commands, and handlers powered by open-source source-generated `Mediator` (`Mediator.Abstractions` + `Mediator.SourceGenerator`).
 - `src/Chalkboard.Components/`: Shared Blazor Razor Class Library (`Cb*` UI primitives, badges, buttons, cards, inputs, modals, tables, toasts, and CSS design tokens).
-- `src/Chalkboard.Data/`: EF Core SQLite `ChalkboardDbContext`, entity configurations, migrations, scraper JSON ingestion service, and Playbook seeders.
-- `src/Chalkboard.Web/`: Blazor Interactive Server web app (zero-JavaScript inline SVG + CSS transitions).
+- `src/Chalkboard.Data/`: EF Core PostgreSQL `ChalkboardDbContext` (registered via `IDbContextFactory<ChalkboardDbContext>`), entity configurations, migrations, scraper JSON ingestion services, and Playbook seeders.
+- `src/Chalkboard.Web/`: Blazor Interactive Server web app (thin `.razor` pages dispatching `IMediator` queries/commands and handling outcomes via `.HandleAsync(...)`; zero-JavaScript inline SVG + CSS transitions).
 
 ## Error handling & Railway Oriented Programming (`Result` vs exceptions)
 
@@ -34,6 +35,8 @@ Railway Oriented Programming (ROP) with `Result`, `Result<T>`, and `Error` (`Cha
 - Never hand-create EF Core migration files, `.Designer.cs`, or `*ModelSnapshot.cs`, and never hand-edit `.Designer.cs` or `*ModelSnapshot.cs`.
 - Always use `~/Binaries/dotnet/dotnet ef migrations add <Name> --project src/Chalkboard.Data --startup-project src/Chalkboard.Web`.
 
-## Zero-JavaScript Blazor Interactive Server
+## Zero-JavaScript Blazor Interactive Server & CQRS
 
 - Prefer inline `<svg>` + CSS transitions (`transition: transform`) and standard Blazor event handlers (`@onclick`, `@onmouseover`) over JavaScript interop.
+- Keep `.razor` pages thin: inject `IMediator` (not `Chalkboard.Data.*Service`), dispatch `IQuery<Result<T>>` / `ICommand<Result>` requests, and handle outcomes via `.HandleAsync(onSuccess: ..., onFailure: ...)`.
+- Never add `DbContext` concurrency guards, `CancellationTokenSource`, or query-lifetime `IDisposable` patterns to `.razor` pages — `ChalkboardDbContext` is registered via `AddDbContextFactory<ChalkboardDbContext>` and each data operation creates and disposes its own short-lived `DbContext`.
