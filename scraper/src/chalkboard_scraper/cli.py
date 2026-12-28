@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 import sys
 
-from .config import ALL_JOBS, NHL_JOBS, SUPPORTED_SPORTS, ScraperConfig
+from .config import ALL_JOBS, NBA_DEFAULT_JOBS, NHL_JOBS, SUPPORTED_SPORTS, ScraperConfig
 from .runner import run_loop
 
 
@@ -104,7 +104,7 @@ def parse_config(argv: list[str] | None = None) -> ScraperConfig:
     defaults = ScraperConfig.from_env_defaults()
     args = build_parser(defaults).parse_args(argv)
     sport = args.sport.lower()
-    default_jobs = NHL_JOBS if sport == "nhl" else ALL_JOBS
+    default_jobs = NHL_JOBS if sport == "nhl" else NBA_DEFAULT_JOBS
     jobs = default_jobs if "all" in args.jobs else tuple(dict.fromkeys(args.jobs))
     return ScraperConfig(
         sport=sport,
