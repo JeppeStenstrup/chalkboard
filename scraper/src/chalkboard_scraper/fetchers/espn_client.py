@@ -20,11 +20,51 @@ logger = logging.getLogger(__name__)
 ESPN_NBA_BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 ESPN_HEADERS = {
     "User-Agent": (
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     ),
-    "Accept": "application/json",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Referer": "https://www.espn.com/",
 }
+
+# Static mapping of canonical NBA 3-letter abbreviations to permanent ESPN team IDs.
+NBA_ABBR_TO_ESPN_ID: dict[str, str] = {
+    "ATL": "1",
+    "BOS": "2",
+    "NOP": "3",
+    "CHI": "4",
+    "CLE": "5",
+    "DAL": "6",
+    "DEN": "7",
+    "DET": "8",
+    "GSW": "9",
+    "HOU": "10",
+    "IND": "11",
+    "LAC": "12",
+    "LAL": "13",
+    "MIA": "14",
+    "MIL": "15",
+    "MIN": "16",
+    "BKN": "17",
+    "NYK": "18",
+    "ORL": "19",
+    "PHI": "20",
+    "PHX": "21",
+    "POR": "22",
+    "SAC": "23",
+    "SAS": "24",
+    "OKC": "25",
+    "UTA": "26",
+    "WAS": "27",
+    "TOR": "28",
+    "MEM": "29",
+    "CHA": "30",
+}
+
+_SESSION = requests.Session()
+_SESSION.headers.update(ESPN_HEADERS)
+_PROXY_FALLBACK_ACTIVE = False
 
 # ESPN uses shorter abbreviations for 6 NBA teams; map to canonical NBA 3-letter codes.
 ESPN_ABBR_TO_NBA: dict[str, str] = {
@@ -82,9 +122,20 @@ def espn_get_json(
     timeout: int,
     requester: RateLimitedRequester,
     label: str,
+    proxy: str | None = None,
 ) -> dict[str, Any]:
     def _fetch() -> dict[str, Any]:
-        resp = requests.get(url, headers=ESPN_HEADERS, timeout=timeout)
+        global _PROXY_FALLBACK_ACTIVE
+        proxies = {"http": proxy, "https": proxy} if (proxy and _PROXY_FALLBACK_ACTIVE) else None
+        resp = _SESSION.get(url, timeout=timeout, proxies=proxies)
+        if resp.status_code in (403, 429) and proxy and not _PROXY_FALLBACK_ACTIVE:
+            logger.warning(
+                "Direct ESPN request '%s' returned %d; falling back to configured proxy.",
+                label,
+                resp.status_code,
+            )
+            _PROXY_FALLBACK_ACTIVE = True
+            resp = _SESSION.get(url, timeout=timeout, proxies={"http": proxy, "https": proxy})
         resp.raise_for_status()
         return resp.json()
 
@@ -95,44 +146,20 @@ def fetch_espn_team_directory(
     config: ScraperConfig,
     requester: RateLimitedRequester,
 ) -> list[dict[str, Any]]:
-    """Return list of {espn_id, nba_team_id, abbreviation, display_name} for all 30 NBA teams."""
-    cache_path = config.output_dir / ".espn_teams.json"
-    if cache_path.exists():
-        try:
-            cached = json.loads(cache_path.read_text(encoding="utf-8"))
-            if isinstance(cached, list) and len(cached) >= 30:
-                return cached
-        except Exception:
-            pass
-
-    payload = espn_get_json(
-        f"{ESPN_NBA_BASE}/teams?limit=40",
-        config.timeout_seconds,
-        requester,
-        "ESPN.NBA.Teams",
-    )
+    """Return static directory of {espn_id, nba_team_id, abbreviation, display_name} for all 30 NBA teams."""
     entries: list[dict[str, Any]] = []
-    for sport in payload.get("sports") or []:
-        for league in sport.get("leagues") or []:
-            for wrapper in league.get("teams") or []:
-                team = wrapper.get("team") or {}
-                espn_id = str(team.get("id") or "").strip()
-                abbr = normalize_espn_abbr(team.get("abbreviation"))
-                nba_id = canonical_team_id(abbr)
-                if not espn_id or not nba_id:
-                    continue
-                entries.append(
-                    {
-                        "espn_id": espn_id,
-                        "nba_team_id": nba_id,
-                        "abbreviation": abbr,
-                        "display_name": str(team.get("displayName") or abbr),
-                    }
-                )
-
-    entries.sort(key=lambda e: e["abbreviation"])
-    if entries:
-        write_json_atomic(cache_path, entries)
+    for abbr, espn_id in sorted(NBA_ABBR_TO_ESPN_ID.items()):
+        team = _NBA_TEAMS_BY_ABBR.get(abbr)
+        if not team:
+            continue
+        entries.append(
+            {
+                "espn_id": espn_id,
+                "nba_team_id": int(team["id"]),
+                "abbreviation": abbr,
+                "display_name": str(team.get("full_name") or abbr),
+            }
+        )
     return entries
 
 
@@ -158,6 +185,7 @@ def get_or_fetch_game_summary(
             config.timeout_seconds,
             requester,
             f"ESPN.NBA.Summary({game_id})",
+            proxy=config.nba_proxy,
         )
     except Exception as exc:
         logger.warning("Failed to fetch ESPN summary for game %s: %s", game_id, exc)
