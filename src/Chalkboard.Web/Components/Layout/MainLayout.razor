@@ -137,11 +137,23 @@
                 </a>
                 @if (_isAdmin)
                 {
-                    <a class="cb-sidebar-commit"
-                       href="/admin"
-                       title="@($"Admin & Sync · {_buildInfo.CommitSha} ({_buildInfo.GitBranch})")">
-                        @_buildInfo.ShortCommitSha
-                    </a>
+                    @if (_buildInfo.CommitUrl is { } commitUrl)
+                    {
+                        <a class="cb-sidebar-commit"
+                           href="@commitUrl"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           title="@($"View commit {_buildInfo.CommitSha} on GitHub ({_buildInfo.GitBranch})")">
+                            @_buildInfo.ShortCommitSha
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="cb-sidebar-commit"
+                              title="@($"Local build ({_buildInfo.GitBranch})")">
+                            @_buildInfo.ShortCommitSha
+                        </span>
+                    }
                 }
             </div>
             @if (!_isAdmin)
