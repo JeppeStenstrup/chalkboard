@@ -131,7 +131,8 @@ public sealed record PredictionLedgerSummaryDto(
     int CorrectCount,
     int UpsetCount,
     double AccuracyPct,
-    IReadOnlyList<PredictionLedgerItemDto> Items);
+    IReadOnlyList<PredictionLedgerItemDto> Items,
+    int ScheduledLaterCount = 0);
 
 public sealed class TeamDnaService(
     IDbContextFactory<ChalkboardDbContext> dbFactory,
@@ -297,6 +298,99 @@ public sealed class TeamDnaService(
             summaries.OrderByDescending(s => s.AvgAxisDrift).ThenBy(s => s.TeamAbbreviation).ToList());
     }
 
+    public async Task<int> SyncNearTermPredictionsAsync(
+        SportKind sport,
+        int horizonDays = 2,
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var season = await ResolveLatestSeasonAsync(dbContext, sport, cancellationToken);
+        if (string.IsNullOrWhiteSpace(season))
+            return 0;
+
+        var nowUtc = DateTimeOffset.UtcNow;
+        var todayUtc = DateOnly.FromDateTime(nowUtc.UtcDateTime);
+        var startDate = todayUtc.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var endDate = todayUtc.AddDays(Math.Max(1, horizonDays)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var todayStr = todayUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var synced = 0;
+
+        if (sport == SportKind.Nba)
+        {
+            var upcoming = await dbContext.ScheduledGames
+                .AsNoTracking()
+                .Where(g => g.Season == season
+                            && g.GameStatus == 1
+                            && string.Compare(g.GameDate, startDate) >= 0
+                            && string.Compare(g.GameDate, endDate) <= 0)
+                .OrderBy(g => g.GameDate)
+                .ThenBy(g => g.GameId)
+                .ToListAsync(cancellationToken);
+
+            if (upcoming.Count > 0)
+            {
+                var (rawInputs, dnaByTeam) = await BuildNbaLeagueDnaAsync(dbContext, season, todayStr, cancellationToken);
+                foreach (var g in upcoming)
+                {
+                    var awayAbbr = g.AwayTeamAbbreviation.ToUpperInvariant();
+                    var homeAbbr = g.HomeTeamAbbreviation.ToUpperInvariant();
+                    if (!rawInputs.TryGetValue(awayAbbr, out var awayRaw) || !rawInputs.TryGetValue(homeAbbr, out var homeRaw)
+                        || !dnaByTeam.TryGetValue(awayAbbr, out var awayDna) || !dnaByTeam.TryGetValue(homeAbbr, out var homeDna))
+                        continue;
+
+                    var hasStarted = HasGameStarted(g.GameStatus, g.GameTimeUtc, g.GameDate, nowUtc, todayUtc);
+                    var clash = TeamDnaEngine.BuildNbaMatchupClash(awayRaw, homeRaw, awayDna, homeDna);
+                    await EnsurePredictionSnapshotSavedAsync(
+                        dbContext, SportKind.Nba, season, g.GameId, g.GameDate, awayAbbr, homeAbbr,
+                        clash, isLocked: hasStarted, cancellationToken);
+                    synced++;
+                }
+            }
+        }
+        else
+        {
+            var upcoming = await dbContext.NhlGames
+                .AsNoTracking()
+                .Where(g => g.Season == season
+                            && g.GameStatus == 1
+                            && string.Compare(g.GameDate, startDate) >= 0
+                            && string.Compare(g.GameDate, endDate) <= 0)
+                .OrderBy(g => g.GameDate)
+                .ThenBy(g => g.GameId)
+                .ToListAsync(cancellationToken);
+
+            if (upcoming.Count > 0)
+            {
+                var (rawInputs, dnaByTeam) = await BuildNhlLeagueDnaAsync(dbContext, season, todayStr, cancellationToken);
+                foreach (var g in upcoming)
+                {
+                    var awayAbbr = g.AwayTeamAbbreviation.ToUpperInvariant();
+                    var homeAbbr = g.HomeTeamAbbreviation.ToUpperInvariant();
+                    if (!rawInputs.TryGetValue(awayAbbr, out var awayRaw) || !rawInputs.TryGetValue(homeAbbr, out var homeRaw)
+                        || !dnaByTeam.TryGetValue(awayAbbr, out var awayDna) || !dnaByTeam.TryGetValue(homeAbbr, out var homeDna))
+                        continue;
+
+                    var hasStarted = HasGameStarted(g.GameStatus, g.GameTimeUtc, g.GameDate, nowUtc, todayUtc);
+                    var clash = TeamDnaEngine.BuildNhlMatchupClash(awayRaw, homeRaw, awayDna, homeDna);
+                    await EnsurePredictionSnapshotSavedAsync(
+                        dbContext, SportKind.Nhl, season, g.GameId, g.GameDate, awayAbbr, homeAbbr,
+                        clash, isLocked: hasStarted, cancellationToken);
+                    synced++;
+                }
+            }
+        }
+
+        // Reconcile and auto-grade any ungraded snapshots whose final scores are now in the DB.
+        var sportCode = sport.ToCode();
+        var ungraded = await dbContext.GamePredictionSnapshots
+            .Where(s => s.Sport == sportCode && !s.IsGraded)
+            .ToListAsync(cancellationToken);
+        await ReconcilePredictionSnapshotsAsync(dbContext, sport, ungraded, cancellationToken);
+
+        return synced;
+    }
+
     public async Task<Result<PredictionLedgerSummaryDto>> GetPredictionLedgerAsync(
         SportKind sport,
         string? season = null,
@@ -304,20 +398,33 @@ public sealed class TeamDnaService(
     {
         await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
         var sportCode = sport.ToCode();
-        var query = dbContext.GamePredictionSnapshots.Where(s => s.Sport == sportCode);
+        var baseQuery = dbContext.GamePredictionSnapshots.Where(s => s.Sport == sportCode);
         if (!string.IsNullOrWhiteSpace(season))
-            query = query.Where(s => s.Season == season);
+            baseQuery = baseQuery.Where(s => s.Season == season);
 
-        var rows = await query
+        var ungradedRows = await baseQuery
+            .Where(s => !s.IsGraded)
+            .OrderBy(s => s.GameDate)
+            .ThenBy(s => s.GameId)
+            .ToListAsync(cancellationToken);
+
+        await ReconcilePredictionSnapshotsAsync(dbContext, sport, ungradedRows, cancellationToken);
+
+        var gradedRows = await baseQuery
+            .Where(s => s.IsGraded)
             .OrderByDescending(s => s.GameDate)
             .ThenByDescending(s => s.CapturedUtc)
             .Take(100)
             .ToListAsync(cancellationToken);
 
-        await ReconcilePredictionSnapshotsAsync(dbContext, sport, rows, cancellationToken);
+        var stillUngraded = ungradedRows.Where(r => !r.IsGraded).ToList();
+        var combinedRows = stillUngraded
+            .Concat(gradedRows)
+            .GroupBy(r => r.GameId, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
 
-        var ungradedGameIds = rows
-            .Where(r => !r.IsGraded)
+        var ungradedGameIds = stillUngraded
             .Select(r => r.GameId)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -357,35 +464,20 @@ public sealed class TeamDnaService(
 
         var nowUtc = DateTimeOffset.UtcNow;
         var todayUtc = DateOnly.FromDateTime(nowUtc.UtcDateTime);
+        var todayStr = todayUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-        var items = rows.Select(r =>
+        var rawItems = combinedRows.Select(r =>
         {
             var hasStarted = r.IsGraded;
             if (!hasStarted)
             {
                 if (scheduleStateById.TryGetValue(r.GameId, out var sched))
                 {
-                    if (sched.GameStatus >= 2)
-                    {
-                        hasStarted = true;
-                    }
-                    else if (!string.IsNullOrWhiteSpace(sched.GameTimeUtc)
-                        && DateTimeOffset.TryParse(
-                            sched.GameTimeUtc,
-                            CultureInfo.InvariantCulture,
-                            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                            out var startUtc))
-                    {
-                        hasStarted = startUtc <= nowUtc;
-                    }
-                    else if (DateOnly.TryParseExact(r.GameDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
-                    {
-                        hasStarted = parsedDate < todayUtc;
-                    }
+                    hasStarted = HasGameStarted(sched.GameStatus, sched.GameTimeUtc, r.GameDate, nowUtc, todayUtc);
                 }
-                else if (DateOnly.TryParseExact(r.GameDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+                else
                 {
-                    hasStarted = parsedDate < todayUtc;
+                    hasStarted = HasGameStarted(1, null, r.GameDate, nowUtc, todayUtc);
                 }
             }
 
@@ -404,6 +496,51 @@ public sealed class TeamDnaService(
                 PredictionCorrect: r.PredictionCorrect,
                 WasUpset: r.WasUpset);
         }).ToList();
+        // Pending (started, awaiting final) -> Upcoming (soonest first) -> Graded (most recent first)
+        var items = rawItems
+            .Where(i => !i.IsGraded && i.HasStarted)
+            .OrderByDescending(i => i.GameDate, StringComparer.Ordinal)
+            .Concat(rawItems
+                .Where(i => !i.IsGraded && !i.HasStarted)
+                .OrderBy(i => i.GameDate, StringComparer.Ordinal))
+            .Concat(rawItems
+                .Where(i => i.IsGraded)
+                .OrderByDescending(i => i.GameDate, StringComparer.Ordinal))
+            .ToList();
+
+        var resolvedSeason = season
+            ?? combinedRows.FirstOrDefault()?.Season
+            ?? await ResolveLatestSeasonAsync(dbContext, sport, cancellationToken);
+
+        var ungradedIdSet = ungradedGameIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var scheduledLaterCount = 0;
+        if (!string.IsNullOrWhiteSpace(resolvedSeason))
+        {
+            if (sport == SportKind.Nba)
+            {
+                var futureIds = await dbContext.ScheduledGames
+                    .AsNoTracking()
+                    .Where(g => g.Season == resolvedSeason
+                                && g.GameStatus == 1
+                                && string.Compare(g.GameDate, todayStr) >= 0)
+                    .Select(g => g.GameId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+                scheduledLaterCount = futureIds.Count(id => !ungradedIdSet.Contains(id));
+            }
+            else
+            {
+                var futureIds = await dbContext.NhlGames
+                    .AsNoTracking()
+                    .Where(g => g.Season == resolvedSeason
+                                && g.GameStatus == 1
+                                && string.Compare(g.GameDate, todayStr) >= 0)
+                    .Select(g => g.GameId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+                scheduledLaterCount = futureIds.Count(id => !ungradedIdSet.Contains(id));
+            }
+        }
 
         var graded = items.Count(i => i.IsGraded);
         var correct = items.Count(i => i.PredictionCorrect == true);
@@ -412,13 +549,42 @@ public sealed class TeamDnaService(
 
         return Result.Success(new PredictionLedgerSummaryDto(
             Sport: sport,
-            Season: season ?? rows.FirstOrDefault()?.Season ?? string.Empty,
+            Season: resolvedSeason,
             TotalSnapshots: items.Count,
             GradedCount: graded,
             CorrectCount: correct,
             UpsetCount: upsets,
             AccuracyPct: acc,
-            Items: items));
+            Items: items,
+            ScheduledLaterCount: scheduledLaterCount));
+    }
+
+    private static bool HasGameStarted(
+        int gameStatus,
+        string? gameTimeUtc,
+        string gameDate,
+        DateTimeOffset nowUtc,
+        DateOnly todayUtc)
+    {
+        if (gameStatus >= 2)
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(gameTimeUtc)
+            && DateTimeOffset.TryParse(
+                gameTimeUtc,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var startUtc))
+        {
+            return startUtc <= nowUtc;
+        }
+
+        if (DateOnly.TryParseExact(gameDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+        {
+            return parsedDate < todayUtc;
+        }
+
+        return false;
     }
 
     private async Task ReconcilePredictionSnapshotsAsync(
@@ -640,7 +806,7 @@ public sealed class TeamDnaService(
             : (game?.HomeScore.HasValue == true && game?.AwayScore.HasValue == true);
         var isLive = sched?.GameStatus == 2 && !isCompleted;
 
-        await EnsurePredictionSnapshotSavedAsync(dbContext, SportKind.Nba, season, gameId, gameDate, awayAbbr, homeAbbr, clash, isCompleted, cancellationToken);
+        await EnsurePredictionSnapshotSavedAsync(dbContext, SportKind.Nba, season, gameId, gameDate, awayAbbr, homeAbbr, clash, isCompleted || isLive, cancellationToken);
 
         PostGameAutopsyDto? autopsy = null;
         if (isCompleted && game?.AwayScore is not null && game.HomeScore is not null)
@@ -701,7 +867,7 @@ public sealed class TeamDnaService(
             return null;
 
         var clash = TeamDnaEngine.BuildNbaMatchupClash(awayRaw, homeRaw, awayDna, homeDna);
-        await EnsurePredictionSnapshotSavedAsync(dbContext, SportKind.Nba, season, gameId, gameDate, awayAbbr, homeAbbr, clash, isCompleted, cancellationToken);
+        await EnsurePredictionSnapshotSavedAsync(dbContext, SportKind.Nba, season, gameId, gameDate, awayAbbr, homeAbbr, clash, isCompleted || isLive, cancellationToken);
 
         PostGameAutopsyDto? autopsy = null;
         if (isCompleted && awayScore.HasValue && homeScore.HasValue)
@@ -1088,7 +1254,7 @@ public sealed class TeamDnaService(
             var isCompleted = g.GameStatus == 3 || (g.AwayScore.HasValue && g.HomeScore.HasValue && string.Equals(g.StatusText, "Final", StringComparison.OrdinalIgnoreCase));
             var isLive = g.GameStatus == 2 && !isCompleted;
             var clash = TeamDnaEngine.BuildNhlMatchupClash(awayRaw, homeRaw, awayDna, homeDna);
-            await EnsurePredictionSnapshotSavedAsync(dbContext, SportKind.Nhl, season, g.GameId, g.GameDate, awayAbbr, homeAbbr, clash, isCompleted, cancellationToken);
+            await EnsurePredictionSnapshotSavedAsync(dbContext, SportKind.Nhl, season, g.GameId, g.GameDate, awayAbbr, homeAbbr, clash, isCompleted || isLive, cancellationToken);
 
             PostGameAutopsyDto? autopsy = null;
             if (isCompleted && g.AwayScore.HasValue && g.HomeScore.HasValue)
@@ -1155,7 +1321,7 @@ public sealed class TeamDnaService(
         var isCompleted = g.GameStatus == 3 || (g.AwayScore.HasValue && g.HomeScore.HasValue && string.Equals(g.StatusText, "Final", StringComparison.OrdinalIgnoreCase));
         var isLive = g.GameStatus == 2 && !isCompleted;
         var clash = TeamDnaEngine.BuildNhlMatchupClash(awayRaw, homeRaw, awayDna, homeDna);
-        await EnsurePredictionSnapshotSavedAsync(dbContext, SportKind.Nhl, season, g.GameId, g.GameDate, awayAbbr, homeAbbr, clash, isCompleted, cancellationToken);
+        await EnsurePredictionSnapshotSavedAsync(dbContext, SportKind.Nhl, season, g.GameId, g.GameDate, awayAbbr, homeAbbr, clash, isCompleted || isLive, cancellationToken);
 
         PostGameAutopsyDto? autopsy = null;
         if (isCompleted && g.AwayScore.HasValue && g.HomeScore.HasValue)
@@ -1506,15 +1672,15 @@ public sealed class TeamDnaService(
         string awayTeam,
         string homeTeam,
         MatchupDnaClashDto clash,
-        bool isCompleted,
+        bool isLocked,
         CancellationToken cancellationToken)
     {
         var sportCode = sport.ToCode();
         var existing = await dbContext.GamePredictionSnapshots
             .FirstOrDefaultAsync(s => s.Sport == sportCode && s.GameId == gameId, cancellationToken);
 
-        // Once a game is completed, NEVER overwrite an existing pre-game snapshot!
-        if (existing is not null && isCompleted)
+        // Once a game has started or completed, NEVER overwrite an existing pre-game snapshot!
+        if (existing is not null && isLocked)
             return;
 
         var pred = clash.Prediction;
@@ -1547,7 +1713,7 @@ public sealed class TeamDnaService(
             });
             await dbContext.SaveChangesAsync(cancellationToken);
         }
-        else if (!isCompleted && (DateTime.UtcNow - existing.CapturedUtc).TotalMinutes >= 30)
+        else if (!isLocked && (DateTime.UtcNow - existing.CapturedUtc).TotalMinutes >= 30)
         {
             // Refresh pre-game snapshot periodically before tipoff/puck-drop to capture late injury news
             existing.CapturedUtc = DateTime.UtcNow;
