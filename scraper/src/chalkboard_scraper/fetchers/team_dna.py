@@ -132,17 +132,14 @@ def fetch_team_dna_stats(
             "def_zones": {},
         }
 
-    summary_cache_dir = config.output_dir / ".espn_summaries"
-    fetched_new = 0
-    fetch_cap = config.max_games if config.max_games > 0 else len(games)
+    wanted = {abbr.upper() for abbr in config.teams}
 
     for game in games:
         game_id = game["game_id"]
-        cached_file = summary_cache_dir / f"{game_id}.json"
-        if not cached_file.exists():
-            if fetched_new >= fetch_cap:
-                continue
-            fetched_new += 1
+        home_abbr = str(game.get("home_team_abbreviation") or "").upper()
+        away_abbr = str(game.get("away_team_abbreviation") or "").upper()
+        if wanted and home_abbr not in wanted and away_abbr not in wanted:
+            continue
 
         summary = get_or_fetch_game_summary(game_id, config, requester, is_final=True)
         if summary is None:

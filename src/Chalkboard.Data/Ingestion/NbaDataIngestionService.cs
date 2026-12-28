@@ -234,6 +234,8 @@ public sealed class NbaDataIngestionService(
         if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Players", "Failed to read players."));
 
         var existing = await dbContext.Players.ToDictionaryAsync(p => p.PlayerId, cancellationToken);
+        var incomingIds = file.Players.Select(p => p.PlayerId).ToHashSet();
+
         foreach (var player in file.Players)
         {
             if (existing.TryGetValue(player.PlayerId, out var entity))
@@ -257,6 +259,18 @@ public sealed class NbaDataIngestionService(
                     FromYear = player.FromYear,
                     ToYear = player.ToYear
                 });
+            }
+        }
+
+        // On full-league roster syncs, deactivate stale player IDs (e.g. legacy stats.nba.com IDs).
+        if (file.Players.Count >= 100)
+        {
+            foreach (var entity in existing.Values)
+            {
+                if (entity.IsActive && !incomingIds.Contains(entity.PlayerId))
+                {
+                    entity.IsActive = false;
+                }
             }
         }
 
@@ -351,6 +365,30 @@ public sealed class NbaDataIngestionService(
     {
         var read = await ReadJsonAsync<GamesFile>(filePath, cancellationToken);
         if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Games", "Failed to read games."));
+
+        await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        if (file.Games.Count > 0)
+        {
+            var incomingIds = file.Games.Select(g => g.GameId).ToHashSet(StringComparer.Ordinal);
+            var staleIds = await dbContext.Games
+                .Where(g => g.Season == file.Season && g.SeasonType == file.SeasonType)
+                .Select(g => g.GameId)
+                .ToListAsync(cancellationToken);
+
+            staleIds = staleIds.Where(id => !incomingIds.Contains(id)).ToList();
+            if (staleIds.Count > 0)
+            {
+                await dbContext.PlayByPlayEvents
+                    .Where(e => staleIds.Contains(e.GameId))
+                    .ExecuteDeleteAsync(cancellationToken);
+
+                await dbContext.Games
+                    .Where(g => staleIds.Contains(g.GameId))
+                    .ExecuteDeleteAsync(cancellationToken);
+            }
+        }
+
         var existing = await dbContext.Games.ToDictionaryAsync(g => g.GameId, cancellationToken);
 
         foreach (var game in file.Games)
@@ -386,6 +424,7 @@ public sealed class NbaDataIngestionService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
         return Result.Success(file.Games.Count);
     }
 

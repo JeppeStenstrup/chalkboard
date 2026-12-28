@@ -77,9 +77,7 @@ def fetch_player_stats(
         games = load_cached_schedule_games(config)
 
     bio_by_id = _load_player_bio(config)
-    summary_cache_dir = config.output_dir / ".espn_summaries"
-    fetched_new = 0
-    fetch_cap = config.max_games if config.max_games > 0 else len(games)
+    wanted = {abbr.upper() for abbr in config.teams}
 
     game_logs: list[dict[str, Any]] = []
     # Track clutch scoring per player across games from PBP.
@@ -87,18 +85,15 @@ def fetch_player_stats(
 
     for game in games:
         game_id = game["game_id"]
-        cached_file = summary_cache_dir / f"{game_id}.json"
-        if not cached_file.exists():
-            if fetched_new >= fetch_cap:
-                continue
-            fetched_new += 1
+        home_abbr = str(game.get("home_team_abbreviation") or "").upper()
+        away_abbr = str(game.get("away_team_abbreviation") or "").upper()
+        if wanted and home_abbr not in wanted and away_abbr not in wanted:
+            continue
 
         summary = get_or_fetch_game_summary(game_id, config, requester, is_final=True)
         if summary is None:
             continue
 
-        home_abbr = str(game.get("home_team_abbreviation") or "").upper()
-        away_abbr = str(game.get("away_team_abbreviation") or "").upper()
         home_score = game.get("home_score")
         away_score = game.get("away_score")
         game_date = str(game.get("game_date") or "")
@@ -366,7 +361,7 @@ def fetch_player_stats(
         {
             "season": config.season,
             "season_type": config.season_type,
-            "game_logs": game_logs,
+            "logs": game_logs,
         },
     )
     manifest.record_file("player_game_logs", logs_path, len(game_logs), digest, size)
