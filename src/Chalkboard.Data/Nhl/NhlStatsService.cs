@@ -32,7 +32,7 @@ public sealed record NhlTeamHubDto(
     NhlAssistWebDto? SeasonAssistWeb,
     IReadOnlyList<NhlPlayerConsistencyRowDto> SkaterConsistency);
 
-public sealed class NhlStatsService(ChalkboardDbContext dbContext)
+public sealed class NhlStatsService(IDbContextFactory<ChalkboardDbContext> dbFactory)
 {
     public async Task<Result<IReadOnlyList<NhlTeamRowDto>>> QueryTeamStatsAsync(
         string? conference = null,
@@ -42,6 +42,7 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
         bool desc = true,
         CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
         var teams = await dbContext.NhlTeams.AsNoTracking().ToListAsync(ct);
         var games = await dbContext.NhlGames.AsNoTracking()
             .Where(g => g.GameStatus == 3)
@@ -111,6 +112,7 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
 
     public async Task<Result<NhlTeamHubDto>> GetTeamHubAsync(string teamAbbr, CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
         var abbr = teamAbbr.Trim().ToUpperInvariant();
         var teams = await dbContext.NhlTeams.AsNoTracking().ToListAsync(ct);
         var team = teams.FirstOrDefault(t => string.Equals(t.Abbreviation, abbr, StringComparison.OrdinalIgnoreCase));
@@ -224,6 +226,7 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
             bool desc = true,
             CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
         var bioMap = (await dbContext.NhlPlayers.AsNoTracking().ToListAsync(ct))
             .ToDictionary(p => p.PlayerId);
 
@@ -316,6 +319,7 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
 
     public async Task<Result<NhlLeagueSpatialSummaryDto>> GetLeagueSpatialSummaryAsync(string season, CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
         var games = await dbContext.NhlGames.AsNoTracking()
             .Where(g => string.IsNullOrEmpty(season) || g.Season == season)
             .Select(g => new { g.GameId, g.HomeTeamAbbreviation, g.AwayTeamAbbreviation })
@@ -356,9 +360,10 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
         var favAtk = NhlSpatialEngine.BuildRinkClash(favoriteTeam, opponentTeam, favSp, oppSp);
         var oppAtk = NhlSpatialEngine.BuildRinkClash(opponentTeam, favoriteTeam, oppSp, favSp);
 
-        var periodWave = await BuildPeriodWaveAsync(season, favoriteTeam, opponentTeam, ct);
-        var favRipples = await BuildInjuryRipplesAsync(season, favoriteTeam, ct);
-        var oppRipples = await BuildInjuryRipplesAsync(season, opponentTeam, ct);
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+        var periodWave = await BuildPeriodWaveAsync(dbContext, season, favoriteTeam, opponentTeam, ct);
+        var favRipples = await BuildInjuryRipplesAsync(dbContext, season, favoriteTeam, ct);
+        var oppRipples = await BuildInjuryRipplesAsync(dbContext, season, opponentTeam, ct);
 
         var summary = favAtk is not null && oppAtk is not null
             ? $"Rink Clash: {favoriteTeam} ({favAtk.ExpectedGoalsEdgePer100Shots:+0.0;-0.0} vs lg/100) vs {opponentTeam} ({oppAtk.ExpectedGoalsEdgePer100Shots:+0.0;-0.0})"
@@ -369,7 +374,8 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
             periodWave, favRipples, oppRipples, summary));
     }
 
-    private async Task<NhlMatchupPeriodWaveDto?> BuildPeriodWaveAsync(
+    private static async Task<NhlMatchupPeriodWaveDto?> BuildPeriodWaveAsync(
+        ChalkboardDbContext dbContext,
         string season,
         string favoriteTeam,
         string opponentTeam,
@@ -417,7 +423,8 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
         return new NhlMatchupPeriodWaveDto(favoriteTeam, opponentTeam, periods, summary);
     }
 
-    private async Task<IReadOnlyList<NhlInjuryRippleDto>> BuildInjuryRipplesAsync(
+    private static async Task<IReadOnlyList<NhlInjuryRippleDto>> BuildInjuryRipplesAsync(
+        ChalkboardDbContext dbContext,
         string season,
         string teamAbbr,
         CancellationToken ct)
@@ -471,6 +478,7 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
     public async Task<Result<(string Season, IReadOnlyList<NhlSkaterSeasonDto> Skaters, IReadOnlyList<NhlGoalieSeasonDto> Goalies, IReadOnlyList<NhlSkaterGameLogDto> SkaterLogs, IReadOnlyList<NhlGoalieGameLogDto> GoalieLogs)>>
         GetFunStatsDataAsync(CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
         var season = await dbContext.NhlGames.AsNoTracking()
             .OrderByDescending(g => g.Season).Select(g => g.Season).FirstOrDefaultAsync(ct) ?? string.Empty;
 
@@ -497,6 +505,7 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
 
     public async Task<Result<IReadOnlyList<NhlShotProfileEntityOption>>> GetShotProfileEntitiesAsync(CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
         var teams = await dbContext.NhlTeams.AsNoTracking().OrderBy(t => t.FullName).ToListAsync(ct);
         var list = teams.Select(t => new NhlShotProfileEntityOption(
             $"team:{t.Abbreviation}", "Team", $"{t.FullName} ({t.Abbreviation})", t.Abbreviation, null)).ToList();
@@ -518,6 +527,7 @@ public sealed class NhlStatsService(ChalkboardDbContext dbContext)
         NhlShotProfileEntityOption entity,
         CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
         var q = dbContext.NhlShots.AsNoTracking().AsQueryable();
         q = entity.PlayerId.HasValue
             ? q.Where(s => s.PlayerId == entity.PlayerId.Value)
