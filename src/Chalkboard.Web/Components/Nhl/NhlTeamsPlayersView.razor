@@ -1,8 +1,9 @@
+@using Chalkboard.Application.Features.Nhl.Teams
 @using Chalkboard.Core.Nba
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data
 @using Chalkboard.Data.Nhl
-@inject NhlStatsService NhlStatsService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
 
@@ -36,6 +37,11 @@
         </div>
     </Actions>
 </CbPageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <CbCallout Variant="CbVariant.Danger">@_error</CbCallout>
+}
 
 @if (_mode == "teams")
 {
@@ -366,9 +372,11 @@ else
     private bool _teamSortDesc = true;
 
     private IReadOnlyList<NhlTeamRowDto> _teamRows = [];
+    private NhlTeamsSummaryMetrics _teamSummary = new(0, "—", "—", "—");
     private IReadOnlyList<Chalkboard.Data.Entities.NhlTeamEntity> _allTeamOptions = [];
     private NhlLeagueSpatialSummaryDto? _spatial;
     private NhlTeamHubDto? _teamHub;
+    private string? _error;
 
     private string _playerRole = "skaters";
     private string _skaterView = "traditional";
@@ -401,16 +409,16 @@ else
 
     private IReadOnlyList<CbSummaryItem> TeamSummaryItems => Preferences.HasFavoriteNhlTeam
         ? [
-            new("Teams Shown", _teamRows.Count.ToString(), "of 32 NHL teams", CbVariant.Primary),
-            new("Avg GF/G", _teamRows.Count > 0 ? _teamRows.Average(r => r.GoalsForPerGame).ToString("0.00") : "—", "goals per game", CbVariant.Default),
-            new("Avg PP%", _teamRows.Any(r => r.Team.PowerPlayPct.HasValue) ? _teamRows.Where(r => r.Team.PowerPlayPct.HasValue).Average(r => r.Team.PowerPlayPct!.Value).ToString("0.0") + "%" : "—", "power play", CbVariant.Success),
+            new("Teams Shown", _teamSummary.TeamsShown.ToString(), "of 32 NHL teams", CbVariant.Primary),
+            new("Avg GF/G", _teamSummary.AvgGoalsForPerGame, "goals per game", CbVariant.Default),
+            new("Avg PP%", _teamSummary.AvgPowerPlayPct, "power play", CbVariant.Success),
             new("Favorite", Preferences.DefaultNhlTeamAbbreviation!, Preferences.FavoriteNhlTeamFullName ?? Preferences.DefaultNhlTeamAbbreviation!, CbVariant.Warning)
           ]
         : [
-            new("Teams Shown", _teamRows.Count.ToString(), "of 32 NHL teams", CbVariant.Primary),
-            new("Avg GF/G", _teamRows.Count > 0 ? _teamRows.Average(r => r.GoalsForPerGame).ToString("0.00") : "—", "goals per game", CbVariant.Default),
-            new("Avg PP%", _teamRows.Any(r => r.Team.PowerPlayPct.HasValue) ? _teamRows.Where(r => r.Team.PowerPlayPct.HasValue).Average(r => r.Team.PowerPlayPct!.Value).ToString("0.0") + "%" : "—", "power play", CbVariant.Success),
-            new("Avg PK%", _teamRows.Any(r => r.Team.PenaltyKillPct.HasValue) ? _teamRows.Where(r => r.Team.PenaltyKillPct.HasValue).Average(r => r.Team.PenaltyKillPct!.Value).ToString("0.0") + "%" : "—", "penalty kill", CbVariant.Info)
+            new("Teams Shown", _teamSummary.TeamsShown.ToString(), "of 32 NHL teams", CbVariant.Primary),
+            new("Avg GF/G", _teamSummary.AvgGoalsForPerGame, "goals per game", CbVariant.Default),
+            new("Avg PP%", _teamSummary.AvgPowerPlayPct, "power play", CbVariant.Success),
+            new("Avg PK%", _teamSummary.AvgPenaltyKillPct, "penalty kill", CbVariant.Info)
           ];
 
     private bool _initialized;
@@ -418,18 +426,26 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if ((await NhlStatsService.QueryTeamStatsAsync()).TryGetValue(out var rows))
-            _allTeamOptions = rows.Select(r => r.Team).ToList();
-
         ApplySlug(InitialTeamSlug);
         _lastInitialTeamSlug = InitialTeamSlug;
         _initialized = true;
 
-        await QueryTeamsAsync();
-        var spRes = await NhlStatsService.GetLeagueSpatialSummaryAsync("");
-        if (spRes.TryGetValue(out var sp)) _spatial = sp;
-
-        await QueryPlayersAsync();
+        await Mediator.Send(new GetNhlTeamsInitQuery(
+                _selectedTeam, _conference, _division, _teamSearch, _teamSortBy, _teamSortDesc,
+                _playerSearch, _minGp, _minToi, _rules, _skaterSortBy, _skaterSortDesc))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _error = null;
+                    _allTeamOptions = vm.AllTeamOptions;
+                    _teamRows = vm.TeamRows;
+                    _teamSummary = vm.Summary;
+                    _spatial = vm.Spatial;
+                    _teamHub = vm.TeamHub;
+                    _skaters = vm.Skaters;
+                    _goalies = vm.Goalies;
+                },
+                onFailure: err => _error = err.Description);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -464,44 +480,45 @@ else
         }
     }
 
-    private async Task QueryTeamsAsync()
-    {
-        var res = await NhlStatsService.QueryTeamStatsAsync(_conference, _division, _teamSearch, _teamSortBy, _teamSortDesc);
-        if (res.TryGetValue(out var rows)) _teamRows = rows;
-    }
+    private Task QueryTeamsAsync() =>
+        Mediator.Send(new GetNhlTeamsTableQuery(_conference, _division, _teamSearch, _teamSortBy, _teamSortDesc))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _error = null;
+                    _teamRows = vm.TeamRows;
+                    _teamSummary = vm.Summary;
+                },
+                onFailure: err => _error = err.Description);
 
-    private async Task QueryPlayersAsync()
-    {
-        if (!string.IsNullOrWhiteSpace(_selectedTeam))
-        {
-            var hubRes = await NhlStatsService.GetTeamHubAsync(_selectedTeam);
-            _teamHub = hubRes.TryGetValue(out var h) ? h : null;
-        }
-        else
-        {
-            _teamHub = null;
-        }
-
-        var res = await NhlStatsService.GetSeasonPlayerStatsAsync(_selectedTeam, _playerSearch, _minGp, _minToi, _rules, _skaterSortBy, _skaterSortDesc);
-        if (res.TryGetValue(out var d))
-        {
-            _skaters = d.Skaters;
-            _goalies = d.Goalies;
-        }
-    }
+    private Task QueryPlayersAsync() =>
+        Mediator.Send(new GetNhlPlayersTableQuery(_selectedTeam, _playerSearch, _minGp, _minToi, _rules, _skaterSortBy, _skaterSortDesc))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _error = null;
+                    _teamHub = vm.TeamHub;
+                    _skaters = vm.Skaters;
+                    _goalies = vm.Goalies;
+                },
+                onFailure: err => _error = err.Description);
 
     private async Task SelectTeamsModeAsync()
     {
         _mode = "teams";
+        _lastInitialTeamSlug = null;
         Navigation.NavigateTo("/teams", replace: true);
         await QueryTeamsAsync();
     }
 
     private async Task OpenTeamHubAsync(string abbr)
     {
+        var slug = abbr.Trim().ToLowerInvariant();
         _mode = "players";
-        _selectedTeam = abbr.ToUpperInvariant();
-        Navigation.NavigateTo($"/teams/{abbr.ToLowerInvariant()}", replace: true);
+        _selectedTeam = slug.ToUpperInvariant();
+        _limit = 50;
+        _lastInitialTeamSlug = slug;
+        Navigation.NavigateTo($"/teams/{slug}", replace: true);
         await QueryPlayersAsync();
     }
 
@@ -509,6 +526,8 @@ else
     {
         _mode = "players";
         _selectedTeam = null;
+        _limit = 50;
+        _lastInitialTeamSlug = "all";
         Navigation.NavigateTo("/teams/all", replace: true);
         await QueryPlayersAsync();
     }
@@ -534,7 +553,11 @@ else
     private async Task OnTeamFilterChangedAsync(ChangeEventArgs e)
     {
         var v = e.Value?.ToString();
-        _selectedTeam = string.IsNullOrWhiteSpace(v) ? null : v;
+        _selectedTeam = string.IsNullOrWhiteSpace(v) ? null : v.Trim().ToUpperInvariant();
+        _limit = 50;
+        var slug = string.IsNullOrWhiteSpace(_selectedTeam) ? "all" : _selectedTeam.ToLowerInvariant();
+        _lastInitialTeamSlug = slug;
+        Navigation.NavigateTo($"/teams/{slug}", replace: true);
         await QueryPlayersAsync();
     }
 
