@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Chalkboard.Core.Common;
+using Chalkboard.Data.Dna;
 using Chalkboard.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -10,6 +11,7 @@ namespace Chalkboard.Data.Ingestion;
 public sealed class NhlDataIngestionService(
     IDbContextFactory<ChalkboardDbContext> dbFactory,
     IngestionOptions options,
+    TeamDnaService teamDnaService,
     ILogger<NhlDataIngestionService> logger)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -152,6 +154,20 @@ public sealed class NhlDataIngestionService(
                 ingestedCount++;
                 totalRecords += upserted;
             }
+        }
+
+        try
+        {
+            var synced = await teamDnaService.SyncNearTermPredictionsAsync(
+                SportKind.Nhl, horizonDays: 2, cancellationToken: cancellationToken);
+            if (synced > 0)
+            {
+                logger.LogInformation("Auto-synced {Count} near-term NHL pre-game prediction snapshots.", synced);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Post-ingest NHL near-term prediction snapshot sync failed.");
         }
 
         stopwatch.Stop();
