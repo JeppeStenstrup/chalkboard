@@ -149,6 +149,7 @@ app.MapGet("/api/admin/status", async (HttpContext ctx, IngestionOptions opts, I
 });
 app.MapAuthEndpoints();
 app.MapChangelogEndpoints();
+app.MapGuestPreferencesEndpoints();
 app.MapStatsExportEndpoints();
 
 app.MapStaticAssets();

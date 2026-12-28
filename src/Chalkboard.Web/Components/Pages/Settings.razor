@@ -1,5 +1,4 @@
 @page "/settings"
-@attribute [Authorize]
 @using Chalkboard.Application.Features.Settings
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
@@ -29,6 +28,10 @@
         {
             <CbBadge Variant="CbVariant.Success">Auto-saved</CbBadge>
         }
+        else
+        {
+            <CbBadge Variant="CbVariant.Info">Saved in this browser</CbBadge>
+        }
         @if (SportState.CanAccessNhl)
         {
             <CbBadge Variant="CbVariant.Primary">Sport: @Preferences.FavoriteSport.DisplayName()</CbBadge>
@@ -46,12 +49,33 @@
 
 @if (_currentUserId is null)
 {
-    <CbCallout Variant="CbVariant.Info" Title="Sign in to save personal favorites">
-        You are browsing with default preferences.
-        <a href="/login?returnUrl=%2Fsettings">Sign in</a> or
-        <a href="/register?returnUrl=%2Fsettings">create an account</a>
-        to save your own favorite team, players, and timezone.
-    </CbCallout>
+    <div class="cb-guest-save-bar">
+        <div class="cb-guest-save-copy">
+            <strong>Guest mode — no account required.</strong>
+            <span>Customize your preferences below and click <strong>Save to Browser</strong>. <a href="/login?returnUrl=%2Fsettings">Sign in</a> anytime to sync across devices.</span>
+        </div>
+        <div class="cb-guest-save-actions">
+            <form method="post" action="/preferences/guest" class="cb-inline-form">
+                <input type="hidden" name="favoriteSport" value="@_favoriteSport" />
+                <input type="hidden" name="favoriteTeam" value="@_selectedTeam" />
+                <input type="hidden" name="favoriteNhlTeam" value="@_selectedNhlTeam" />
+                <input type="hidden" name="use24HourClock" value="@(_use24HourClock ? "true" : "false")" />
+                <input type="hidden" name="timeZoneId" value="@_selectedTimeZoneId" />
+                <input type="hidden" name="tonightSlateLayout" value="@_tonightSlateLayout" />
+                <input type="hidden" name="theme" value="@_theme" />
+                <input type="hidden" name="favoritePlayerIds" value="@string.Join(",", _selectedPlayerIds)" />
+                <input type="hidden" name="favoriteNhlPlayerIds" value="@string.Join(",", _selectedNhlPlayerIds)" />
+                <input type="hidden" name="returnUrl" value="/settings" />
+                <button type="submit" class="ec-btn ec-btn-primary ec-btn-sm">
+                    @(_guestDirty ? "Save Changes to Browser" : "Save to Browser")
+                </button>
+            </form>
+            <form method="post" action="/preferences/guest/reset" class="cb-inline-form">
+                <input type="hidden" name="returnUrl" value="/settings" />
+                <button type="submit" class="ec-btn ec-btn-neutral ec-btn-sm">Reset</button>
+            </form>
+        </div>
+    </div>
 }
 
 @if (_errorMessage is not null)
@@ -81,23 +105,20 @@
                                            Description="@($"Choose which sport opens by default when you launch {AppIdentity.Name}.")"
                                            Options="@SportOptions"
                                            Value="@_favoriteSport.ToString()"
-                                           ValueChanged="OnFavoriteSportChangedAsync"
-                                           Disabled="@(_currentUserId is null)" />
+                                           ValueChanged="OnFavoriteSportChangedAsync" />
                     }
 
                     <CbSegmentedSelect Label="Theme"
                                        Description="Switches immediately across all views."
                                        Options="@ThemeOptions"
                                        Value="@_theme.ToString()"
-                                       ValueChanged="OnThemeChangedAsync"
-                                       Disabled="@(_currentUserId is null)" />
+                                       ValueChanged="OnThemeChangedAsync" />
 
                     <CbSegmentedSelect Label="Games Layout"
                                        Description="Choose how tonight's slate is ordered on the Games page."
                                        Options="@LayoutOptions"
                                        Value="@_tonightSlateLayout.ToString()"
-                                       ValueChanged="OnLayoutChangedAsync"
-                                       Disabled="@(_currentUserId is null)" />
+                                       ValueChanged="OnLayoutChangedAsync" />
                 </div>
             </CbCardBody>
         </CbCard>
@@ -110,14 +131,12 @@
                                        Description="@($"Current time preview: {GameTimeFormatter.FormatPreviewNow(_selectedTimeZoneId, _use24HourClock)}")"
                                        Options="@ClockOptions"
                                        Value="@(_use24HourClock ? "24" : "12")"
-                                       ValueChanged="OnClockFormatChangedAsync"
-                                       Disabled="@(_currentUserId is null)" />
+                                       ValueChanged="OnClockFormatChangedAsync" />
 
                     <label class="cb-settings-field">
                         <span>Timezone</span>
                         <select class="ec-select"
                                 value="@_selectedTimeZoneId"
-                                disabled="@(_currentUserId is null)"
                                 @onchange="OnTimeZoneChangedAsync">
                             @foreach (var tz in GameTimeFormatter.CommonTimeZones)
                             {
@@ -161,7 +180,6 @@
                         }
                         <select class="ec-select"
                                 value="@_selectedTeam"
-                                disabled="@(_currentUserId is null)"
                                 @onchange="OnNbaTeamChangedAsync">
                             <option value="">None</option>
                             @foreach (var team in _teams)
@@ -210,7 +228,6 @@
                         var isStarred = _selectedPlayerIds.Contains(player.PlayerId);
                         <button type="button"
                                 class="cb-player-pick-row @(isStarred ? "is-starred" : "")"
-                                disabled="@(_currentUserId is null)"
                                 @onclick="@(() => TogglePlayerAsync(player.PlayerId))">
                             <span class="cb-star">@(isStarred ? "★" : "☆")</span>
                             <span class="cb-pick-name">@player.PlayerName</span>
@@ -239,7 +256,6 @@
                         }
                         <select class="ec-select"
                                 value="@_selectedNhlTeam"
-                                disabled="@(_currentUserId is null)"
                                 @onchange="OnNhlTeamChangedAsync">
                             <option value="">None</option>
                             @if (_nhlTeams.Count == 0 && !string.IsNullOrWhiteSpace(_selectedNhlTeam))
@@ -295,7 +311,6 @@
                         var isStarred = _selectedNhlPlayerIds.Contains(player.PlayerId);
                         <button type="button"
                                 class="cb-player-pick-row @(isStarred ? "is-starred" : "")"
-                                disabled="@(_currentUserId is null)"
                                 @onclick="@(() => ToggleNhlPlayerAsync(player.PlayerId))">
                             <span class="cb-star">@(isStarred ? "★" : "☆")</span>
                             <span class="cb-pick-name">@player.PlayerName</span>
@@ -362,6 +377,7 @@
     private string _playerSearch = string.Empty;
     private string _nhlPlayerSearch = string.Empty;
     private bool _isSaving;
+    private bool _guestDirty;
 
     private int? _currentUserId;
     private bool _isAdmin;
@@ -494,6 +510,10 @@
                     });
             _isSaving = false;
         }
+        else
+        {
+            ApplyGuestInMemory($"Theme preview set to {mode.DisplayName()} mode. Click Save to Browser to persist.");
+        }
     }
 
     private async Task OnLayoutChangedAsync(string? value)
@@ -556,7 +576,10 @@
     private async Task SaveAllAsync(string toastMessage)
     {
         if (_currentUserId is null)
+        {
+            ApplyGuestInMemory($"{toastMessage} Click Save to Browser to persist.");
             return;
+        }
 
         _isSaving = true;
         _errorMessage = null;
@@ -583,5 +606,33 @@
                     Toast.ShowError(err.Description);
                 });
         _isSaving = false;
+    }
+
+    private void ApplyGuestInMemory(string toastMessage)
+    {
+        _guestDirty = true;
+        var resolvedSport = SportState.CanAccessNhl ? _favoriteSport : SportKind.Nba;
+        Preferences.FavoriteSport = resolvedSport;
+        Preferences.DefaultTeamAbbreviation = string.IsNullOrWhiteSpace(_selectedTeam) ? null : _selectedTeam;
+        var nbaTeam = _teams.FirstOrDefault(t => string.Equals(t.Abbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase));
+        Preferences.FavoriteTeamNickname = nbaTeam?.Nickname ?? Preferences.DefaultTeamAbbreviation;
+        Preferences.FavoriteTeamFullName = nbaTeam?.FullName ?? Preferences.DefaultTeamAbbreviation;
+        Preferences.FavoritePlayerIds = new HashSet<int>(_selectedPlayerIds);
+
+        Preferences.DefaultNhlTeamAbbreviation = string.IsNullOrWhiteSpace(_selectedNhlTeam) ? null : _selectedNhlTeam;
+        var nhlTeam = _nhlTeams.FirstOrDefault(t => string.Equals(t.Abbreviation, _selectedNhlTeam, StringComparison.OrdinalIgnoreCase));
+        Preferences.FavoriteNhlTeamNickname = nhlTeam?.Nickname ?? Preferences.DefaultNhlTeamAbbreviation;
+        Preferences.FavoriteNhlTeamFullName = nhlTeam?.FullName ?? Preferences.DefaultNhlTeamAbbreviation;
+        Preferences.FavoriteNhlPlayerIds = new HashSet<int>(_selectedNhlPlayerIds);
+
+        Preferences.Use24HourClock = _use24HourClock;
+        Preferences.TimeZoneId = _selectedTimeZoneId;
+        Preferences.TonightSlateLayout = _tonightSlateLayout;
+        Preferences.Theme = _theme;
+        Preferences.NotifyChanged();
+
+        SportState.SetSport(resolvedSport);
+        ThemeState.SetTheme(_theme);
+        Toast.ShowInfo(toastMessage);
     }
 }

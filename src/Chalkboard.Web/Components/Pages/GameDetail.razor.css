@@ -622,3 +622,23 @@
         justify-content: flex-start;
     }
 }
+
+.gdetail-model-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--ec-text, #0f172a);
+    background: var(--ec-bg-canvas, #f8fafc);
+    border: 1px solid var(--ec-border-subtle, #e2e8f0);
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.gdetail-model-pill:hover {
+    border-color: var(--ec-accent, #2563eb);
+    color: var(--ec-accent, #2563eb);
+}

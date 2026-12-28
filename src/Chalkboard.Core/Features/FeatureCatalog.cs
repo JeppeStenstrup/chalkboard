@@ -71,8 +71,8 @@ public static class FeatureCatalog
     public static IReadOnlyList<FeatureGroupDefinition> Groups { get; } =
     [
         new(FeatureKeys.GroupSports, "Sports", "Control which leagues are visible to normal users.", 0),
-        new(FeatureKeys.GroupDaily, "Daily", "Daily slate, matchup previews, and game-day prep.", 1),
-        new(FeatureKeys.GroupAnalytics, "Analytics", "Team, player, DNA evolution, shot charts, fun stats, play types, and film study.", 2),
+        new(FeatureKeys.GroupDaily, "Games", "Daily slate, matchup previews, and game-day prep.", 1),
+        new(FeatureKeys.GroupAnalytics, "Intelligence", "Team DNA, audited prediction ledger, shot charts, fun stats, and film study.", 2),
         new(FeatureKeys.GroupStudy, "Study", "Interactive Playbook Sandbox and spaced-repetition Play Quizzes.", 3)
     ];
 
@@ -91,8 +91,8 @@ public static class FeatureCatalog
         new(FeatureKeys.AnalyticsPlayTypes, FeatureKeys.GroupAnalytics, "Play-Types / Shot Profile", "NBA Synergy play-type pairing and NHL strength & shot-profile explorer.", "/play-types", 6),
         new(FeatureKeys.AnalyticsFilmStudy, FeatureKeys.GroupAnalytics, "Film Study & Replays", "Play-by-play breakdown, possession tagging, and goal replays.", "/film-study", 7),
 
-        new(FeatureKeys.StudyPlaybook, FeatureKeys.GroupStudy, "Playbook Sandbox", "Interactive half-court play diagrams and coverage toggles.", "/playbook", 1, NbaOnly: true),
-        new(FeatureKeys.StudyQuizzes, FeatureKeys.GroupStudy, "Play Quizzes", "Spaced-repetition play recognition and read quizzes.", "/quizzes", 2, NbaOnly: true)
+        new(FeatureKeys.StudyPlaybook, FeatureKeys.GroupStudy, "Playbook Sandbox", "Interactive half-court play diagrams and coverage toggles.", "/playbook", 1, NbaOnly: true, DefaultEnabled: false),
+        new(FeatureKeys.StudyQuizzes, FeatureKeys.GroupStudy, "Play Quizzes", "Spaced-repetition play recognition and read quizzes.", "/quizzes", 2, NbaOnly: true, DefaultEnabled: false)
     ];
 
     private static readonly Dictionary<string, FeatureGroupDefinition> GroupsByKey =
