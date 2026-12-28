@@ -415,21 +415,36 @@ else
 
     private bool _initialized;
     private string? _lastInitialTeamSlug;
+    private bool _isQuerying;
+    private bool _pendingTeamsQuery;
+    private bool _pendingPlayersQuery;
 
     protected override async Task OnInitializedAsync()
     {
-        if ((await NhlStatsService.QueryTeamStatsAsync()).TryGetValue(out var rows))
-            _allTeamOptions = rows.Select(r => r.Team).ToList();
-
         ApplySlug(InitialTeamSlug);
         _lastInitialTeamSlug = InitialTeamSlug;
-        _initialized = true;
 
-        await QueryTeamsAsync();
-        var spRes = await NhlStatsService.GetLeagueSpatialSummaryAsync("");
-        if (spRes.TryGetValue(out var sp)) _spatial = sp;
+        _isQuerying = true;
+        try
+        {
+            if ((await NhlStatsService.QueryTeamStatsAsync()).TryGetValue(out var rows))
+                _allTeamOptions = rows.Select(r => r.Team).ToList();
 
-        await QueryPlayersAsync();
+            var teamRes = await NhlStatsService.QueryTeamStatsAsync(_conference, _division, _teamSearch, _teamSortBy, _teamSortDesc);
+            if (teamRes.TryGetValue(out var teamRows)) _teamRows = teamRows;
+
+            var spRes = await NhlStatsService.GetLeagueSpatialSummaryAsync("");
+            if (spRes.TryGetValue(out var sp)) _spatial = sp;
+
+            await ExecutePlayersQueryAsync();
+        }
+        finally
+        {
+            _isQuerying = false;
+            _initialized = true;
+        }
+
+        await FlushPendingQueriesAsync();
     }
 
     protected override async Task OnParametersSetAsync()
@@ -466,11 +481,56 @@ else
 
     private async Task QueryTeamsAsync()
     {
-        var res = await NhlStatsService.QueryTeamStatsAsync(_conference, _division, _teamSearch, _teamSortBy, _teamSortDesc);
-        if (res.TryGetValue(out var rows)) _teamRows = rows;
+        if (_isQuerying)
+        {
+            _pendingTeamsQuery = true;
+            return;
+        }
+
+        _isQuerying = true;
+        try
+        {
+            do
+            {
+                _pendingTeamsQuery = false;
+                var res = await NhlStatsService.QueryTeamStatsAsync(_conference, _division, _teamSearch, _teamSortBy, _teamSortDesc);
+                if (res.TryGetValue(out var rows)) _teamRows = rows;
+            } while (_pendingTeamsQuery);
+        }
+        finally
+        {
+            _isQuerying = false;
+        }
+
+        await FlushPendingQueriesAsync();
     }
 
     private async Task QueryPlayersAsync()
+    {
+        if (_isQuerying)
+        {
+            _pendingPlayersQuery = true;
+            return;
+        }
+
+        _isQuerying = true;
+        try
+        {
+            do
+            {
+                _pendingPlayersQuery = false;
+                await ExecutePlayersQueryAsync();
+            } while (_pendingPlayersQuery);
+        }
+        finally
+        {
+            _isQuerying = false;
+        }
+
+        await FlushPendingQueriesAsync();
+    }
+
+    private async Task ExecutePlayersQueryAsync()
     {
         if (!string.IsNullOrWhiteSpace(_selectedTeam))
         {
@@ -490,18 +550,36 @@ else
         }
     }
 
+    private async Task FlushPendingQueriesAsync()
+    {
+        if (_pendingTeamsQuery)
+        {
+            _pendingTeamsQuery = false;
+            await QueryTeamsAsync();
+        }
+        else if (_pendingPlayersQuery)
+        {
+            _pendingPlayersQuery = false;
+            await QueryPlayersAsync();
+        }
+    }
+
     private async Task SelectTeamsModeAsync()
     {
         _mode = "teams";
+        _lastInitialTeamSlug = null;
         Navigation.NavigateTo("/teams", replace: true);
         await QueryTeamsAsync();
     }
 
     private async Task OpenTeamHubAsync(string abbr)
     {
+        var slug = abbr.Trim().ToLowerInvariant();
         _mode = "players";
-        _selectedTeam = abbr.ToUpperInvariant();
-        Navigation.NavigateTo($"/teams/{abbr.ToLowerInvariant()}", replace: true);
+        _selectedTeam = slug.ToUpperInvariant();
+        _limit = 50;
+        _lastInitialTeamSlug = slug;
+        Navigation.NavigateTo($"/teams/{slug}", replace: true);
         await QueryPlayersAsync();
     }
 
@@ -509,6 +587,8 @@ else
     {
         _mode = "players";
         _selectedTeam = null;
+        _limit = 50;
+        _lastInitialTeamSlug = "all";
         Navigation.NavigateTo("/teams/all", replace: true);
         await QueryPlayersAsync();
     }
@@ -534,7 +614,11 @@ else
     private async Task OnTeamFilterChangedAsync(ChangeEventArgs e)
     {
         var v = e.Value?.ToString();
-        _selectedTeam = string.IsNullOrWhiteSpace(v) ? null : v;
+        _selectedTeam = string.IsNullOrWhiteSpace(v) ? null : v.Trim().ToUpperInvariant();
+        _limit = 50;
+        var slug = string.IsNullOrWhiteSpace(_selectedTeam) ? "all" : _selectedTeam.ToLowerInvariant();
+        _lastInitialTeamSlug = slug;
+        Navigation.NavigateTo($"/teams/{slug}", replace: true);
         await QueryPlayersAsync();
     }
 
