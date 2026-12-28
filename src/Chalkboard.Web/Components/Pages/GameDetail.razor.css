@@ -369,9 +369,9 @@
 }
 
 .cb-team-chip.is-nyk {
-    background: var(--ec-primary-subtle, #eef2ff);
-    color: var(--ec-primary, #4f46e5);
-    border-color: var(--ec-primary-border, #c7d2fe);
+    background: var(--ec-favorite-subtle);
+    color: var(--ec-favorite);
+    border-color: var(--ec-favorite-border);
 }
 
 .cb-key-players-grid {

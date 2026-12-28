@@ -1,0 +1,20 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+<div class="ec-tab-bar @Class" role="tablist" aria-label="@AriaLabel" style="@Style" @attributes="AdditionalAttributes">
+    @foreach (var item in Items)
+    {
+        var isActive = string.Equals(ActiveKey, item.Key, StringComparison.OrdinalIgnoreCase);
+        <button type="button"
+                role="tab"
+                aria-selected="@isActive"
+                class="ec-tab-item @(isActive ? "is-active" : "")"
+                @onclick="() => SelectAsync(item.Key)">
+            <span>@item.Label</span>
+            @if (!string.IsNullOrWhiteSpace(item.Meta))
+            {
+                <span class="ec-tab-meta">@item.Meta</span>
+            }
+        </button>
+    }
+</div>

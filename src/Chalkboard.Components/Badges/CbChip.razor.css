@@ -1,0 +1,65 @@
+.ec-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.26rem 0.65rem;
+    border-radius: var(--ec-radius-full);
+    border: 1px solid var(--ec-border-strong);
+    background: var(--ec-surface-2);
+    color: var(--ec-text-secondary);
+    font-family: inherit;
+    font-size: var(--ec-font-size-xs);
+    font-weight: var(--ec-font-weight-semibold);
+    line-height: 1.3;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color var(--ec-transition), background-color var(--ec-transition), color var(--ec-transition);
+}
+
+.ec-chip:hover {
+    border-color: var(--ec-primary);
+    color: var(--ec-primary);
+}
+
+.ec-chip.is-selected {
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
+}
+
+.ec-chip.is-highlighted {
+    background: var(--ec-favorite-subtle);
+    border-color: var(--ec-favorite-border);
+    color: var(--ec-favorite);
+}
+
+.ec-chip.is-highlighted:hover {
+    border-color: var(--ec-favorite);
+    color: var(--ec-favorite);
+}
+
+.ec-chip-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.ec-chip-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.ec-chip-dismiss {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: inherit;
+    opacity: 0.72;
+    font-size: 0.95rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 0.1rem;
+}
+
+.ec-chip-dismiss:hover {
+    opacity: 1;
+}

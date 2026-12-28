@@ -1,73 +1,84 @@
+/* ==========================================================================
+   Weakside — Arena Signal Design System Tokens (Light & Dark)
+   ========================================================================== */
+
 :root,
 [data-theme="light"] {
     color-scheme: light;
 
     /* Surfaces */
-    --ec-bg-canvas: #f8fafc;
+    --ec-bg-canvas: #f6f8fc;
     --ec-bg-surface: #ffffff;
     --ec-surface: #ffffff;
     --ec-surface-1: #ffffff;
-    --ec-surface-2: #f8fafc;
-    --ec-surface-subtle: #f1f5f9;
-    --ec-bg-subtle: #f1f5f9;
-    --ec-bg-hover: #f8fafc;
-    --ec-bg-active: #eef2ff;
+    --ec-surface-2: #eef3f9;
+    --ec-surface-subtle: #e8eef6;
+    --ec-bg-subtle: #e8eef6;
+    --ec-bg-hover: #f1f5fb;
+    --ec-bg-active: #eff6ff;
 
     /* Sidebar & Topbar */
     --ec-sidebar-bg: #ffffff;
-    --ec-sidebar-hover: #f1f5f9;
-    --ec-sidebar-active: #eef2ff;
-    --ec-sidebar-active-text: #4f46e5;
-    --ec-sidebar-text: #475569;
+    --ec-sidebar-hover: #eef3f9;
+    --ec-sidebar-active: #eff6ff;
+    --ec-sidebar-active-text: #1d4ed8;
+    --ec-sidebar-text: #334155;
     --ec-sidebar-muted: #64748b;
-    --ec-sidebar-border: #e2e8f0;
+    --ec-sidebar-border: #dce4ef;
 
     --ec-navbar-bg: #ffffff;
-    --ec-navbar-border: #e2e8f0;
+    --ec-navbar-border: #dce4ef;
 
     /* Borders */
-    --ec-border: #e2e8f0;
-    --ec-border-strong: #cbd5e1;
-    --ec-border-subtle: #f1f5f9;
+    --ec-border: #dce4ef;
+    --ec-border-strong: #c3d0e2;
+    --ec-border-subtle: #edf2f8;
 
     /* Inputs */
     --ec-input-bg: #ffffff;
-    --ec-input-border: #cbd5e1;
+    --ec-input-border: #c3d0e2;
     --ec-input-border-hover: #94a3b8;
 
     /* Text */
     --ec-text-primary: #0f172a;
     --ec-text: #0f172a;
-    --ec-text-secondary: #475569;
+    --ec-text-secondary: #334155;
     --ec-text-muted: #64748b;
     --ec-text-inverse: #ffffff;
 
-    /* Brand Accent (Indigo) */
-    --ec-primary: #4f46e5;
-    --ec-accent: #2563eb;
-    --ec-primary-hover: #4338ca;
-    --ec-primary-subtle: #eef2ff;
-    --ec-primary-border: #c7d2fe;
-    --ec-primary-ring: rgba(79, 70, 229, 0.18);
-    --ec-brand-gradient: linear-gradient(135deg, #4f46e5, #7c3aed);
+    /* Brand Accent (Arena Signal Cobalt) */
+    --ec-primary: #1d4ed8;
+    --ec-accent: #0284c7;
+    --ec-primary-hover: #1e40af;
+    --ec-primary-subtle: #eff6ff;
+    --ec-primary-border: #bfdbfe;
+    --ec-primary-ring: rgba(29, 78, 216, 0.18);
+    --ec-brand-gradient: linear-gradient(135deg, #2563eb, #1e40af);
 
-    /* Interactive & Data-Viz Semantic Tokens */
+    /* Favorite & Data-Viz Semantic Tokens */
+    --ec-favorite: #d97706;
+    --ec-favorite-subtle: #fffbeb;
+    --ec-favorite-border: #fcd34d;
+    --ec-viz-away: #475569;
+    --ec-viz-home: #1d4ed8;
+
+    /* Interactive & Semantic Helpers */
     --ec-active-bg: #0f172a;
     --ec-active-border: #0f172a;
     --ec-active-text: #f8fafc;
-    --ec-link-hover: #006bb6;
+    --ec-link-hover: #1e40af;
     --ec-pos-text: #15803d;
     --ec-neg-text: #b91c1c;
     --ec-info-text: #0369a1;
-    --ec-accent-subtle: #eff6ff;
-    --ec-accent-text: #1d4ed8;
-    --ec-accent-border: #bfdbfe;
+    --ec-accent-subtle: #f0f9ff;
+    --ec-accent-text: #0369a1;
+    --ec-accent-border: #bae6fd;
     --ec-purple-subtle: #ede9fe;
     --ec-purple-text: #5b21b6;
-    --ec-track-bg: #e2e8f0;
-    --ec-bar-trail: #cbd5e1;
+    --ec-track-bg: #dce4ef;
+    --ec-bar-trail: #c3d0e2;
 
-    /* Semantic Colors */
+    /* Semantic Status Colors */
     --ec-info: #0284c7;
     --ec-info-subtle: #f0f9ff;
     --ec-info-border: #bae6fd;
@@ -88,101 +99,117 @@
     --ec-danger-border: #fecaca;
 
     --ec-neutral: #475569;
-    --ec-neutral-subtle: #f1f5f9;
-    --ec-neutral-border: #e2e8f0;
+    --ec-neutral-subtle: #eef3f9;
+    --ec-neutral-border: #dce4ef;
 
     /* Overlays & Code Preview */
     --ec-backdrop: rgba(15, 23, 42, 0.42);
-    --ec-code-bg: #0f172a;
-    --ec-code-header-bg: #1e293b;
-    --ec-code-border: #334155;
-    --ec-code-text: #f8fafc;
-    --ec-code-muted: #94a3b8;
-    --ec-code-accent: #93c5fd;
+    --ec-code-bg: #0c1220;
+    --ec-code-header-bg: #162033;
+    --ec-code-border: #223049;
+    --ec-code-text: #f4f7fb;
+    --ec-code-muted: #8a9bb5;
+    --ec-code-accent: #60a5fa;
 }
 
 [data-theme="dark"] {
     color-scheme: dark;
 
-    --ec-bg-canvas: #0b0f19;
-    --ec-bg-surface: #111827;
-    --ec-surface: #111827;
-    --ec-surface-1: #111827;
-    --ec-surface-2: #161f33;
-    --ec-surface-subtle: #1e293b;
-    --ec-bg-subtle: #1e293b;
-    --ec-bg-hover: #182234;
-    --ec-bg-active: rgba(99, 102, 241, 0.14);
+    /* Surfaces (Midnight Navy) */
+    --ec-bg-canvas: #080d18;
+    --ec-bg-surface: #101726;
+    --ec-surface: #101726;
+    --ec-surface-1: #101726;
+    --ec-surface-2: #162033;
+    --ec-surface-subtle: #1c283e;
+    --ec-bg-subtle: #1c283e;
+    --ec-bg-hover: #172236;
+    --ec-bg-active: rgba(59, 130, 246, 0.16);
 
-    --ec-sidebar-bg: #0f1523;
-    --ec-sidebar-hover: #1e293b;
-    --ec-sidebar-active: rgba(99, 102, 241, 0.16);
-    --ec-sidebar-active-text: #818cf8;
+    /* Sidebar & Topbar */
+    --ec-sidebar-bg: #0c1220;
+    --ec-sidebar-hover: #172236;
+    --ec-sidebar-active: rgba(59, 130, 246, 0.16);
+    --ec-sidebar-active-text: #60a5fa;
     --ec-sidebar-text: #cbd5e1;
-    --ec-sidebar-muted: #94a3b8;
-    --ec-sidebar-border: #1f2937;
+    --ec-sidebar-muted: #8a9bb5;
+    --ec-sidebar-border: #1c283e;
 
-    --ec-navbar-bg: #111827;
-    --ec-navbar-border: #1f2937;
+    --ec-navbar-bg: #101726;
+    --ec-navbar-border: #1c283e;
 
-    --ec-border: #1f2937;
-    --ec-border-strong: #334155;
-    --ec-border-subtle: #182030;
+    /* Borders */
+    --ec-border: #223049;
+    --ec-border-strong: #334566;
+    --ec-border-subtle: #172133;
 
-    --ec-input-bg: #0f1523;
-    --ec-input-border: #334155;
-    --ec-input-border-hover: #475569;
+    /* Inputs */
+    --ec-input-bg: #0c1220;
+    --ec-input-border: #334566;
+    --ec-input-border-hover: #4a6189;
 
-    --ec-text-primary: #f8fafc;
-    --ec-text: #f8fafc;
+    /* Text */
+    --ec-text-primary: #f4f7fb;
+    --ec-text: #f4f7fb;
     --ec-text-secondary: #cbd5e1;
-    --ec-text-muted: #94a3b8;
+    --ec-text-muted: #8a9bb5;
     --ec-text-inverse: #ffffff;
 
-    --ec-primary: #6366f1;
-    --ec-accent: #60a5fa;
-    --ec-primary-hover: #818cf8;
-    --ec-primary-subtle: rgba(99, 102, 241, 0.15);
-    --ec-primary-border: rgba(99, 102, 241, 0.35);
-    --ec-primary-ring: rgba(99, 102, 241, 0.3);
+    /* Brand Accent (Electric Cobalt) */
+    --ec-primary: #3b82f6;
+    --ec-accent: #38bdf8;
+    --ec-primary-hover: #60a5fa;
+    --ec-primary-subtle: rgba(59, 130, 246, 0.16);
+    --ec-primary-border: rgba(59, 130, 246, 0.38);
+    --ec-primary-ring: rgba(59, 130, 246, 0.30);
+    --ec-brand-gradient: linear-gradient(135deg, #3b82f6, #1d4ed8);
 
-    --ec-active-bg: #6366f1;
-    --ec-active-border: #6366f1;
+    /* Favorite (Signal Amber) & Data-Viz Semantic Tokens */
+    --ec-favorite: #f59e0b;
+    --ec-favorite-subtle: rgba(245, 158, 11, 0.14);
+    --ec-favorite-border: rgba(245, 158, 11, 0.42);
+    --ec-viz-away: #94a3b8;
+    --ec-viz-home: #3b82f6;
+
+    /* Interactive & Semantic Helpers */
+    --ec-active-bg: #3b82f6;
+    --ec-active-border: #3b82f6;
     --ec-active-text: #ffffff;
     --ec-link-hover: #60a5fa;
     --ec-pos-text: #4ade80;
     --ec-neg-text: #f87171;
     --ec-info-text: #38bdf8;
-    --ec-accent-subtle: rgba(59, 130, 246, 0.16);
-    --ec-accent-text: #93c5fd;
-    --ec-accent-border: rgba(59, 130, 246, 0.38);
+    --ec-accent-subtle: rgba(56, 189, 248, 0.15);
+    --ec-accent-text: #7dd3fc;
+    --ec-accent-border: rgba(56, 189, 248, 0.36);
     --ec-purple-subtle: rgba(139, 92, 246, 0.18);
     --ec-purple-text: #c4b5fd;
-    --ec-track-bg: #1e293b;
-    --ec-bar-trail: #334155;
+    --ec-track-bg: #1c283e;
+    --ec-bar-trail: #334566;
 
+    /* Semantic Status Colors */
     --ec-info: #38bdf8;
-    --ec-info-subtle: rgba(56, 189, 248, 0.12);
-    --ec-info-border: rgba(56, 189, 248, 0.3);
+    --ec-info-subtle: rgba(56, 189, 248, 0.13);
+    --ec-info-border: rgba(56, 189, 248, 0.32);
 
-    --ec-success: #34d399;
-    --ec-success-hover: #10b981;
-    --ec-success-subtle: rgba(16, 185, 129, 0.12);
-    --ec-success-border: rgba(16, 185, 129, 0.3);
+    --ec-success: #22c55e;
+    --ec-success-hover: #16a34a;
+    --ec-success-subtle: rgba(34, 197, 94, 0.13);
+    --ec-success-border: rgba(34, 197, 94, 0.32);
 
     --ec-warning: #fbbf24;
     --ec-warning-text: #fbbf24;
-    --ec-warning-subtle: rgba(245, 158, 11, 0.12);
-    --ec-warning-border: rgba(245, 158, 11, 0.3);
+    --ec-warning-subtle: rgba(245, 158, 11, 0.13);
+    --ec-warning-border: rgba(245, 158, 11, 0.32);
 
     --ec-danger: #f87171;
     --ec-danger-hover: #ef4444;
-    --ec-danger-subtle: rgba(239, 68, 68, 0.12);
-    --ec-danger-border: rgba(239, 68, 68, 0.3);
+    --ec-danger-subtle: rgba(239, 68, 68, 0.13);
+    --ec-danger-border: rgba(239, 68, 68, 0.34);
 
     --ec-neutral: #cbd5e1;
-    --ec-neutral-subtle: #1e293b;
-    --ec-neutral-border: #334155;
+    --ec-neutral-subtle: #1c283e;
+    --ec-neutral-border: #334566;
 
-    --ec-backdrop: rgba(2, 6, 23, 0.65);
+    --ec-backdrop: rgba(2, 6, 23, 0.68);
 }

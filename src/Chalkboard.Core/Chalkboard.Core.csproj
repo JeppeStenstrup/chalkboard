@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\releases\*.md" Exclude="..\..\releases\README.md" LogicalName="Chalkboard.Core.releases.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

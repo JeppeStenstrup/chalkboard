@@ -23,6 +23,10 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.web
+      args:
+        COMMIT_SHA: ${COMMIT_SHA:-unknown}
+        GIT_BRANCH: ${GIT_BRANCH:-main}
+        BUILD_TIMESTAMP_UTC: ${BUILD_TIMESTAMP_UTC:-}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -53,6 +57,10 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.worker
+      args:
+        COMMIT_SHA: ${COMMIT_SHA:-unknown}
+        GIT_BRANCH: ${GIT_BRANCH:-main}
+        BUILD_TIMESTAMP_UTC: ${BUILD_TIMESTAMP_UTC:-}
     restart: unless-stopped
     depends_on:
       postgres:

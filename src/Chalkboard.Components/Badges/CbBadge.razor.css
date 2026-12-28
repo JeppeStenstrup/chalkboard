@@ -11,6 +11,11 @@
     white-space: nowrap;
 }
 
+.ec-badge-sm {
+    padding: 0.1rem 0.45rem;
+    font-size: 0.7rem;
+}
+
 .ec-badge-primary { background: var(--ec-primary-subtle); color: var(--ec-primary); border-color: var(--ec-primary-border); }
 .ec-badge-info { background: var(--ec-info-subtle); color: var(--ec-info); border-color: var(--ec-info-border); }
 .ec-badge-success { background: var(--ec-success-subtle); color: var(--ec-success); border-color: var(--ec-success-border); }

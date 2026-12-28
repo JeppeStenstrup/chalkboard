@@ -1,0 +1,220 @@
+name: Roll Up Release Notes
+
+on:
+  push:
+    branches:
+      - 'rc/*'
+      - 'patch/*'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  rollup:
+    name: Roll Up Fragments & Update Release Overview PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Roll up unreleased fragments into target release file
+        id: rollup
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, sys
+          from datetime import datetime, timezone
+
+          branch = os.environ["BRANCH_NAME"]
+          rc_match = re.match(r"^rc/(\d{4}\.(?:0[1-9]|1[0-2]))$", branch)
+          patch_match = re.match(r"^patch/(\d{4}\.(?:0[1-9]|1[0-2])\.[1-9]\d*)$", branch)
+
+          if rc_match:
+              target_version = f"{rc_match.group(1)}.1"
+          elif patch_match:
+              target_version = patch_match.group(1)
+          else:
+              print(f"Branch '{branch}' does not match rc/YYYY.0M or patch/YYYY.0M.P; skipping.")
+              sys.exit(0)
+
+          release_path = f"releases/{target_version}.md"
+          fragment_paths = sorted(glob.glob("releases/unreleased/*.md"))
+
+          section_order = ["New", "Improved", "Fixed", "Admin"]
+          sections = {s: [] for s in section_order}
+          today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+          meta = {
+              "version": target_version,
+              "date": today,
+              "title": f"Release v{target_version}",
+              "summary": f"Updates and improvements in v{target_version}.",
+              "stage": "Beta",
+          }
+
+          def parse_md(path):
+              with open(path, "r", encoding="utf-8") as f:
+                  lines = f.read().replace("\r\n", "\n").split("\n")
+              idx = 0
+              while idx < len(lines) and not lines[idx].strip():
+                  idx += 1
+              parsed_meta = {}
+              if idx < len(lines) and lines[idx].strip() == "---":
+                  idx += 1
+                  while idx < len(lines) and lines[idx].strip() != "---":
+                      if ":" in lines[idx]:
+                          k, v = lines[idx].split(":", 1)
+                          parsed_meta[k.strip().lower()] = v.strip()
+                      idx += 1
+                  if idx < len(lines) and lines[idx].strip() == "---":
+                      idx += 1
+              return parsed_meta, lines[idx:]
+
+          if os.path.exists(release_path):
+              existing_meta, existing_body = parse_md(release_path)
+              for k in ("version", "date", "title", "summary", "stage"):
+                  if k in existing_meta:
+                      meta[k] = existing_meta[k]
+              meta["version"] = target_version
+
+              current = None
+              for raw in existing_body:
+                  line = raw.strip()
+                  if line.startswith("## "):
+                      heading = line[3:].strip()
+                      if heading in sections:
+                          current = heading
+                  elif line.startswith("- ") and current:
+                      sections[current].append(line)
+
+          consumed = []
+          for fpath in fragment_paths:
+              fmeta, fbody = parse_md(fpath)
+              kind = fmeta.get("kind", "new").lower()
+              audience = fmeta.get("audience", "user").lower()
+
+              if audience == "admin":
+                  target_section = "Admin"
+              else:
+                  target_section = {
+                      "new": "New",
+                      "improved": "Improved",
+                      "fixed": "Fixed",
+                  }.get(kind, "New")
+
+              for raw in fbody:
+                  line = raw.strip()
+                  if not line:
+                      continue
+                  bullet = line if line.startswith("- ") else f"- {line}"
+                  if bullet not in sections[target_section]:
+                      sections[target_section].append(bullet)
+
+              consumed.append(fpath)
+
+          if consumed:
+              meta["date"] = today
+              out_lines = [
+                  "---",
+                  f"version: {meta['version']}",
+                  f"date: {meta['date']}",
+                  f"title: {meta['title']}",
+                  f"summary: {meta['summary']}",
+              ]
+              if meta.get("stage"):
+                  out_lines.append(f"stage: {meta['stage']}")
+              out_lines.append("---")
+              out_lines.append("")
+
+              for sec in section_order:
+                  if sections[sec]:
+                      out_lines.append(f"## {sec}")
+                      out_lines.extend(sections[sec])
+                      out_lines.append("")
+
+              with open(release_path, "w", encoding="utf-8") as out:
+                  out.write("\n".join(out_lines).rstrip() + "\n")
+
+              with open("VERSION", "w", encoding="utf-8") as vf:
+                  vf.write(target_version + "\n")
+
+              for fpath in consumed:
+                  os.remove(fpath)
+
+          # Render live release overview body for the release PR
+          overview = [
+              "<!-- release-overview:start -->",
+              f"## Release v{target_version}: {meta['title']}",
+              "",
+              meta["summary"],
+              "",
+          ]
+          for sec in ("New", "Improved", "Fixed"):
+              if sections[sec]:
+                  overview.append(f"### {sec}")
+                  overview.extend(sections[sec])
+                  overview.append("")
+          if sections["Admin"]:
+              overview.append("<details>")
+              overview.append("<summary>Technical and Admin Notes</summary>")
+              overview.append("")
+              overview.extend(sections["Admin"])
+              overview.append("")
+              overview.append("</details>")
+              overview.append("")
+          overview.append("<!-- release-overview:end -->")
+
+          with open("release-overview.md", "w", encoding="utf-8") as ov:
+              ov.write("\n".join(overview).strip() + "\n")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
+              gh_out.write(f"target_version={target_version}\n")
+              gh_out.write(f"release_title={meta['title']}\n")
+              gh_out.write(f"has_release_file={'true' if os.path.exists(release_path) else 'false'}\n")
+              gh_out.write(f"rolled_count={len(consumed)}\n")
+
+          print(f"Target version: {target_version}, rolled {len(consumed)} fragment(s).")
+          PY
+
+      - name: Commit rolled-up release notes
+        if: steps.rollup.outputs.rolled_count != '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION releases/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): roll up notes into ${{ steps.rollup.outputs.target_version }}"
+            git push
+          fi
+
+      - name: Create or update draft Release Overview PR
+        if: steps.rollup.outputs.has_release_file == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          TARGET_VERSION: ${{ steps.rollup.outputs.target_version }}
+          RELEASE_TITLE: ${{ steps.rollup.outputs.release_title }}
+        run: |
+          EXISTING_PR=$(gh pr list --head "$BRANCH_NAME" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$EXISTING_PR" ]; then
+            gh pr create \
+              --draft \
+              --base main \
+              --head "$BRANCH_NAME" \
+              --title "release: v${TARGET_VERSION} (${RELEASE_TITLE})" \
+              --body-file release-overview.md
+          else
+            export CURRENT_BODY
+            CURRENT_BODY=$(gh pr view "$EXISTING_PR" --json body --jq '.body')
+            if echo "$CURRENT_BODY" | grep -q '<!-- release-overview:start -->'; then
+              python3 -c 'import os, re; nb = open("release-overview.md", encoding="utf-8").read().strip(); open("updated-pr-body.md", "w", encoding="utf-8").write(re.sub(r"<!-- release-overview:start -->.*?<!-- release-overview:end -->", lambda _: nb, os.environ["CURRENT_BODY"], flags=re.DOTALL))'
+              gh pr edit "$EXISTING_PR" --body-file updated-pr-body.md
+            else
+              printf '%s\n\n%s\n' "$CURRENT_BODY" "$(cat release-overview.md)" > updated-pr-body.md
+              gh pr edit "$EXISTING_PR" --body-file updated-pr-body.md
+            fi
+          fi

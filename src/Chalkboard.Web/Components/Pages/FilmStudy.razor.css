@@ -339,7 +339,7 @@
 }
 
 .cb-game-pill.is-nyk {
-    border-left: 3px solid #f58426;
+    border-left: 3px solid var(--ec-favorite);
 }
 
 .cb-game-pill.active {

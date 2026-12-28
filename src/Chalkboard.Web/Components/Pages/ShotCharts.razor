@@ -15,7 +15,7 @@
 }
 else
 {
-<PageTitle>NBA Shot Charts — Chalkboard</PageTitle>
+<PageTitle>@AppIdentity.FormatPageTitle("NBA Shot Charts")</PageTitle>
 
 <CbPageHeader Title="NBA Shot Charts"
               Subtitle="Explore real scraped NBA shot locations overlaid on the regulation half-court.">
@@ -29,7 +29,7 @@ else
         <CbButton Variant="@(_theme == CourtTheme.Chalkboard ? CbVariant.Primary : CbVariant.Default)"
                   Size="CbSize.Sm"
                   OnClick="@ToggleTheme">
-            @(_theme == CourtTheme.Chalkboard ? "Chalkboard" : "Hardwood")
+            @(_theme == CourtTheme.Chalkboard ? "Slate" : "Hardwood")
         </CbButton>
     </Actions>
 </CbPageHeader>

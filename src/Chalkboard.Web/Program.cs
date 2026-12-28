@@ -83,7 +83,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient(LogoEndpoints.HttpClientName, client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (X11; Linux x86_64) Chalkboard/1.0");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd($"Mozilla/5.0 (X11; Linux x86_64) {AppIdentity.Name}/{AppIdentity.GetBuildInfo().Version}");
 });
 
 builder.Services.AddScoped<CbToastService>();
@@ -150,6 +150,7 @@ app.MapGet("/api/admin/status", async (HttpContext ctx, IngestionOptions opts, I
     return await mediator.Send(new GetAdminObservabilityStatusQuery(), ct).ToHttpResultAsync();
 });
 app.MapAuthEndpoints();
+app.MapChangelogEndpoints();
 app.MapStatsExportEndpoints();
 app.MapLogoEndpoints();
 

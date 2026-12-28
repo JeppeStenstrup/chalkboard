@@ -1,7 +1,12 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
-COPY Directory.Build.props Directory.Packages.props Chalkboard.slnx ./
+ARG COMMIT_SHA=unknown
+ARG GIT_BRANCH=main
+ARG BUILD_TIMESTAMP_UTC=
+
+COPY Directory.Build.props Directory.Packages.props Chalkboard.slnx VERSION ./
+COPY releases/ releases/
 COPY src/Chalkboard.Core/Chalkboard.Core.csproj src/Chalkboard.Core/
 COPY src/Chalkboard.ServiceDefaults/Chalkboard.ServiceDefaults.csproj src/Chalkboard.ServiceDefaults/
 COPY src/Chalkboard.Data/Chalkboard.Data.csproj src/Chalkboard.Data/
@@ -10,7 +15,10 @@ COPY src/Chalkboard.Worker/Chalkboard.Worker.csproj src/Chalkboard.Worker/
 RUN dotnet restore src/Chalkboard.Worker/Chalkboard.Worker.csproj
 
 COPY src/ src/
-RUN dotnet publish src/Chalkboard.Worker/Chalkboard.Worker.csproj -c Release -o /app/publish --no-restore
+RUN dotnet publish src/Chalkboard.Worker/Chalkboard.Worker.csproj -c Release -o /app/publish --no-restore \
+    -p:CommitSha=${COMMIT_SHA} \
+    -p:GitBranch=${GIT_BRANCH} \
+    -p:BuildTimestampUtc=${BUILD_TIMESTAMP_UTC}
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app

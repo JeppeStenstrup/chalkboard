@@ -9,7 +9,7 @@
 @inject IMediator Mediator
 @inject NavigationManager Navigation
 
-<PageTitle>Play Recognition Quizzes — Chalkboard</PageTitle>
+<PageTitle>@AppIdentity.FormatPageTitle("Play Recognition Quizzes")</PageTitle>
 
 <CbPageHeader Title="Play Recognition Quizzes"
               Subtitle="Test your recognition on animated actions, live passing reads, and pick-and-roll defensive coverages.">
@@ -98,7 +98,7 @@ else
                             <CbButton Variant="@(_theme == CourtTheme.Chalkboard ? CbVariant.Primary : CbVariant.Default)"
                                       Size="CbSize.Sm"
                                       OnClick="@ToggleTheme">
-                                @(_theme == CourtTheme.Chalkboard ? "Chalkboard" : "Hardwood")
+                                @(_theme == CourtTheme.Chalkboard ? "Slate" : "Hardwood")
                             </CbButton>
                         </div>
                     </Actions>

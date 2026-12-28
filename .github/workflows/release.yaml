@@ -1,0 +1,111 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create GitHub Release from releases/*.md
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build release notes from releases/<version>.md
+        id: notes
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+
+          tag = os.environ["TAG_NAME"]
+          tag_version = tag[1:] if tag.startswith("v") else tag
+
+          with open("VERSION", "r", encoding="utf-8") as f:
+              file_version = f.read().strip()
+
+          if tag_version != file_version:
+              sys.exit(f"Tag version '{tag_version}' does not match VERSION '{file_version}'")
+
+          release_path = f"releases/{tag_version}.md"
+          if not os.path.exists(release_path):
+              sys.exit(f"Missing release notes file: {release_path}")
+
+          with open(release_path, "r", encoding="utf-8") as f:
+              lines = f.read().replace("\r\n", "\n").split("\n")
+
+          idx = 0
+          meta = {}
+          while idx < len(lines) and not lines[idx].strip():
+              idx += 1
+          if idx < len(lines) and lines[idx].strip() == "---":
+              idx += 1
+              while idx < len(lines) and lines[idx].strip() != "---":
+                  if ":" in lines[idx]:
+                      k, v = lines[idx].split(":", 1)
+                      meta[k.strip().lower()] = v.strip()
+                  idx += 1
+              if idx < len(lines) and lines[idx].strip() == "---":
+                  idx += 1
+
+          sections = {"New": [], "Improved": [], "Fixed": [], "Admin": []}
+          current = None
+          for raw in lines[idx:]:
+              line = raw.strip()
+              if line.startswith("## "):
+                  heading = line[3:].strip()
+                  if heading in sections:
+                      current = heading
+              elif line.startswith("- ") and current:
+                  sections[current].append(line)
+
+          stage = meta.get("stage", "").strip()
+          title_text = meta.get("title", f"Release v{tag_version}")
+          title = f"v{tag_version}: {title_text}" + (f" ({stage})" if stage else "")
+
+          out = []
+          if meta.get("summary"):
+              out.append(meta["summary"])
+              out.append("")
+
+          for sec in ("New", "Improved", "Fixed"):
+              if sections[sec]:
+                  out.append(f"### {sec}")
+                  out.extend(sections[sec])
+                  out.append("")
+
+          if sections["Admin"]:
+              out.append("<details>")
+              out.append("<summary>Technical and Admin Notes</summary>")
+              out.append("")
+              out.extend(sections["Admin"])
+              out.append("")
+              out.append("</details>")
+              out.append("")
+
+          with open("release-notes.md", "w", encoding="utf-8") as f:
+              f.write("\n".join(out).strip() + "\n")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
+              gh_out.write(f"release_title={title}\n")
+
+          print(f"Prepared release notes for {title}")
+          PY
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+          RELEASE_TITLE: ${{ steps.notes.outputs.release_title }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file release-notes.md
+          else
+            gh release create "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file release-notes.md
+          fi

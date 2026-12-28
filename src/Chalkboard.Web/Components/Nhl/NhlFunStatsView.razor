@@ -7,7 +7,7 @@
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
 
-<PageTitle>NHL Fun Stats &amp; Records Lab — Chalkboard</PageTitle>
+<PageTitle>@AppIdentity.FormatPageTitle("NHL Fun Stats & Records Lab")</PageTitle>
 
 <CbPageHeader Title="NHL Fun Stats &amp; Records Lab"
               Subtitle="@(Preferences.HasFavoriteNhlTeam ? $"{Preferences.FavoriteNhlTeamNickname} spotlights, 30+ goal snipers, brick wall goalies, hat tricks, 40+ save robberies, and custom stat queries." : "30+ goal snipers, brick wall goalies, hat tricks, 40+ save robberies, and custom stat queries.")">

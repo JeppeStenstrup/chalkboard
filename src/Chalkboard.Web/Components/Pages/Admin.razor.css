@@ -100,6 +100,26 @@
     gap: 0.65rem;
 }
 
+.cb-admin-build-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 0.7rem;
+}
+
+.cb-admin-code {
+    font-family: var(--ec-font-family-mono);
+    font-size: 0.74rem;
+    color: var(--ec-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cb-admin-stat small {
+    font-size: 0.72rem;
+    color: var(--ec-text-muted);
+}
+
 .cb-admin-stat {
     display: flex;
     flex-direction: column;
@@ -338,20 +358,21 @@
 }
 
 .cb-flag-toggle.is-on {
-    border-color: #86efac;
-    background: #f0fdf4;
+    border-color: var(--ec-success-border);
+    background: var(--ec-success-subtle);
     color: var(--ec-pos-text);
 }
 
 .cb-flag-toggle.is-on .cb-flag-knob {
-    background: #16a34a;
+    background: var(--ec-success);
 }
 
 .cb-flag-toggle.is-off {
-    border-color: #fecaca;
-    background: var(--ec-danger-subtle); color: var(--ec-neg-text);
+    border-color: var(--ec-danger-border);
+    background: var(--ec-danger-subtle);
+    color: var(--ec-neg-text);
 }
 
 .cb-flag-toggle.is-off .cb-flag-knob {
-    background: #dc2626;
+    background: var(--ec-danger);
 }

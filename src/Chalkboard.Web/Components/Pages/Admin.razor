@@ -13,11 +13,15 @@
 @inject ChalkboardPreferences Preferences
 @inject IngestionOptions IngestionOptions
 
-<PageTitle>Admin &amp; Sync — Chalkboard</PageTitle>
+<PageTitle>@AppIdentity.FormatPageTitle("Admin & Sync")</PageTitle>
 
 <CbPageHeader Title="Admin &amp; Sync"
-              Subtitle="Monitor PostgreSQL health, dynamic game-day scrape waves, Raspberry Pi proxy routing, and recent runs.">
+              Subtitle="Monitor release &amp; runtime diagnostics, PostgreSQL health, dynamic game-day scrape waves, proxy routing, and feature flags.">
     <Badges>
+        @if (_dashboard?.BuildInfo is { } build)
+        {
+            <CbBadge Variant="CbVariant.Primary">@($"{build.DisplayVersion} · {build.ShortCommitSha}")</CbBadge>
+        }
         <CbBadge Variant="@(_dashboard?.NbaProxyConfigured == true ? CbVariant.Success : CbVariant.Warning)">
             NBA Proxy: @(_dashboard?.NbaProxyConfigured == true ? "Configured" : "Direct")
         </CbBadge>
@@ -62,6 +66,56 @@ else if (_statusMessage is not null)
 }
 else
 {
+    var build = _dashboard.BuildInfo;
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="Release &amp; Runtime Info">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Primary">@build.DisplayVersion</CbBadge>
+                    @if (!string.IsNullOrWhiteSpace(build.ReleaseStage))
+                    {
+                        <CbBadge Variant="CbVariant.Warning">@build.ReleaseStage</CbBadge>
+                    }
+                    <CbBadge Variant="CbVariant.Info">@build.EnvironmentName</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="cb-admin-build-grid">
+                    <div class="cb-admin-stat">
+                        <span>Release Version</span>
+                        <strong>@build.DisplayVersion</strong>
+                        <small class="cb-admin-code">@(string.IsNullOrWhiteSpace(build.ReleaseStage) ? build.Version : $"{build.Version} ({build.ReleaseStage})")</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Commit</span>
+                        <strong class="cb-admin-code" title="@build.CommitSha">@build.ShortCommitSha</strong>
+                        <small class="cb-admin-code">@build.GitBranch</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Built At</span>
+                        <strong title="@(build.BuildTimestampUtc?.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "Unknown")">@FormatLocal(build.BuildTimestampUtc)</strong>
+                        <small class="cb-admin-code">@build.InformationalVersion</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Process Uptime</span>
+                        <strong>@FormatUptime(build.ProcessStartedUtc)</strong>
+                        <small>Started @FormatLocal(build.ProcessStartedUtc)</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Runtime</span>
+                        <strong>@build.FrameworkDescription</strong>
+                        <small>@build.OsArchitecture</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Host / Container</span>
+                        <strong class="cb-admin-code">@build.MachineName</strong>
+                        <small>@build.EnvironmentName</small>
+                    </div>
+                </div>
+            </CbCardBody>
+        </CbCard>
+    </div>
+
     <div class="cb-admin-grid">
         @RenderSportCard(_dashboard.NbaStatus, isNba: true)
         @RenderSportCard(_dashboard.NhlStatus, isNba: false)
@@ -546,6 +600,15 @@ else
         return Preferences.Use24HourClock
             ? local.ToString("MMM d, HH:mm")
             : local.ToString("MMM d, h:mm tt");
+    }
+
+    private static string FormatUptime(DateTime startedUtc)
+    {
+        var elapsed = DateTime.UtcNow - DateTime.SpecifyKind(startedUtc, DateTimeKind.Utc);
+        if (elapsed < TimeSpan.Zero) return "0m";
+        if (elapsed.TotalDays >= 1) return $"{(int)elapsed.TotalDays}d {elapsed.Hours}h {elapsed.Minutes}m";
+        if (elapsed.TotalHours >= 1) return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m";
+        return $"{Math.Max(0, elapsed.Minutes)}m {elapsed.Seconds}s";
     }
 
     private static CbVariant GetRunVariant(string status) => status switch

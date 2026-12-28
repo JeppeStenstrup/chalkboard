@@ -95,17 +95,20 @@
     background: var(--ec-bg-canvas);
 }
 
-.ec-table ::deep tbody tr.ec-row-nyk {
-    background: rgba(245, 132, 38, 0.08);
+.ec-table ::deep tbody tr.ec-row-nyk,
+.ec-table ::deep tbody tr.ec-row-favorite {
+    background: var(--ec-favorite-subtle);
 }
 
-.ec-table ::deep tbody tr.ec-row-nyk:hover {
-    background: rgba(245, 132, 38, 0.14);
+.ec-table ::deep tbody tr.ec-row-nyk:hover,
+.ec-table ::deep tbody tr.ec-row-favorite:hover {
+    background: color-mix(in srgb, var(--ec-favorite-subtle) 85%, var(--ec-favorite) 15%);
 }
 
-.ec-table ::deep tbody tr.ec-row-nyk td:first-child {
-    border-left: 3px solid #f58426;
-    background: color-mix(in srgb, var(--ec-bg-surface) 92%, #f58426 8%);
+.ec-table ::deep tbody tr.ec-row-nyk td:first-child,
+.ec-table ::deep tbody tr.ec-row-favorite td:first-child {
+    border-left: 3px solid var(--ec-favorite);
+    background: color-mix(in srgb, var(--ec-bg-surface) 90%, var(--ec-favorite) 10%);
 }
 
 .ec-table-footer {

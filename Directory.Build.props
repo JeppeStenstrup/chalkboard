@@ -6,5 +6,25 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Ignore NuGet audit warnings & Aspire bundle notices -->
     <NoWarn>$(NoWarn);NU1901;NU1902;NU1903;NU1904;NU1603;NU1605;ASPIRE010</NoWarn>
+
+    <!-- Zero-padded CalVer (YYYY.0M.PATCH) read from root VERSION file -->
+    <AppReleaseVersion Condition="Exists('$(MSBuildThisFileDirectory)VERSION')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</AppReleaseVersion>
+    <AppReleaseVersion Condition="'$(AppReleaseVersion)' == ''">2026.12.1</AppReleaseVersion>
+
+    <CommitSha Condition="'$(CommitSha)' == '' and '$(COMMIT_SHA)' != ''">$(COMMIT_SHA)</CommitSha>
+    <GitBranch Condition="'$(GitBranch)' == '' and '$(GIT_BRANCH)' != ''">$(GIT_BRANCH)</GitBranch>
+    <BuildTimestampUtc Condition="'$(BuildTimestampUtc)' == '' and '$(BUILD_TIMESTAMP_UTC)' != ''">$(BUILD_TIMESTAMP_UTC)</BuildTimestampUtc>
+    <BuildTimestampUtc Condition="'$(BuildTimestampUtc)' == ''">$([System.DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"))</BuildTimestampUtc>
+
+    <VersionPrefix>$(AppReleaseVersion)</VersionPrefix>
+    <SourceRevisionId Condition="'$(CommitSha)' != ''">$(CommitSha)</SourceRevisionId>
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="AppVersion" Value="$(AppReleaseVersion)" />
+    <AssemblyMetadata Include="CommitSha" Value="$(CommitSha)" />
+    <AssemblyMetadata Include="GitBranch" Value="$(GitBranch)" />
+    <AssemblyMetadata Include="BuildTimestampUtc" Value="$(BuildTimestampUtc)" />
+  </ItemGroup>
 </Project>
