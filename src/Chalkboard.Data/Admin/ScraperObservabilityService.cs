@@ -56,7 +56,8 @@ public sealed class ScraperObservabilityService(
         double durationSeconds,
         string? errorMessage,
         IReadOnlyList<string>? logTail,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool? usedProxy = null)
     {
         await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
@@ -73,6 +74,10 @@ public sealed class ScraperObservabilityService(
             run.RecordsUpserted = recordsUpserted;
             run.ErrorMessage = Truncate(errorMessage, 1000);
             run.LogTail = logTail is { Count: > 0 } ? Truncate(string.Join("\n", logTail), 8000) : null;
+            if (usedProxy.HasValue)
+            {
+                run.UsedProxy = usedProxy.Value;
+            }
         }
 
         var state = await GetOrCreateStateAsync(dbContext, sportCode, cancellationToken);
