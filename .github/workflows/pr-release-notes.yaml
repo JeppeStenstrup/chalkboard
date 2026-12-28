@@ -10,6 +10,7 @@ on:
       - opened
       - synchronize
       - reopened
+      - ready_for_review
       - labeled
       - unlabeled
 
@@ -43,6 +44,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           HAS_SKIP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           python3 - <<'PY'
           import glob, os, re, sys
@@ -147,7 +149,13 @@ jobs:
                       continue
                   sys.exit(f"{path}: unexpected line '{line}' (use section headings and '- **<title>**: <text>' bullets)")
 
-              if bullet_count == 0:
+              base_ref = os.environ.get("BASE_REF", "")
+              is_draft = os.environ.get("IS_DRAFT", "false").lower() == "true"
+              is_in_progress_release = (
+                  path == f"releases/{current_version}.md"
+                  and (base_ref != "main" or is_draft)
+              )
+              if bullet_count == 0 and not is_in_progress_release:
                   sys.exit(f"{path}: release file must contain at least one bullet entry")
 
           # 3. Lockstep check on PRs targeting main

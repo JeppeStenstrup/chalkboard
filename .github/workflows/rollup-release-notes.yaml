@@ -160,7 +160,8 @@ jobs:
 
               consumed.append(fpath)
 
-          if consumed:
+          initialized = not os.path.exists(release_path)
+          if consumed or initialized:
               meta["date"] = today
               out_lines = [
                   "---",
@@ -233,23 +234,30 @@ jobs:
           with open("release-overview.md", "w", encoding="utf-8") as ov:
               ov.write("\n".join(overview).strip() + "\n")
 
+          commit_msg = (
+              f"chore(release): roll up notes into {target_version}"
+              if consumed
+              else f"chore(release): initialize release v{target_version}"
+          )
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
               gh_out.write(f"target_version={target_version}\n")
               gh_out.write(f"release_title={meta['title']}\n")
               gh_out.write(f"has_release_file={'true' if os.path.exists(release_path) else 'false'}\n")
               gh_out.write(f"rolled_count={len(consumed)}\n")
+              gh_out.write(f"needs_commit={'true' if (consumed or initialized) else 'false'}\n")
+              gh_out.write(f"commit_msg={commit_msg}\n")
 
-          print(f"Target version: {target_version}, rolled {len(consumed)} fragment(s), {len(merged_prs)} merged PR(s).")
+          print(f"Target version: {target_version}, initialized={initialized}, rolled {len(consumed)} fragment(s), {len(merged_prs)} merged PR(s).")
           PY
 
       - name: Commit rolled-up release notes
-        if: steps.rollup.outputs.rolled_count != '0'
+        if: steps.rollup.outputs.needs_commit == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add VERSION releases/
           if ! git diff --cached --quiet; then
-            git commit -m "chore(release): roll up notes into ${{ steps.rollup.outputs.target_version }}"
+            git commit -m "${{ steps.rollup.outputs.commit_msg }}"
             git push
           fi
 
@@ -267,23 +275,35 @@ jobs:
             MS_ARGS+=(--milestone "$MILESTONE_TITLE")
           fi
 
+          update_existing_pr() {
+            local pr_num="$1"
+            export CURRENT_BODY
+            CURRENT_BODY=$(gh pr view "$pr_num" --json body --jq '.body')
+            if echo "$CURRENT_BODY" | grep -q '<!-- release-overview:start -->'; then
+              python3 -c 'import os, re; nb = open("release-overview.md", encoding="utf-8").read().strip(); open("updated-pr-body.md", "w", encoding="utf-8").write(re.sub(r"<!-- release-overview:start -->.*?<!-- release-overview:end -->", lambda _: nb, os.environ["CURRENT_BODY"], flags=re.DOTALL))'
+              gh pr edit "$pr_num" --title "$PR_TITLE" "${MS_ARGS[@]}" --body-file updated-pr-body.md
+            else
+              printf '%s\n\n%s\n' "$CURRENT_BODY" "$(cat release-overview.md)" > updated-pr-body.md
+              gh pr edit "$pr_num" --title "$PR_TITLE" "${MS_ARGS[@]}" --body-file updated-pr-body.md
+            fi
+          }
+
           EXISTING_PR=$(gh pr list --head "$BRANCH_NAME" --base main --state open --json number --jq '.[0].number // empty')
           if [ -z "$EXISTING_PR" ]; then
-            gh pr create \
+            if ! gh pr create \
               --draft \
               --base main \
               --head "$BRANCH_NAME" \
               --title "$PR_TITLE" \
               "${MS_ARGS[@]}" \
-              --body-file release-overview.md
-          else
-            export CURRENT_BODY
-            CURRENT_BODY=$(gh pr view "$EXISTING_PR" --json body --jq '.body')
-            if echo "$CURRENT_BODY" | grep -q '<!-- release-overview:start -->'; then
-              python3 -c 'import os, re; nb = open("release-overview.md", encoding="utf-8").read().strip(); open("updated-pr-body.md", "w", encoding="utf-8").write(re.sub(r"<!-- release-overview:start -->.*?<!-- release-overview:end -->", lambda _: nb, os.environ["CURRENT_BODY"], flags=re.DOTALL))'
-              gh pr edit "$EXISTING_PR" --title "$PR_TITLE" "${MS_ARGS[@]}" --body-file updated-pr-body.md
-            else
-              printf '%s\n\n%s\n' "$CURRENT_BODY" "$(cat release-overview.md)" > updated-pr-body.md
-              gh pr edit "$EXISTING_PR" --title "$PR_TITLE" "${MS_ARGS[@]}" --body-file updated-pr-body.md
+              --body-file release-overview.md; then
+              EXISTING_PR=$(gh pr list --head "$BRANCH_NAME" --base main --state open --json number --jq '.[0].number // empty')
+              if [ -n "$EXISTING_PR" ]; then
+                update_existing_pr "$EXISTING_PR"
+              else
+                exit 1
+              fi
             fi
+          else
+            update_existing_pr "$EXISTING_PR"
           fi
