@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from ..config import ScraperConfig
+from ..errors import ScraperFatalError
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, write_json_atomic
 from .espn_client import (
@@ -342,6 +343,11 @@ def fetch_player_stats(
         )
 
     season_stats.sort(key=lambda r: (-r["pts"], r["player_name"]))
+    if not season_stats or not game_logs:
+        raise ScraperFatalError(
+            "EMPTY_DATASET",
+            "ESPN player stats aggregation produced 0 records; preserving existing files.",
+        )
 
     season_path = config.output_dir / "player_season_stats.json"
     digest, size = write_json_atomic(

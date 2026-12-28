@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from ..config import ScraperConfig
+from ..errors import ScraperFatalError
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, write_json_atomic
 from .espn_client import (
@@ -76,6 +77,8 @@ def fetch_schedule(
                 f"ESPN.NBA.Schedule({abbr})",
                 proxy=config.nba_proxy,
             )
+        except ScraperFatalError:
+            raise
         except Exception as exc:
             logger.warning("Failed to fetch ESPN schedule for %s: %s", abbr, exc)
             continue
@@ -154,6 +157,11 @@ def fetch_schedule(
         schedule_by_id.values(),
         key=lambda r: (r["game_time_utc"] or r["game_date"], r["game_id"]),
     )
+    if not games:
+        raise ScraperFatalError(
+            "EMPTY_DATASET",
+            "ESPN schedule scrape returned 0 games; preserving existing schedule.json.",
+        )
     out_path = config.output_dir / "schedule.json"
     digest, size = write_json_atomic(
         out_path,

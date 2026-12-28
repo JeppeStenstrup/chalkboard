@@ -148,13 +148,13 @@ public sealed class NbaScraperRunnerService(
             var tail = logLines.ToList();
             if (process.ExitCode != 0)
             {
-                var lastLine = tail.LastOrDefault() ?? "Unknown error";
-                var errMsg = $"Scraper exited with code {process.ExitCode}: {lastLine}";
-                logger.LogWarning("{Error}", errMsg);
+                var classified = ScraperFailureClassifier.Deduce("NBA", process.ExitCode, tail);
+                var persistedTail = classified.IsClassified ? null : tail.TakeLast(10).ToList();
+                logger.LogWarning("NBA scraper failed: {Reason}", classified.Reason);
                 if (runId.HasValue)
-                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, errMsg, tail, cancellationToken);
+                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, classified.Reason, persistedTail, cancellationToken);
                 return Result.Failure<ScrapeAndIngestSummary>(
-                    Error.Failure("Scraper.NonZeroExit", errMsg));
+                    Error.Failure("Scraper.NonZeroExit", classified.Reason));
             }
 
             onOutputLine?.Invoke("Scrape finished. Starting PostgreSQL ingestion...");
@@ -169,8 +169,9 @@ public sealed class NbaScraperRunnerService(
                 var err = ingestRes.TryGetError(out var e)
                     ? e
                     : Error.Failure("Scraper.IngestFailed", "Scrape succeeded, but PostgreSQL ingestion failed.");
+                var reason = $"[Ingestion Failed] {err.Description}";
                 if (runId.HasValue)
-                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, err.Description, tail, cancellationToken);
+                    await observability.CompleteRunAsync(runId.Value, "NBA", false, 0, 0, sw.Elapsed.TotalSeconds, reason, null, cancellationToken);
                 return Result.Failure<ScrapeAndIngestSummary>(err);
             }
 
@@ -179,7 +180,7 @@ public sealed class NbaScraperRunnerService(
                 await observability.CompleteRunAsync(
                     runId.Value, "NBA", true,
                     ingestSummary.FilesIngested, ingestSummary.RecordsUpserted,
-                    sw.Elapsed.TotalSeconds, null, tail, cancellationToken);
+                    sw.Elapsed.TotalSeconds, null, null, cancellationToken);
             }
 
             return Result.Success(new ScrapeAndIngestSummary(

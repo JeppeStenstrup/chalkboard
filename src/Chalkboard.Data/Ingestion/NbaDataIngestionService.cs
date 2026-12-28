@@ -282,6 +282,13 @@ public sealed class NbaDataIngestionService(
     {
         var read = await ReadJsonAsync<ShotsFile>(filePath, cancellationToken);
         if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Shots", "Failed to read shots."));
+        if (file.Shots.Count == 0
+            && await dbContext.Shots.AnyAsync(s => s.Season == file.Season && s.TeamId == file.TeamId, cancellationToken))
+        {
+            logger.LogWarning("Skipping empty shots file for {Team} ({Season}) to preserve existing rows.", file.TeamAbbreviation, file.Season);
+            return Result.Success(0);
+        }
+
         await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         await dbContext.Shots
@@ -365,6 +372,12 @@ public sealed class NbaDataIngestionService(
     {
         var read = await ReadJsonAsync<GamesFile>(filePath, cancellationToken);
         if (!read.TryGetValue(out var file)) return Result.Failure<int>(read.TryGetError(out var err) ? err : Error.Failure("Ingestion.Games", "Failed to read games."));
+
+        if (file.Games.Count == 0
+            && await dbContext.Games.AnyAsync(g => g.Season == file.Season && g.SeasonType == file.SeasonType, cancellationToken))
+        {
+            return Result.Failure<int>(Error.Failure("Ingestion.EmptyGames", $"Refusing to overwrite existing {file.Season} games with an empty games.json."));
+        }
 
         await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
@@ -503,6 +516,12 @@ public sealed class NbaDataIngestionService(
                 ? err
                 : Error.Failure("Ingestion.PlayerSeasonStats", "Failed to read player season stats."));
 
+        if (file.Players.Count == 0
+            && await dbContext.PlayerSeasonStats.AnyAsync(x => x.Season == file.Season && x.SeasonType == file.SeasonType, cancellationToken))
+        {
+            return Result.Failure<int>(Error.Failure("Ingestion.EmptyPlayerStats", $"Refusing to overwrite existing {file.Season} player season stats with an empty file."));
+        }
+
         await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         await dbContext.PlayerSeasonStats
@@ -592,6 +611,12 @@ public sealed class NbaDataIngestionService(
                 ? err
                 : Error.Failure("Ingestion.PlayerGameLogs", "Failed to read player game logs."));
 
+        if (file.Logs.Count == 0
+            && await dbContext.PlayerGameLogs.AnyAsync(x => x.Season == file.Season && x.SeasonType == file.SeasonType, cancellationToken))
+        {
+            return Result.Failure<int>(Error.Failure("Ingestion.EmptyPlayerLogs", $"Refusing to overwrite existing {file.Season} player game logs with an empty file."));
+        }
+
         await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         await dbContext.PlayerGameLogs
@@ -650,6 +675,12 @@ public sealed class NbaDataIngestionService(
             return Result.Failure<int>(read.TryGetError(out var err)
                 ? err
                 : Error.Failure("Ingestion.Schedule", "Failed to read schedule."));
+
+        if (file.Games.Count == 0
+            && await dbContext.ScheduledGames.AnyAsync(x => x.Season == file.Season, cancellationToken))
+        {
+            return Result.Failure<int>(Error.Failure("Ingestion.EmptySchedule", $"Refusing to overwrite existing {file.Season} schedule with an empty schedule.json."));
+        }
 
         await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
@@ -785,6 +816,12 @@ public sealed class NbaDataIngestionService(
             return Result.Failure<int>(read.TryGetError(out var err)
                 ? err
                 : Error.Failure("Ingestion.TeamDna", "Failed to read team DNA stats."));
+
+        if (file.Teams.Count == 0
+            && await dbContext.NbaTeamDnaStats.AnyAsync(x => x.Season == file.Season && x.SeasonType == file.SeasonType, cancellationToken))
+        {
+            return Result.Failure<int>(Error.Failure("Ingestion.EmptyTeamDna", $"Refusing to overwrite existing {file.Season} Team DNA stats with an empty team_dna.json."));
+        }
 
         await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 

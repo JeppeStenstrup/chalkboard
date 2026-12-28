@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from ..config import ScraperConfig
+from ..errors import ScraperFatalError
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, SyncState, write_json_atomic
 from .espn_client import (
@@ -159,6 +160,12 @@ def fetch_games_and_pbp(
     if not games:
         fetch_schedule(config, requester, manifest)
         games = load_cached_schedule_games(config)
+
+    if not games:
+        raise ScraperFatalError(
+            "EMPTY_DATASET",
+            "No completed NBA games available; preserving existing games.json.",
+        )
 
     games_path = config.output_dir / "games.json"
     digest, size = write_json_atomic(
