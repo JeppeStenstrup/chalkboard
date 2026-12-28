@@ -81,7 +81,7 @@ else
 else if (_options is not null && _options.TotalPlayers == 0)
 {
     <CbEmptyState Title="No player stats ingested yet"
-                  Description="Run the scraper's player_stats job and click Ingest to load league-wide player season stats and game logs into SQLite.">
+                  Description="Run the scraper's player_stats job and click Ingest to load league-wide player season stats and game logs into the database.">
         <Actions>
             <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
                 @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")

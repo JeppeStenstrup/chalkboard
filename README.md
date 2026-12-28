@@ -1,22 +1,21 @@
 # Chalkboard
 
-An active-learning NBA basketball study app focused on recognizing plays, defensive coverages, shot profiles, and game situations.
+An active-learning NBA basketball study app focused on recognizing plays, defensive coverages, shot profiles, team DNA, and game situations.
 
 ## Architecture
 
-- **`scraper/` (Python):** Periodic worker that pulls NBA teams, players, shot charts, Synergy play-type frequencies, and play-by-play logs via `nba_api` and writes atomic, versioned JSON exports + `manifest.json`.
-- **Backend (C# / ASP.NET Core + EF Core + SQLite):** Owns the SQLite database schema, ingests the Python scraper's JSON exports, and serves curated playbook data and quiz spaced-repetition progress.
-- **Frontend (Blazor Interactive Server):** Zero-JavaScript interactive half-court SVG renderer with CSS-animated keyframes for playbook browsing, recognition quizzes, shot charts, and film study.
+- **`scraper/` (Python):** Periodic worker that pulls NBA teams, players, schedules, injuries, shot charts, Synergy play-type frequencies, and play-by-play logs via `nba_api` and writes atomic, versioned JSON exports + `manifest.json`.
+- **Backend (C# / ASP.NET Core + EF Core + PostgreSQL + .NET Aspire):** Uses `ChalkboardDbContext` (`IDbContextFactory`) on PostgreSQL, source-generated `Mediator` CQRS handlers (`Chalkboard.Application`), `Result`/`Error` Railway Oriented Programming (`Chalkboard.Core`), and `Chalkboard.Worker` for scheduled ingestion and background jobs.
+- **Frontend (Blazor Interactive Server):** Zero-JavaScript inline SVG + CSS-animated half-court renderer and shared `Chalkboard.Components` UI library covering playbooks, spaced-repetition quizzes, shot charts, film study, Games & Teams hubs, Team DNA / prediction ledger, and role-based user accounts.
 
 ## Roadmap
 
 Tracked in [GitHub Milestones](https://github.com/JeppeStenstrup/chalkboard/milestones):
 
-1. **M1:** NBA Data Scraper (Python)
-2. **M2:** Backend, SQLite & Scraper Ingestion (C#)
-3. **M3:** Half-Court SVG Engine & Playbook Sandbox
-4. **M4:** Play Recognition Quizzes & Active Learning
-5. **M5:** NBA Data Integration — Shot Charts & Film Study
+- **Completed (`M1`–`M9`, `M11`–`M12`, `M14`–`M22`):** Python scraper, PostgreSQL/EF Core ingestion, half-court SVG playbook & quizzes, shot charts & film study, stats DataGrid & Fun Stats Lab, Games & Teams hubs, schedules/injuries/game prep, Team DNA & prediction ledger, and role-based user accounts.
+- **Remaining:**
+  - **M10:** UI/UX Polish & Navigation Cleanup
+  - **M13:** Hosting, Nightly Sync & Deployment (Oracle VPS & Raspberry Pi SOCKS5 proxy)
 
 ## Quickstart (Scraper)
 

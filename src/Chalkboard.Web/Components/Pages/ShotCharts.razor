@@ -43,7 +43,7 @@ else
 else if (_options is not null && _options.Teams.Count == 0)
 {
     <CbEmptyState Title="No NBA shot data ingested yet"
-                  Description="Run ingestion to import the scraped JSON datasets from data/nba/ into SQLite.">
+                  Description="Run ingestion to import the scraped JSON datasets from data/nba/ into the database.">
         <Actions>
             <CbButton Variant="CbVariant.Primary" Disabled="@_isIngesting" OnClick="@IngestNowAsync">
                 @(_isIngesting ? "Ingesting NBA Data..." : "Ingest Scraped NBA Data")
