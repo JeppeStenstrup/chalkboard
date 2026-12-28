@@ -60,7 +60,7 @@
         <div class="cb-sidebar-nav-scroll">
         @if (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupDaily, SportState.IsNba))
         {
-            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupDaily, "Daily")">
+            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupDaily, "Games")">
                 @RenderFeatureNavItem(FeatureKeys.DailyGames, "/", "Games", NavLinkMatch.All)
                 @RenderFeatureNavItem(FeatureKeys.DailyGamePrep, "/game-prep", "Game Prep")
             </CbNavSection>
@@ -68,9 +68,9 @@
 
         @if (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupAnalytics, SportState.IsNba))
         {
-            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupAnalytics, "Analytics")">
+            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupAnalytics, "Intelligence")">
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsTeams, "/teams", "Teams", NavLinkMatch.All)
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA Evolution & Ledger")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA & Ledger")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayers, "/teams/all", SportState.IsNhl ? "Skaters & Goalies" : "Players")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab")
@@ -90,15 +90,12 @@
             </CbNavSection>
         }
 
-        @if (_isAuthenticated)
-        {
-            <CbNavSection Title="Preferences">
-                <CbNavItem Href="/settings">Settings &amp; Favorites</CbNavItem>
-                <AuthorizeView Roles="@UserRoles.Admin">
-                    <CbNavItem Href="/admin">Admin &amp; Sync</CbNavItem>
-                </AuthorizeView>
-            </CbNavSection>
-        }
+        <CbNavSection Title="Preferences">
+            <CbNavItem Href="/settings">Settings &amp; Favorites</CbNavItem>
+            <AuthorizeView Roles="@UserRoles.Admin">
+                <CbNavItem Href="/admin">Admin &amp; Sync</CbNavItem>
+            </AuthorizeView>
+        </CbNavSection>
         </div>
 
         <div class="cb-sidebar-footer">
@@ -141,6 +138,13 @@
                        title="Data sources &amp; methodology">
                         Sources
                     </a>
+                    <a class="cb-sidebar-commit"
+                       href="@($"{AppIdentity.RepositoryUrl}/discussions")"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       title="Share feedback or request a metric">
+                        Feedback
+                    </a>
                     @if (_isAdmin)
                     {
                         @if (_buildInfo.CommitUrl is { } commitUrl)
@@ -168,7 +172,7 @@
                 }
             </div>
             <p class="cb-sidebar-disclaimer">
-                Independent project. Not affiliated with or endorsed by @(FeatureFlags.IsNhlEnabledForUsers() ? "the NBA or NHL" : "the NBA").
+                No ads · No betting odds · Audited predictions. Independent project, not affiliated with @(FeatureFlags.IsNhlEnabledForUsers() ? "the NBA or NHL" : "the NBA").
             </p>
         </div>
     </Sidebar>
@@ -181,6 +185,28 @@
 
     <TopbarRight>
         <div class="cb-topbar-actions">
+            @if (_isAuthenticated && _userId is > 0)
+            {
+                <button type="button"
+                        class="ec-btn ec-btn-neutral ec-btn-sm"
+                        title="@(ThemeState.IsDark ? "Switch to Light mode" : "Switch to Dark mode")"
+                        @onclick="ToggleAuthenticatedThemeAsync">
+                    @(ThemeState.IsDark ? "Light" : "Dark")
+                </button>
+            }
+            else
+            {
+                var nextTheme = ThemeState.IsDark ? ThemeMode.Light : ThemeMode.Dark;
+                <form method="post" action="/preferences/guest/quick" class="cb-auth-logout-form">
+                    <input type="hidden" name="theme" value="@nextTheme" />
+                    <input type="hidden" name="returnUrl" value="@CurrentRelativeUrl" />
+                    <button type="submit"
+                            class="ec-btn ec-btn-neutral ec-btn-sm"
+                            title="@(ThemeState.IsDark ? "Switch to Light mode" : "Switch to Dark mode")">
+                        @(ThemeState.IsDark ? "Light" : "Dark")
+                    </button>
+                </form>
+            }
             <AuthorizeView>
                 <Authorized>
                     <span class="cb-auth-user">@context.User.Identity?.Name</span>
@@ -254,6 +280,9 @@
     [PersistentState]
     public string? SeenMonthlyRelease { get; set; }
 
+    [PersistentState]
+    public string? GuestPrefsCookieRaw { get; set; }
+
     private readonly AppBuildInfo _buildInfo = AppIdentity.GetBuildInfo();
     private bool _preferencesReady;
     private bool _isAuthenticated;
@@ -297,6 +326,7 @@
         if (HttpContext is not null)
         {
             SeenMonthlyRelease = HttpContext.Request.Cookies[ChangelogEndpoints.SeenReleaseCookieName] ?? string.Empty;
+            GuestPrefsCookieRaw = HttpContext.Request.Cookies[GuestPreferencesEndpoints.CookieName] ?? string.Empty;
         }
 
         if (AuthStateTask is not null)
@@ -307,7 +337,13 @@
             _isAdmin = authState.User.IsInRole(UserRoles.Admin);
         }
 
-        await Mediator.Send(new InitializeLayoutSessionCommand(_userId))
+        GuestPreferencesDto? guestPrefs = null;
+        if (_userId is null && GuestPreferencesCodec.TryDecode(GuestPrefsCookieRaw, out var decodedGuest))
+        {
+            guestPrefs = decodedGuest;
+        }
+
+        await Mediator.Send(new InitializeLayoutSessionCommand(_userId, guestPrefs))
             .HandleAsync(
                 onSuccess: vm =>
                 {
@@ -359,6 +395,16 @@
             </CbNavItem>
         }
     };
+
+    private async Task ToggleAuthenticatedThemeAsync()
+    {
+        if (_userId is not > 0)
+            return;
+
+        var next = ThemeState.IsDark ? ThemeMode.Light : ThemeMode.Dark;
+        ThemeState.SetTheme(next);
+        await Mediator.Send(new SaveUserThemeCommand(_userId.Value, next));
+    }
 
     private async Task SwitchSportAsync(SportKind sport)
     {

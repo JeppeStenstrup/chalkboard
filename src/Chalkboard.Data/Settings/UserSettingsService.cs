@@ -41,6 +41,12 @@ public sealed class UserSettingsService(
 {
     public async Task<Result<UserSettingsDto>> GetSettingsAsync(
         int? userId = null,
+        CancellationToken cancellationToken = default) =>
+        await GetSettingsAsync(userId, guestPreferences: null, cancellationToken);
+
+    public async Task<Result<UserSettingsDto>> GetSettingsAsync(
+        int? userId,
+        GuestPreferencesDto? guestPreferences,
         CancellationToken cancellationToken = default)
     {
         await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
@@ -53,20 +59,40 @@ public sealed class UserSettingsService(
                 .FirstOrDefaultAsync(x => x.UserId == userId.Value, cancellationToken);
         }
 
-        var favSport = SportKindExtensions.ParseOrDefault(entity?.FavoriteSport, preferences.FavoriteSport);
+        var useGuest = entity is null && userId is not > 0 && guestPreferences is not null;
 
-        string? abbr = !string.IsNullOrWhiteSpace(entity?.FavoriteTeamAbbreviation)
-            ? entity.FavoriteTeamAbbreviation.Trim().ToUpperInvariant()
-            : null;
-        var playerIds = ParsePlayerIds(entity?.FavoritePlayerIdsJson);
+        var favSport = useGuest
+            ? guestPreferences!.FavoriteSport
+            : SportKindExtensions.ParseOrDefault(entity?.FavoriteSport, preferences.FavoriteSport);
+
+        string? abbr = useGuest
+            ? guestPreferences!.FavoriteTeamAbbreviation
+            : (!string.IsNullOrWhiteSpace(entity?.FavoriteTeamAbbreviation)
+                ? entity.FavoriteTeamAbbreviation.Trim().ToUpperInvariant()
+                : (userId is not > 0 ? preferences.DefaultTeamAbbreviation : null));
+
+        var playerIds = useGuest
+            ? (guestPreferences!.FavoritePlayerIds?.ToList() ?? [])
+            : (entity is not null
+                ? ParsePlayerIds(entity.FavoritePlayerIdsJson)
+                : (userId is not > 0 ? preferences.FavoritePlayerIds.ToList() : []));
+
         var team = abbr is not null
             ? await dbContext.Teams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == abbr, cancellationToken)
             : null;
 
-        string? nhlAbbr = !string.IsNullOrWhiteSpace(entity?.FavoriteNhlTeamAbbreviation)
-            ? entity.FavoriteNhlTeamAbbreviation.Trim().ToUpperInvariant()
-            : null;
-        var nhlPlayerIds = ParsePlayerIds(entity?.FavoriteNhlPlayerIdsJson);
+        string? nhlAbbr = useGuest
+            ? guestPreferences!.FavoriteNhlTeamAbbreviation
+            : (!string.IsNullOrWhiteSpace(entity?.FavoriteNhlTeamAbbreviation)
+                ? entity.FavoriteNhlTeamAbbreviation.Trim().ToUpperInvariant()
+                : (userId is not > 0 ? preferences.DefaultNhlTeamAbbreviation : null));
+
+        var nhlPlayerIds = useGuest
+            ? (guestPreferences!.FavoriteNhlPlayerIds?.ToList() ?? [])
+            : (entity is not null
+                ? ParsePlayerIds(entity.FavoriteNhlPlayerIdsJson)
+                : (userId is not > 0 ? preferences.FavoriteNhlPlayerIds.ToList() : []));
+
         var nhlTeam = nhlAbbr is not null
             ? await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == nhlAbbr, cancellationToken)
             : null;
@@ -75,13 +101,18 @@ public sealed class UserSettingsService(
         var fullName = abbr is not null ? (team?.FullName ?? abbr) : null;
         var nhlNickname = nhlAbbr is not null ? (nhlTeam?.Nickname ?? nhlAbbr) : null;
         var nhlFullName = nhlAbbr is not null ? (nhlTeam?.FullName ?? nhlAbbr) : null;
-        var use24Hour = entity?.Use24HourClock ?? preferences.Use24HourClock;
-        var timeZoneId = !string.IsNullOrWhiteSpace(entity?.TimeZoneId)
-            ? entity.TimeZoneId.Trim()
-            : preferences.TimeZoneId;
-        var slateLayout = TonightSlateLayoutExtensions.ParseOrDefault(
-            entity?.TonightSlateLayout, preferences.TonightSlateLayout);
-        var theme = ThemeModeExtensions.ParseOrDefault(entity?.Theme, preferences.Theme);
+        var use24Hour = useGuest
+            ? guestPreferences!.Use24HourClock
+            : (entity?.Use24HourClock ?? preferences.Use24HourClock);
+        var timeZoneId = useGuest
+            ? (!string.IsNullOrWhiteSpace(guestPreferences!.TimeZoneId) ? guestPreferences.TimeZoneId.Trim() : preferences.TimeZoneId)
+            : (!string.IsNullOrWhiteSpace(entity?.TimeZoneId) ? entity.TimeZoneId.Trim() : preferences.TimeZoneId);
+        var slateLayout = useGuest
+            ? guestPreferences!.TonightSlateLayout
+            : TonightSlateLayoutExtensions.ParseOrDefault(entity?.TonightSlateLayout, preferences.TonightSlateLayout);
+        var theme = useGuest
+            ? guestPreferences!.Theme
+            : ThemeModeExtensions.ParseOrDefault(entity?.Theme, preferences.Theme);
 
         ApplyToPreferences(
             userId,

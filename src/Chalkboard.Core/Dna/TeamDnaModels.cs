@@ -114,6 +114,13 @@ public sealed record TeamDnaAxisComparisonDto(
     string HomeActual,
     string WinnerNote);
 
+public sealed record SeasonModelAccuracyDto(
+    string Season,
+    int GradedCount,
+    int CorrectCount,
+    int UpsetCount,
+    double AccuracyPct);
+
 public sealed record PostGameAutopsyDto(
     string GameId,
     SportKind Sport,

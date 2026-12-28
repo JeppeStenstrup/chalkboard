@@ -37,7 +37,8 @@ public sealed record TonightSlateGameItemDto(
     int AwayConferenceRank = 0,
     int HomeConferenceRank = 0,
     string? HighlightVideoUrl = null,
-    string? HighlightVideoTitle = null);
+    string? HighlightVideoTitle = null,
+    SeasonModelAccuracyDto? ModelAccuracy = null);
 
 public sealed record TonightSlateDto(
     SportKind Sport,
@@ -78,7 +79,8 @@ public sealed record UnifiedGameDetailDto(
     int AwayConferenceRank = 0,
     int HomeConferenceRank = 0,
     string? HighlightVideoUrl = null,
-    string? HighlightVideoTitle = null);
+    string? HighlightVideoTitle = null,
+    SeasonModelAccuracyDto? ModelAccuracy = null);
 
 public sealed record TeamDnaEvolutionPointDto(
     string SnapshotDate,
@@ -861,6 +863,7 @@ public sealed class TeamDnaService(
         var confRanks = ComputeNbaConferenceRanks(rawInputs.Values);
         confRanks.TryGetValue(awayAbbr, out var awayRank);
         confRanks.TryGetValue(homeAbbr, out var homeRank);
+        var modelAccuracy = await GetSeasonModelAccuracyAsync(dbContext, SportKind.Nba, season, cancellationToken);
 
         return Result.Success(new UnifiedGameDetailDto(
             GameId: gameId,
@@ -892,7 +895,8 @@ public sealed class TeamDnaService(
             AwayConferenceRank: awayRank,
             HomeConferenceRank: homeRank,
             HighlightVideoUrl: game?.HighlightVideoUrl,
-            HighlightVideoTitle: game?.HighlightVideoTitle));
+            HighlightVideoTitle: game?.HighlightVideoTitle,
+            ModelAccuracy: modelAccuracy));
     }
 
     private async Task<TonightSlateGameItemDto?> BuildNbaSlateItemAsync(
@@ -1375,6 +1379,7 @@ public sealed class TeamDnaService(
 
         var nhlAway = await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == awayAbbr, cancellationToken);
         var nhlHome = await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == homeAbbr, cancellationToken);
+        var modelAccuracy = await GetSeasonModelAccuracyAsync(dbContext, SportKind.Nhl, season, cancellationToken);
 
         return Result.Success(new UnifiedGameDetailDto(
             GameId: g.GameId,
@@ -1406,7 +1411,30 @@ public sealed class TeamDnaService(
             AwayConferenceRank: nhlAway?.ConferenceRank ?? 0,
             HomeConferenceRank: nhlHome?.ConferenceRank ?? 0,
             HighlightVideoUrl: g.HighlightVideoUrl,
-            HighlightVideoTitle: g.HighlightVideoTitle));
+            HighlightVideoTitle: g.HighlightVideoTitle,
+            ModelAccuracy: modelAccuracy));
+    }
+
+    private static async Task<SeasonModelAccuracyDto?> GetSeasonModelAccuracyAsync(
+        ChalkboardDbContext dbContext,
+        SportKind sport,
+        string season,
+        CancellationToken cancellationToken)
+    {
+        var sportKey = sport == SportKind.Nhl ? "NHL" : "NBA";
+        var rows = await dbContext.GamePredictionSnapshots
+            .AsNoTracking()
+            .Where(x => x.Sport == sportKey && x.Season == season && x.GradedUtc != null)
+            .Select(x => new { x.PredictionCorrect, x.WasUpset })
+            .ToListAsync(cancellationToken);
+
+        if (rows.Count == 0)
+            return null;
+
+        var correct = rows.Count(r => r.PredictionCorrect == true);
+        var upsets = rows.Count(r => r.WasUpset == true);
+        var pct = Math.Round(100.0 * correct / rows.Count, 1);
+        return new SeasonModelAccuracyDto(season, rows.Count, correct, upsets, pct);
     }
 
     private async Task<(Dictionary<string, NhlTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildNhlLeagueDnaAsync(

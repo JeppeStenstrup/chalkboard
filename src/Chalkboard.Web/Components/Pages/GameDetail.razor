@@ -36,6 +36,14 @@
             <CbBadge Variant="@(HeroIsCompleted ? CbVariant.Success : HeroIsLive ? CbVariant.Danger : CbVariant.Info)">
                 @(HeroIsCompleted ? "Game Recap" : HeroIsLive ? "Live Game" : "Game Preview")
             </CbBadge>
+            @if (_detail?.ModelAccuracy is { GradedCount: > 0 } acc)
+            {
+                <a class="gdetail-model-pill"
+                   href="/dna-evolution"
+                   title="@($"Weakside {_activeSport.DisplayName()} model track record for {acc.Season}: {acc.CorrectCount}/{acc.GradedCount} correct ({acc.UpsetCount} upsets). Click to audit every frozen prediction.")">
+                    Model: <strong>@($"{acc.AccuracyPct:0.0}%")</strong> (@acc.GradedCount games) · Audit →
+                </a>
+            }
             <CbSourceInfo Source="@(_activeSport == SportKind.Nhl ? "NHL Public & Stats APIs · ESPN · Official NHL YouTube" : "ESPN · Official NBA YouTube")"
                           Note="Box scores, play-by-play, injury statuses, and highlight links."
                           SectionId="@(_activeSport == SportKind.Nhl ? "nhl-games" : "nba-games")"
