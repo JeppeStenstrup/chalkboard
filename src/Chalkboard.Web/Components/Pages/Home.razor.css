@@ -213,10 +213,10 @@
 }
 
 .tonight-mini-bar .away,
-.trow-mini-bar .away { background: var(--ec-warning, #d97706); }
+.trow-mini-bar .away { background: var(--ec-viz-away, #475569); }
 
 .tonight-mini-bar .home,
-.trow-mini-bar .home { background: var(--ec-primary, #4f46e5); }
+.trow-mini-bar .home { background: var(--ec-viz-home, #1d4ed8); }
 
 .tonight-hero-alerts {
     display: grid;
