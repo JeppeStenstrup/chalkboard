@@ -180,7 +180,7 @@
                             @if (favGame.Autopsy is not null)
                             {
                                 <CbBadge Variant="@(favGame.Autopsy.WasUpset ? CbVariant.Warning : favGame.Autopsy.PredictionCorrect ? CbVariant.Success : CbVariant.Info)">
-                                    @(favGame.Autopsy.WasUpset ? "Upset" : favGame.Autopsy.PredictionCorrect ? "Projected" : "Toss-Up")
+                                    @(favGame.Autopsy.WasUpset ? "Upset" : favGame.Autopsy.PredictionCorrect ? "Expected" : "Toss-Up")
                                 </CbBadge>
                             }
                             <span class="tonight-open-cta">@(favGame.IsCompleted ? "View Recap →" : "View Matchup →")</span>
@@ -326,7 +326,7 @@
                             @if (g.Autopsy is not null)
                             {
                                 <div class="trow-verdict @(g.Autopsy.WasUpset ? "upset" : g.Autopsy.PredictionCorrect ? "held" : "flip")">
-                                    @(g.Autopsy.WasUpset ? "Upset" : g.Autopsy.PredictionCorrect ? "Projected" : "Toss-Up")
+                                    @(g.Autopsy.WasUpset ? "Upset" : g.Autopsy.PredictionCorrect ? "Expected" : "Toss-Up")
                                 </div>
                             }
                         </div>

@@ -484,8 +484,8 @@ public static class TeamDnaEngine
         var headline = wasUpset
             ? $"Upset — {winner} won by {margin} despite {preGamePrediction.FavoredTeamAbbreviation} entering as a {favProb:0.0}% favorite"
             : correct
-                ? $"Script Held — {winner} covered the pre-game lean ({favProb:0.0}% favorite) by {margin}"
-                : $"Toss-Up Flip — {winner} took a close one by {margin}";
+                ? $"Expected — {winner} won by {margin} as a {favProb:0.0}% favorite"
+                : $"Toss-Up — {winner} won a close one by {margin}";
 
         var heldCount = graded.Count(g => g.Verdict == "Held");
         var brokeCount = graded.Count(g => g.Verdict == "Broke");
