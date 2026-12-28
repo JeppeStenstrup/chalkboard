@@ -5,7 +5,8 @@ ARG COMMIT_SHA=unknown
 ARG GIT_BRANCH=main
 ARG BUILD_TIMESTAMP_UTC=
 
-COPY Directory.Build.props Directory.Packages.props Chalkboard.slnx VERSION releases.json ./
+COPY Directory.Build.props Directory.Packages.props Chalkboard.slnx VERSION ./
+COPY releases/ releases/
 COPY src/Chalkboard.Core/Chalkboard.Core.csproj src/Chalkboard.Core/
 COPY src/Chalkboard.ServiceDefaults/Chalkboard.ServiceDefaults.csproj src/Chalkboard.ServiceDefaults/
 COPY src/Chalkboard.Data/Chalkboard.Data.csproj src/Chalkboard.Data/

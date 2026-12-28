@@ -79,12 +79,15 @@ else
                         {
                             <li class="cb-cl-entry">
                                 <div class="cb-cl-entry-badges">
-                                    <CbBadge Variant="@GetKindVariant(entry.Kind)" Size="CbSize.Sm">
-                                        @FormatKindLabel(entry.Kind)
-                                    </CbBadge>
                                     @if (entry.IsAdminOnly)
                                     {
                                         <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">Admin</CbBadge>
+                                    }
+                                    else
+                                    {
+                                        <CbBadge Variant="@GetKindVariant(entry.Kind)" Size="CbSize.Sm">
+                                            @FormatKindLabel(entry.Kind)
+                                        </CbBadge>
                                     }
                                 </div>
                                 <div class="cb-cl-entry-body">

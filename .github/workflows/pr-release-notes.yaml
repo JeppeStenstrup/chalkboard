@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'rc/*'
+      - 'patch/*'
     types:
       - opened
       - synchronize
@@ -22,84 +23,142 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check releases.json updated or skip-changelog labeled
+      - name: Check release note added or skip-changelog labeled
         env:
           BASE_REF: ${{ github.base_ref }}
           HAS_SKIP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
         run: |
           set -euo pipefail
           CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD")
-          if echo "$CHANGED" | grep -qx 'releases.json'; then
-            echo "releases.json was updated in this PR."
+          if echo "$CHANGED" | grep -Eq '^releases/(unreleased/[^/]+\.md|[0-9]{4}\.(0[1-9]|1[0-2])\.[1-9][0-9]*\.md)$'; then
+            echo "Release note change detected in this PR."
           elif [ "$HAS_SKIP_LABEL" = "true" ]; then
-            echo "PR has 'skip-changelog' label — skipping releases.json change requirement."
+            echo "PR has 'skip-changelog' label; skipping release note requirement."
           else
-            echo "::error::Please add a release note entry in releases.json (audience: 'user' or 'admin'), or apply the 'skip-changelog' label for internal chores."
+            echo "::error::Add a note fragment in releases/unreleased/<slug>.md using '**<title>**: <text>' (or update releases/<version>.md), or apply the 'skip-changelog' label."
             exit 1
           fi
 
-      - name: Validate releases.json schema and VERSION lockstep
+      - name: Validate fragments, release files, and format rules
         env:
           BASE_REF: ${{ github.base_ref }}
           HAS_SKIP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
         run: |
           python3 - <<'PY'
-          import json, os, re, sys
+          import glob, os, re, sys
           from datetime import date
 
           version_re = re.compile(r"^\d{4}\.(0[1-9]|1[0-2])\.[1-9]\d*$")
+          bullet_re = re.compile(r"^\*\*[^*]+\*\*:\s+\S+")
+          forbidden_dashes = ("\u2014", "\u2013")
           valid_kinds = {"new", "improved", "fixed"}
           valid_audiences = {"user", "admin"}
+          valid_headings = {"New", "Improved", "Fixed", "Admin"}
+
+          def parse_frontmatter(path):
+              with open(path, "r", encoding="utf-8") as f:
+                  lines = f.read().replace("\r\n", "\n").split("\n")
+              idx = 0
+              while idx < len(lines) and not lines[idx].strip():
+                  idx += 1
+              if idx >= len(lines) or lines[idx].strip() != "---":
+                  sys.exit(f"{path}: missing YAML frontmatter (---)")
+              idx += 1
+              meta = {}
+              while idx < len(lines) and lines[idx].strip() != "---":
+                  line = lines[idx]
+                  if ":" in line:
+                      k, v = line.split(":", 1)
+                      meta[k.strip().lower()] = v.strip()
+                  idx += 1
+              if idx >= len(lines) or lines[idx].strip() != "---":
+                  sys.exit(f"{path}: unclosed YAML frontmatter")
+              return meta, lines[idx + 1:]
 
           with open("VERSION", "r", encoding="utf-8") as f:
               current_version = f.read().strip()
 
           if not version_re.match(current_version):
-              sys.exit(f"VERSION '{current_version}' must match zero-padded YYYY.0M.PATCH (e.g. 2026.12.1)")
+              sys.exit(f"VERSION '{current_version}' must match zero-padded YYYY.0M.PATCH")
 
-          with open("releases.json", "r", encoding="utf-8") as f:
-              releases = json.load(f)
+          # 1. Validate unreleased fragments
+          unreleased_files = sorted(glob.glob("releases/unreleased/*.md"))
+          for path in unreleased_files:
+              meta, body = parse_frontmatter(path)
+              if meta.get("kind") not in valid_kinds:
+                  sys.exit(f"{path}: frontmatter 'kind' must be one of {sorted(valid_kinds)}")
+              if meta.get("audience") not in valid_audiences:
+                  sys.exit(f"{path}: frontmatter 'audience' must be one of {sorted(valid_audiences)}")
+              note_lines = [l.strip() for l in body if l.strip()]
+              if not note_lines:
+                  sys.exit(f"{path}: fragment body cannot be empty")
+              for line in note_lines:
+                  cleaned = line[2:].strip() if line.startswith("- ") else line
+                  if any(d in cleaned for d in forbidden_dashes):
+                      sys.exit(f"{path}: do not use em-dash or en-dash; use plain '**<title>**: <text>'")
+                  if not bullet_re.match(cleaned):
+                      sys.exit(f"{path}: note '{cleaned}' must match '**<title>**: <text>'")
 
-          if not isinstance(releases, list) or len(releases) == 0:
-              sys.exit("releases.json must be a non-empty JSON array")
+          # 2. Validate finalized release files
+          release_files = sorted(
+              p for p in glob.glob("releases/*.md")
+              if os.path.basename(p).lower() != "readme.md"
+          )
+          if not release_files:
+              sys.exit("At least one release file (releases/YYYY.0M.PATCH.md) is required")
 
-          seen = set()
-          for idx, rel in enumerate(releases):
-              ver = rel.get("version", "")
-              if not version_re.match(ver):
-                  sys.exit(f"releases[{idx}].version '{ver}' must match YYYY.0M.PATCH")
-              if ver in seen:
-                  sys.exit(f"Duplicate version '{ver}' in releases.json")
-              seen.add(ver)
-
+          for path in release_files:
+              stem = os.path.splitext(os.path.basename(path))[0]
+              if not version_re.match(stem):
+                  sys.exit(f"{path}: filename must match YYYY.0M.PATCH.md")
+              meta, body = parse_frontmatter(path)
+              if meta.get("version") != stem:
+                  sys.exit(f"{path}: frontmatter version '{meta.get('version')}' must match filename '{stem}'")
               try:
-                  date.fromisoformat(rel.get("date", ""))
+                  date.fromisoformat(meta.get("date", ""))
               except ValueError:
-                  sys.exit(f"releases[{idx}].date must be ISO YYYY-MM-DD")
+                  sys.exit(f"{path}: frontmatter date must be ISO YYYY-MM-DD")
+              if not meta.get("title"):
+                  sys.exit(f"{path}: frontmatter title is required")
+              if not meta.get("summary"):
+                  sys.exit(f"{path}: frontmatter summary is required")
 
-              if not str(rel.get("title", "")).strip():
-                  sys.exit(f"releases[{idx}].title is required")
-              if not str(rel.get("summary", "")).strip():
-                  sys.exit(f"releases[{idx}].summary is required")
+              bullet_count = 0
+              current_section = None
+              for raw in body:
+                  line = raw.strip()
+                  if not line:
+                      continue
+                  if line.startswith("## "):
+                      heading = line[3:].strip()
+                      if heading not in valid_headings:
+                          sys.exit(f"{path}: unsupported heading '## {heading}' (use New, Improved, Fixed, or Admin)")
+                      current_section = heading
+                      continue
+                  if line.startswith("- "):
+                      if current_section is None:
+                          sys.exit(f"{path}: bullet '{line}' appears before a section heading")
+                      text = line[2:].strip()
+                      if any(d in text for d in forbidden_dashes):
+                          sys.exit(f"{path}: do not use em-dash or en-dash in '{line}'")
+                      if not bullet_re.match(text):
+                          sys.exit(f"{path}: bullet '{line}' must match '- **<title>**: <text>'")
+                      bullet_count += 1
+                      continue
+                  sys.exit(f"{path}: unexpected line '{line}' (use section headings and '- **<title>**: <text>' bullets)")
 
-              entries = rel.get("entries")
-              if not isinstance(entries, list) or len(entries) == 0:
-                  sys.exit(f"releases[{idx}].entries must be a non-empty array")
+              if bullet_count == 0:
+                  sys.exit(f"{path}: release file must contain at least one bullet entry")
 
-              for j, entry in enumerate(entries):
-                  if entry.get("kind") not in valid_kinds:
-                      sys.exit(f"releases[{idx}].entries[{j}].kind must be one of {sorted(valid_kinds)}")
-                  if entry.get("audience") not in valid_audiences:
-                      sys.exit(f"releases[{idx}].entries[{j}].audience must be one of {sorted(valid_audiences)}")
-                  if not str(entry.get("title", "")).strip():
-                      sys.exit(f"releases[{idx}].entries[{j}].title is required")
-
+          # 3. Lockstep check on PRs targeting main
           base_ref = os.environ.get("BASE_REF", "")
           has_skip = os.environ.get("HAS_SKIP_LABEL", "false") == "true"
-          if base_ref == "main" and not has_skip and releases[0]["version"] != current_version:
-              sys.exit(
-                  f"Top version in releases.json ({releases[0]['version']}) must match VERSION ({current_version}) on PRs targeting main."
-              )
+          if base_ref == "main" and not has_skip:
+              expected_file = f"releases/{current_version}.md"
+              if not os.path.exists(expected_file):
+                  sys.exit(f"Missing {expected_file} matching VERSION ({current_version}) on PR targeting main")
+              if unreleased_files:
+                  sys.exit(f"Found unrolled fragments in releases/unreleased/: {unreleased_files}. Roll them into {expected_file} before merging to main.")
 
-          print(f"Validated {len(releases)} release(s) in releases.json (VERSION={current_version}).")
+          print(f"Validated {len(release_files)} release file(s) and {len(unreleased_files)} fragment(s) (VERSION={current_version}).")
           PY

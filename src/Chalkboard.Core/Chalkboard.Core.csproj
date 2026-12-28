@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\..\releases.json" LogicalName="Chalkboard.Core.releases.json" />
+    <EmbeddedResource Include="..\..\releases\*.md" Exclude="..\..\releases\README.md" LogicalName="Chalkboard.Core.releases.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

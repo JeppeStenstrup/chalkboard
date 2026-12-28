@@ -48,11 +48,11 @@ jobs:
           else
             CHANGED_FILES=$(git diff --name-only "$PREV_COMMIT" "$NEW_COMMIT")
 
-            if echo "$CHANGED_FILES" | grep -Eq '^(src/Chalkboard\.(Core|Application|Data|Components|ServiceDefaults|Web)/|scraper/|VERSION$|releases\.json$|Directory\.Build\.props$|Directory\.Packages\.props$|Chalkboard\.slnx$|deploy/Dockerfile\.web$|deploy/docker-compose\.yml$)'; then
+            if echo "$CHANGED_FILES" | grep -Eq '^(src/Chalkboard\.(Core|Application|Data|Components|ServiceDefaults|Web)/|scraper/|VERSION$|releases/.*\.md$|Directory\.Build\.props$|Directory\.Packages\.props$|Chalkboard\.slnx$|deploy/Dockerfile\.web$|deploy/docker-compose\.yml$)'; then
               DEPLOY_WEB=true
             fi
 
-            if echo "$CHANGED_FILES" | grep -Eq '^(src/Chalkboard\.(Core|Data|ServiceDefaults|Worker)/|scraper/|VERSION$|releases\.json$|Directory\.Build\.props$|Directory\.Packages\.props$|Chalkboard\.slnx$|deploy/Dockerfile\.worker$|deploy/docker-compose\.yml$)'; then
+            if echo "$CHANGED_FILES" | grep -Eq '^(src/Chalkboard\.(Core|Data|ServiceDefaults|Worker)/|scraper/|VERSION$|releases/.*\.md$|Directory\.Build\.props$|Directory\.Packages\.props$|Chalkboard\.slnx$|deploy/Dockerfile\.worker$|deploy/docker-compose\.yml$)'; then
               DEPLOY_WORKER=true
             fi
           fi
