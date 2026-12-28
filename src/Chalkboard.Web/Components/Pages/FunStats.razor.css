@@ -188,9 +188,9 @@
 }
 
 .cb-team-chip.is-nyk {
-    background: rgba(0, 107, 182, 0.14);
-    color: #006bb6;
-    border-color: rgba(245, 132, 38, 0.55);
+    background: var(--ec-favorite-subtle);
+    color: var(--ec-favorite);
+    border-color: var(--ec-favorite-border);
 }
 
 .cb-finder-panel {

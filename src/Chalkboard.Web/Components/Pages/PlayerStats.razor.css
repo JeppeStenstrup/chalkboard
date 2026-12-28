@@ -240,9 +240,9 @@
 }
 
 .cb-team-chip.is-nyk {
-    background: rgba(0, 107, 182, 0.14);
-    color: #006bb6;
-    border: 1px solid rgba(245, 132, 38, 0.55);
+    background: var(--ec-favorite-subtle);
+    color: var(--ec-favorite);
+    border: 1px solid var(--ec-favorite-border);
 }
 
 .cb-team-chip-link {

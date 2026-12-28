@@ -19,10 +19,19 @@
 <div class="cb-theme-root" data-theme="@ThemeState.ActiveTheme.ToCode()">
 <CbShell>
     <Sidebar>
-        <div class="cb-brand">
-            <span class="cb-brand-title">Chalkboard</span>
-            <span class="cb-brand-sub">@(SportState.IsNhl ? "NHL Rink Intelligence" : "NBA Visual Intelligence")</span>
-        </div>
+        <a class="cb-brand" href="/">
+            <span class="cb-brand-mark" aria-hidden="true">@AppIdentity.Monogram</span>
+            <span class="cb-brand-copy">
+                <span class="cb-brand-title-row">
+                    <span class="cb-brand-title">@AppIdentity.Name</span>
+                    @if (!string.IsNullOrWhiteSpace(AppIdentity.ReleaseStage))
+                    {
+                        <span class="cb-brand-stage">@AppIdentity.ReleaseStage</span>
+                    }
+                </span>
+                <span class="cb-brand-sub">@AppIdentity.GetSubtitle(SportState.ActiveSport)</span>
+            </span>
+        </a>
 
         @if (SportState.CanAccessNhl)
         {
@@ -48,6 +57,7 @@
             </div>
         }
 
+        <div class="cb-sidebar-nav-scroll">
         @if (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupDaily, SportState.IsNba))
         {
             <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupDaily, "Daily")">
@@ -86,36 +96,83 @@
                 </AuthorizeView>
             </CbNavSection>
         }
+        </div>
+
+        <div class="cb-sidebar-footer">
+            @if (ShowMonthlyPopover && ReleaseCatalog.LatestMonthlyRelease is { } latestMonthly)
+            {
+                <div class="cb-release-popover" role="status" aria-live="polite">
+                    <div class="cb-release-popover-head">
+                        <span class="cb-release-popover-title">
+                            <span class="cb-release-popover-dot" aria-hidden="true"></span>
+                            <strong>@latestMonthly.DisplayVersion is out now</strong>
+                        </span>
+                        <form method="post" action="/changelog/ack" class="cb-inline-form">
+                            <input type="hidden" name="version" value="@latestMonthly.Version" />
+                            <input type="hidden" name="returnUrl" value="@CurrentRelativeUrl" />
+                            <button type="submit" class="cb-release-popover-dismiss" aria-label="Dismiss release notice">×</button>
+                        </form>
+                    </div>
+                    <p class="cb-release-popover-desc">@latestMonthly.Title</p>
+                    <form method="post" action="/changelog/ack" class="cb-inline-form">
+                        <input type="hidden" name="version" value="@latestMonthly.Version" />
+                        <input type="hidden" name="returnUrl" value="/changelog" />
+                        <button type="submit" class="cb-release-popover-cta">See what's new →</button>
+                    </form>
+                </div>
+            }
+
+            <div class="cb-sidebar-footer-links">
+                <a class="cb-sidebar-version"
+                   href="/changelog"
+                   title="View Weakside changelog">
+                    @if (ShowMonthlyPopover)
+                    {
+                        <span class="cb-release-dot-inline" aria-hidden="true"></span>
+                    }
+                    <span>@_buildInfo.DisplayVersion</span>
+                </a>
+                @if (_isAdmin)
+                {
+                    <a class="cb-sidebar-commit"
+                       href="/admin"
+                       title="@($"Admin & Sync · {_buildInfo.CommitSha} ({_buildInfo.GitBranch})")">
+                        @_buildInfo.ShortCommitSha
+                    </a>
+                }
+            </div>
+            @if (!_isAdmin)
+            {
+                <span class="cb-sidebar-brand-foot">@AppIdentity.Name</span>
+            }
+        </div>
     </Sidebar>
 
     <TopbarLeft>
         <span class="cb-topbar-title">
-            Daily Loop • @(SportState.IsNhl ? "NHL Analytics & 10 FPS Replays" : "NBA Analytics")
+            @(SportState.IsNhl ? "NHL Analytics & 10 FPS Replays" : "NBA Visual Intelligence")
         </span>
     </TopbarLeft>
 
     <TopbarRight>
         <div class="cb-topbar-actions">
-            @if (_isAdmin || FeatureFlags.IsFeatureEnabled(FeatureKeys.DailyGames))
-            {
-                <CbButton Href="/" Variant="CbVariant.Primary" Size="CbSize.Sm">
-                    Games
-                </CbButton>
-            }
+            <CbButton Variant="CbVariant.Ghost" Size="CbSize.Sm" OnClick="ToggleThemeAsync">
+                @(ThemeState.IsDark ? "Light" : "Dark")
+            </CbButton>
             <AuthorizeView>
                 <Authorized>
                     <span class="cb-auth-user">@context.User.Identity?.Name</span>
                     @if (context.User.IsInRole(UserRoles.Admin))
                     {
-                        <CbBadge Variant="CbVariant.Warning">Admin</CbBadge>
+                        <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">Admin</CbBadge>
                     }
                     <form method="post" action="/auth/logout" class="cb-auth-logout-form">
-                        <button type="submit" class="cb-auth-signout">Sign Out</button>
+                        <button type="submit" class="ec-btn ec-btn-neutral ec-btn-sm">Sign Out</button>
                     </form>
                 </Authorized>
                 <NotAuthorized>
                     <CbButton Href="/login" Variant="CbVariant.Neutral" Size="CbSize.Sm">Sign In</CbButton>
-                    <CbButton Href="/register" Variant="CbVariant.Neutral" Size="CbSize.Sm">Register</CbButton>
+                    <CbButton Href="/register" Variant="CbVariant.Primary" Size="CbSize.Sm">Register</CbButton>
                 </NotAuthorized>
             </AuthorizeView>
         </div>
@@ -130,7 +187,7 @@
             <div class="cb-main-content" @key="SportState.ActiveSport">
                 @if (!routeEnabled && !_isAdmin)
                 {
-                    <PageTitle>Not Found — Chalkboard</PageTitle>
+                    <PageTitle>@AppIdentity.FormatPageTitle("Not Found")</PageTitle>
                     <Chalkboard.Web.Components.Pages.NotFound />
                 }
                 else
@@ -172,10 +229,38 @@
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
 
+    [PersistentState]
+    public string? SeenMonthlyRelease { get; set; }
+
+    private readonly AppBuildInfo _buildInfo = AppIdentity.GetBuildInfo();
     private bool _preferencesReady;
     private bool _isAuthenticated;
     private bool _isAdmin;
     private int? _userId;
+
+    private string CurrentRelativeUrl
+    {
+        get
+        {
+            var rel = Navigation.ToBaseRelativePath(Navigation.Uri);
+            return string.IsNullOrWhiteSpace(rel) ? "/" : "/" + rel.TrimStart('/');
+        }
+    }
+
+    private bool ShowMonthlyPopover
+    {
+        get
+        {
+            if (!_isAuthenticated || ReleaseCatalog.LatestMonthlyRelease is not { } latestMonthly)
+                return false;
+
+            if (string.Equals(SeenMonthlyRelease, latestMonthly.Version, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var rel = Navigation.ToBaseRelativePath(Navigation.Uri);
+            return !rel.StartsWith("changelog", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     protected override void OnInitialized()
     {
@@ -187,6 +272,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (HttpContext is not null)
+        {
+            SeenMonthlyRelease = HttpContext.Request.Cookies[ChangelogEndpoints.SeenReleaseCookieName] ?? string.Empty;
+        }
+
         if (AuthStateTask is not null)
         {
             var authState = await AuthStateTask;
@@ -247,6 +337,16 @@
             </CbNavItem>
         }
     };
+
+    private async Task ToggleThemeAsync()
+    {
+        var next = ThemeState.IsDark ? ThemeMode.Light : ThemeMode.Dark;
+        ThemeState.SetTheme(next);
+        if (_userId is > 0)
+        {
+            await Mediator.Send(new SaveUserThemeCommand(_userId.Value, next));
+        }
+    }
 
     private async Task SwitchSportAsync(SportKind sport)
     {

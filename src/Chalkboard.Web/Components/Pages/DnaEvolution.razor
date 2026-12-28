@@ -10,7 +10,7 @@
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 
-<PageTitle>DNA Evolution &amp; Prediction Ledger — Chalkboard (@SportState.ActiveSport.DisplayName())</PageTitle>
+<PageTitle>@AppIdentity.FormatPageTitle($"DNA Evolution & Prediction Ledger ({SportState.ActiveSport.DisplayName()})")</PageTitle>
 
 <CbPageHeader Title="@($"{SportState.ActiveSport.DisplayName()} — DNA Evolution & Prediction Ledger")"
               Subtitle="See how each team's style and strengths evolved from early season to now, and audit frozen pre-game predictions.">

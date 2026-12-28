@@ -1,0 +1,46 @@
+@namespace Chalkboard.Components
+@inherits CbComponentBase
+
+@if (Dismissible)
+{
+    <span class="ec-chip @StateClasses @Class" style="@Style" @attributes="AdditionalAttributes">
+        @if (!string.IsNullOrWhiteSpace(Href))
+        {
+            <a class="ec-chip-link"
+               href="@Href"
+               target="@Target"
+               rel="@(string.Equals(Target, "_blank", StringComparison.OrdinalIgnoreCase) ? "noopener noreferrer" : null)">
+                @ChildContent
+            </a>
+        }
+        else
+        {
+            <span>@ChildContent</span>
+        }
+        <button type="button"
+                class="ec-chip-dismiss"
+                aria-label="@(string.IsNullOrWhiteSpace(DismissAriaLabel) ? "Remove" : DismissAriaLabel)"
+                @onclick="OnDismiss">×</button>
+    </span>
+}
+else if (!string.IsNullOrWhiteSpace(Href))
+{
+    <a class="ec-chip @StateClasses @Class"
+       href="@Href"
+       target="@Target"
+       rel="@(string.Equals(Target, "_blank", StringComparison.OrdinalIgnoreCase) ? "noopener noreferrer" : null)"
+       style="@Style"
+       @attributes="AdditionalAttributes">
+        @ChildContent
+    </a>
+}
+else
+{
+    <button type="button"
+            class="ec-chip @StateClasses @Class"
+            style="@Style"
+            @onclick="OnClick"
+            @attributes="AdditionalAttributes">
+        @ChildContent
+    </button>
+}

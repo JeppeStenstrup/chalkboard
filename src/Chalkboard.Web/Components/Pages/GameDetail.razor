@@ -23,7 +23,7 @@
 @inject SportState SportState
 @inject IngestionOptions IngestionOptions
 
-<PageTitle>@(HasHeroData ? $"{HeroAwayTeam} @ {HeroHomeTeam} — Chalkboard" : "Matchup — Chalkboard")</PageTitle>
+<PageTitle>@(HasHeroData ? AppIdentity.FormatPageTitle($"{HeroAwayTeam} @ {HeroHomeTeam}") : AppIdentity.FormatPageTitle("Matchup"))</PageTitle>
 
 <div class="gdetail-back-bar">
     <a class="gdetail-back-link" href="@ResolveBackUrl()">

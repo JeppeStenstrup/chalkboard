@@ -1,0 +1,47 @@
+.ec-tab-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.ec-tab-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border: 1px solid var(--ec-border);
+    background: var(--ec-bg-surface);
+    color: var(--ec-text-muted);
+    font-family: inherit;
+    font-size: var(--ec-font-size-sm);
+    font-weight: var(--ec-font-weight-semibold);
+    padding: 0.42rem 0.9rem;
+    border-radius: var(--ec-radius-full);
+    cursor: pointer;
+    transition: background-color var(--ec-transition), border-color var(--ec-transition), color var(--ec-transition);
+}
+
+.ec-tab-item:hover {
+    border-color: var(--ec-border-strong);
+    color: var(--ec-text-primary);
+}
+
+.ec-tab-item.is-active {
+    background: var(--ec-active-bg);
+    border-color: var(--ec-active-border);
+    color: var(--ec-active-text);
+}
+
+.ec-tab-meta {
+    font-size: 0.7rem;
+    font-weight: var(--ec-font-weight-bold);
+    letter-spacing: 0.03em;
+    padding: 0.08rem 0.42rem;
+    border-radius: var(--ec-radius-full);
+    background: rgba(148, 163, 184, 0.2);
+    color: inherit;
+}
+
+.ec-tab-item.is-active .ec-tab-meta {
+    background: rgba(248, 250, 252, 0.2);
+}

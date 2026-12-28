@@ -268,6 +268,7 @@ public sealed class ScraperObservabilityService(
             NhlStatus: nhlStatus,
             RecentRuns: recentRuns,
             DbCounts: counts,
+            BuildInfo: AppIdentity.GetBuildInfo(),
             GeneratedUtc: DateTime.UtcNow));
     }
 

@@ -1,0 +1,105 @@
+name: PR Release Notes Check
+
+on:
+  pull_request:
+    branches:
+      - main
+      - 'rc/*'
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+      - unlabeled
+
+jobs:
+  check-release-notes:
+    name: Validate Release Notes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check releases.json updated or skip-changelog labeled
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HAS_SKIP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+        run: |
+          set -euo pipefail
+          CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD")
+          if echo "$CHANGED" | grep -qx 'releases.json'; then
+            echo "releases.json was updated in this PR."
+          elif [ "$HAS_SKIP_LABEL" = "true" ]; then
+            echo "PR has 'skip-changelog' label — skipping releases.json change requirement."
+          else
+            echo "::error::Please add a release note entry in releases.json (audience: 'user' or 'admin'), or apply the 'skip-changelog' label for internal chores."
+            exit 1
+          fi
+
+      - name: Validate releases.json schema and VERSION lockstep
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HAS_SKIP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          from datetime import date
+
+          version_re = re.compile(r"^\d{4}\.(0[1-9]|1[0-2])\.[1-9]\d*$")
+          valid_kinds = {"new", "improved", "fixed"}
+          valid_audiences = {"user", "admin"}
+
+          with open("VERSION", "r", encoding="utf-8") as f:
+              current_version = f.read().strip()
+
+          if not version_re.match(current_version):
+              sys.exit(f"VERSION '{current_version}' must match zero-padded YYYY.0M.PATCH (e.g. 2026.12.1)")
+
+          with open("releases.json", "r", encoding="utf-8") as f:
+              releases = json.load(f)
+
+          if not isinstance(releases, list) or len(releases) == 0:
+              sys.exit("releases.json must be a non-empty JSON array")
+
+          seen = set()
+          for idx, rel in enumerate(releases):
+              ver = rel.get("version", "")
+              if not version_re.match(ver):
+                  sys.exit(f"releases[{idx}].version '{ver}' must match YYYY.0M.PATCH")
+              if ver in seen:
+                  sys.exit(f"Duplicate version '{ver}' in releases.json")
+              seen.add(ver)
+
+              try:
+                  date.fromisoformat(rel.get("date", ""))
+              except ValueError:
+                  sys.exit(f"releases[{idx}].date must be ISO YYYY-MM-DD")
+
+              if not str(rel.get("title", "")).strip():
+                  sys.exit(f"releases[{idx}].title is required")
+              if not str(rel.get("summary", "")).strip():
+                  sys.exit(f"releases[{idx}].summary is required")
+
+              entries = rel.get("entries")
+              if not isinstance(entries, list) or len(entries) == 0:
+                  sys.exit(f"releases[{idx}].entries must be a non-empty array")
+
+              for j, entry in enumerate(entries):
+                  if entry.get("kind") not in valid_kinds:
+                      sys.exit(f"releases[{idx}].entries[{j}].kind must be one of {sorted(valid_kinds)}")
+                  if entry.get("audience") not in valid_audiences:
+                      sys.exit(f"releases[{idx}].entries[{j}].audience must be one of {sorted(valid_audiences)}")
+                  if not str(entry.get("title", "")).strip():
+                      sys.exit(f"releases[{idx}].entries[{j}].title is required")
+
+          base_ref = os.environ.get("BASE_REF", "")
+          has_skip = os.environ.get("HAS_SKIP_LABEL", "false") == "true"
+          if base_ref == "main" and not has_skip and releases[0]["version"] != current_version:
+              sys.exit(
+                  f"Top version in releases.json ({releases[0]['version']}) must match VERSION ({current_version}) on PRs targeting main."
+              )
+
+          print(f"Validated {len(releases)} release(s) in releases.json (VERSION={current_version}).")
+          PY

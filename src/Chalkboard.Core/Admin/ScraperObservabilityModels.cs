@@ -1,3 +1,5 @@
+using Chalkboard.Core.Common;
+
 namespace Chalkboard.Core.Admin;
 
 public sealed record PlannedScrapeWaveDto(
@@ -58,6 +60,7 @@ public sealed record AdminObservabilityDashboardDto(
     ScraperScheduleStatusDto NhlStatus,
     IReadOnlyList<ScraperRunDto> RecentRuns,
     DatabaseHealthCountsDto DbCounts,
+    AppBuildInfo BuildInfo,
     DateTime GeneratedUtc);
 
 /// <summary>

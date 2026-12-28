@@ -15,7 +15,7 @@
 @inject SportState SportState
 @inject NavigationManager Navigation
 
-<PageTitle>Games — Chalkboard (@SportState.ActiveSport.DisplayName())</PageTitle>
+<PageTitle>@AppIdentity.FormatPageTitle($"Games ({SportState.ActiveSport.DisplayName()})")</PageTitle>
 
 <CbPageHeader Title="@($"{SportState.ActiveSport.DisplayName()} Games")"
               Subtitle="Daily slate with injury-adjusted projections, full season archive, box scores, and post-game recaps.">

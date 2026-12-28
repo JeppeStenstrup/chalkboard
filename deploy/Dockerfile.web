@@ -1,8 +1,13 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
-COPY Directory.Build.props Directory.Packages.props Chalkboard.slnx ./
+ARG COMMIT_SHA=unknown
+ARG GIT_BRANCH=main
+ARG BUILD_TIMESTAMP_UTC=
+
+COPY Directory.Build.props Directory.Packages.props Chalkboard.slnx VERSION releases.json ./
 COPY src/Chalkboard.Core/Chalkboard.Core.csproj src/Chalkboard.Core/
+COPY src/Chalkboard.Application/Chalkboard.Application.csproj src/Chalkboard.Application/
 COPY src/Chalkboard.ServiceDefaults/Chalkboard.ServiceDefaults.csproj src/Chalkboard.ServiceDefaults/
 COPY src/Chalkboard.Components/Chalkboard.Components.csproj src/Chalkboard.Components/
 COPY src/Chalkboard.Data/Chalkboard.Data.csproj src/Chalkboard.Data/
@@ -12,6 +17,9 @@ RUN dotnet restore src/Chalkboard.Web/Chalkboard.Web.csproj
 
 COPY src/ src/
 RUN dotnet publish src/Chalkboard.Web/Chalkboard.Web.csproj -c Release -o /app/publish \
+    -p:CommitSha=${COMMIT_SHA} \
+    -p:GitBranch=${GIT_BRANCH} \
+    -p:BuildTimestampUtc=${BUILD_TIMESTAMP_UTC} \
     && test -f /app/publish/wwwroot/_framework/blazor.web.js \
     && grep -q "blazor.web" /app/publish/Chalkboard.Web.staticwebassets.endpoints.json
 

@@ -1,0 +1,41 @@
+[
+  {
+    "version": "2026.12.1",
+    "date": "2026-12-28",
+    "title": "Welcome to Weakside",
+    "summary": "A sharper visual identity, the Arena Signal design system, and streamlined auto-save settings.",
+    "stage": "Beta",
+    "entries": [
+      {
+        "kind": "new",
+        "audience": "user",
+        "title": "Weakside Identity & Arena Signal Theme",
+        "detail": "Introduced the new Weakside brand with matched Midnight Navy dark mode, Porcelain light mode, and Signal Amber favorite highlights."
+      },
+      {
+        "kind": "improved",
+        "audience": "user",
+        "title": "Instant Auto-Save Settings",
+        "detail": "Theme, clock format, timezone, games layout, and favorite teams and players now save automatically with instant confirmation."
+      },
+      {
+        "kind": "improved",
+        "audience": "user",
+        "title": "Quick Theme Switcher in Topbar",
+        "detail": "Toggle between Dark and Light mode directly from any page."
+      },
+      {
+        "kind": "new",
+        "audience": "admin",
+        "title": "Release & Runtime Diagnostics on /admin",
+        "detail": "Added zero-padded CalVer versioning, commit SHA, branch, build timestamp, uptime, and runtime metadata to Admin & Sync and /api/admin/status."
+      },
+      {
+        "kind": "improved",
+        "audience": "admin",
+        "title": "Consolidated Scraper Controls",
+        "detail": "Removed duplicated NBA and NHL scraper cards from /settings so operational controls live exclusively on /admin."
+      }
+    ]
+  }
+]

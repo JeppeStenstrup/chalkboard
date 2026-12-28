@@ -1,11 +1,11 @@
 @page "/login"
 @using Chalkboard.Web.Http
 
-<PageTitle>Sign In — Chalkboard</PageTitle>
+<PageTitle>@AppIdentity.FormatPageTitle("Sign In")</PageTitle>
 
 <div class="cb-auth-shell">
     <CbCard>
-        <CbCardHeader Title="Sign In to Chalkboard" />
+        <CbCardHeader Title="@($"Sign In to {AppIdentity.Name}")" />
         <CbCardBody>
             @if (!string.IsNullOrWhiteSpace(ErrorMessage))
             {

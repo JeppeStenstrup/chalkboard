@@ -6,7 +6,7 @@
 @inject IMediator Mediator
 @inject NavigationManager Navigation
 
-<PageTitle>Playbook Sandbox — Chalkboard</PageTitle>
+<PageTitle>@AppIdentity.FormatPageTitle("Playbook Sandbox")</PageTitle>
 
 <CbPageHeader Title="Playbook Sandbox"
               Subtitle="Step through classic NBA actions frame by frame and toggle defensive coverages to study the read.">
@@ -83,7 +83,7 @@ else
                                 <CbButton Variant="@(_theme == CourtTheme.Chalkboard ? CbVariant.Primary : CbVariant.Default)"
                                           Size="CbSize.Sm"
                                           OnClick="@ToggleTheme">
-                                    @(_theme == CourtTheme.Chalkboard ? "Chalkboard" : "Hardwood")
+                                    @(_theme == CourtTheme.Chalkboard ? "Slate" : "Hardwood")
                                 </CbButton>
                                 <CbButton Variant="@(_showDefense ? CbVariant.Info : CbVariant.Default)"
                                           Size="CbSize.Sm"
@@ -173,7 +173,7 @@ else
                         </div>
 
                         <div class="cb-legend-section">
-                            <h3 class="cb-section-heading">Chalkboard Legend</h3>
+                            <h3 class="cb-section-heading">Court Legend</h3>
                             <div class="cb-legend-grid">
                                 <span class="cb-legend-item"><i class="cb-swatch cb-swatch-cut"></i> Cut / Roll / Pop</span>
                                 <span class="cb-legend-item"><i class="cb-swatch cb-swatch-pass"></i> Pass / Hand-off</span>

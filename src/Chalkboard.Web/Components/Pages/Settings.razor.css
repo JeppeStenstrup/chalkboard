@@ -1,48 +1,5 @@
-.cb-settings-tabs {
-    display: flex;
-    gap: 0.5rem;
+.cb-settings-tabs-wrap {
     margin-top: 1rem;
-    flex-wrap: wrap;
-}
-
-.cb-settings-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    border: 1px solid var(--ec-border, #cbd5e1);
-    background: var(--ec-surface-1, #ffffff);
-    color: var(--ec-text-muted, #475569);
-    font-size: 0.86rem;
-    font-weight: 600;
-    padding: 0.45rem 0.95rem;
-    border-radius: 999px;
-    cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.cb-settings-tab:hover {
-    border-color: var(--ec-text-muted, #64748b);
-    color: var(--ec-text, #0f172a);
-}
-
-.cb-settings-tab.active {
-    background: var(--ec-active-bg);
-    border-color: var(--ec-active-border);
-    color: var(--ec-active-text);
-}
-
-.cb-settings-tab-meta {
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    padding: 0.1rem 0.4rem;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.18);
-    color: inherit;
-}
-
-.cb-settings-tab.active .cb-settings-tab-meta {
-    background: rgba(248, 250, 252, 0.18);
 }
 
 .cb-settings-grid {
@@ -53,10 +10,16 @@
     align-items: start;
 }
 
+.cb-settings-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
 .cb-settings-desc {
     margin: 0 0 1rem;
     font-size: 0.86rem;
-    color: var(--ec-text-muted, #64748b);
+    color: var(--ec-text-muted);
     line-height: 1.45;
 }
 
@@ -68,21 +31,20 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--ec-text-muted, #64748b);
+    color: var(--ec-text-muted);
 }
 
-.cb-native-select,
-.cb-native-input {
-    padding: 0.5rem 0.7rem;
-    border-radius: 8px;
-    border: 1px solid var(--ec-border, #cbd5e1);
-    background: var(--ec-bg-surface, #ffffff);
-    color: var(--ec-text, #0f172a);
-    font-size: 0.88rem;
+.cb-settings-team-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.cb-settings-team-row .ec-select {
+    flex: 1;
 }
 
 .cb-player-search {
-    width: 100%;
     margin-bottom: 0.65rem;
 }
 
@@ -91,30 +53,6 @@
     flex-wrap: wrap;
     gap: 0.4rem;
     margin-bottom: 0.75rem;
-}
-
-.cb-fav-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.25rem 0.55rem;
-    border-radius: 999px;
-    background: rgba(245, 132, 38, 0.12);
-    border: 1px solid rgba(245, 132, 38, 0.45);
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--ec-text, #0f172a);
-}
-
-.cb-fav-remove {
-    appearance: none;
-    background: transparent;
-    border: none;
-    color: var(--ec-text-muted, #64748b);
-    cursor: pointer;
-    font-size: 0.95rem;
-    line-height: 1;
-    padding: 0 0.1rem;
 }
 
 .cb-player-picker-list {
@@ -133,60 +71,39 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.45rem 0.65rem;
-    border-radius: 8px;
-    border: 1px solid var(--ec-border-subtle, #e2e8f0);
-    background: var(--ec-bg-canvas, #f8fafc);
+    border-radius: var(--ec-radius-md);
+    border: 1px solid var(--ec-border-subtle);
+    background: var(--ec-bg-canvas);
+    color: var(--ec-text-primary);
     cursor: pointer;
     text-align: left;
     font-size: 0.84rem;
+    transition: border-color var(--ec-transition), background-color var(--ec-transition);
+}
+
+.cb-player-pick-row:hover:not(:disabled) {
+    border-color: var(--ec-border-strong);
+    background: var(--ec-bg-hover);
 }
 
 .cb-player-pick-row.is-starred {
-    background: rgba(245, 132, 38, 0.1);
-    border-color: rgba(245, 132, 38, 0.45);
+    background: var(--ec-favorite-subtle);
+    border-color: var(--ec-favorite-border);
 }
 
 .cb-star {
-    color: #d97706;
+    color: var(--ec-favorite);
     font-size: 0.95rem;
 }
 
 .cb-pick-name {
     font-weight: 600;
-    color: var(--ec-text, #0f172a);
+    color: var(--ec-text-primary);
 }
 
 .cb-pick-team {
     margin-left: auto;
     font-size: 0.74rem;
     font-weight: 700;
-    color: var(--ec-text-muted, #64748b);
-}
-
-.cb-settings-actions {
-    margin-top: 1rem;
-}
-
-.cb-scraper-log {
-    margin-top: 0.85rem;
-    padding: 0.65rem 0.8rem;
-    border-radius: 8px;
-    background: #0f172a;
-    color: #e2e8f0;
-    font-size: 0.72rem;
-    line-height: 1.4;
-    max-height: 220px;
-    overflow-y: auto;
-    white-space: pre-wrap;
-    word-break: break-word;
-}
-
-.cb-settings-team-row {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-}
-
-.cb-settings-team-row .cb-native-select {
-    flex: 1;
+    color: var(--ec-text-muted);
 }

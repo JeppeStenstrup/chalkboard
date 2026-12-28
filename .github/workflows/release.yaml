@@ -1,0 +1,93 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create GitHub Release from releases.json
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build release notes from releases.json
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+
+          tag = os.environ["TAG_NAME"]
+          tag_version = tag[1:] if tag.startswith("v") else tag
+
+          with open("VERSION", "r", encoding="utf-8") as f:
+              file_version = f.read().strip()
+
+          if tag_version != file_version:
+              sys.exit(f"Tag version '{tag_version}' does not match VERSION '{file_version}'")
+
+          with open("releases.json", "r", encoding="utf-8") as f:
+              releases = json.load(f)
+
+          match = next((r for r in releases if r.get("version") == tag_version), None)
+          if match is None:
+              sys.exit(f"Version '{tag_version}' not found in releases.json")
+
+          stage = (match.get("stage") or "").strip()
+          title = f"v{tag_version} — {match['title']}" + (f" ({stage})" if stage else "")
+
+          user_entries = [e for e in match["entries"] if e.get("audience") == "user"]
+          admin_entries = [e for e in match["entries"] if e.get("audience") != "user"]
+
+          lines = []
+          if match.get("summary"):
+              lines.append(match["summary"])
+              lines.append("")
+
+          for kind, heading in [("new", "### New"), ("improved", "### Improved"), ("fixed", "### Fixed")]:
+              items = [e for e in user_entries if e.get("kind") == kind]
+              if items:
+                  lines.append(heading)
+                  for item in items:
+                      detail = f" — {item['detail']}" if item.get("detail") else ""
+                      lines.append(f"- **{item['title']}**{detail}")
+                  lines.append("")
+
+          if admin_entries:
+              lines.append("<details>")
+              lines.append("<summary>Technical & Admin Notes</summary>")
+              lines.append("")
+              for item in admin_entries:
+                  detail = f" — {item['detail']}" if item.get("detail") else ""
+                  lines.append(f"- **[{item.get('kind', 'change').title()}] {item['title']}**{detail}")
+              lines.append("")
+              lines.append("</details>")
+              lines.append("")
+
+          with open("release-notes.md", "w", encoding="utf-8") as out:
+              out.write("\n".join(lines).strip() + "\n")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
+              gh_out.write(f"release_title={title}\n")
+
+          print(f"Prepared release notes for {title}")
+          PY
+        id: notes
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+          RELEASE_TITLE: ${{ steps.notes.outputs.release_title }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file release-notes.md
+          else
+            gh release create "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file release-notes.md
+          fi

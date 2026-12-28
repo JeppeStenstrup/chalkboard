@@ -1,0 +1,175 @@
+@page "/changelog"
+@using Chalkboard.Core.Auth
+@using Chalkboard.Core.Common
+
+<PageTitle>@AppIdentity.FormatPageTitle("Changelog")</PageTitle>
+
+<CbPageHeader Title="Changelog"
+              Subtitle="@($"Product updates and release notes for {AppIdentity.Name}.")">
+    <Badges>
+        <CbBadge Variant="CbVariant.Primary">@_buildInfo.DisplayVersion</CbBadge>
+        @if (!string.IsNullOrWhiteSpace(_buildInfo.ReleaseStage))
+        {
+            <CbBadge Variant="CbVariant.Warning">@_buildInfo.ReleaseStage</CbBadge>
+        }
+        <CbBadge Variant="CbVariant.Neutral">@VisibleReleases.Count @(VisibleReleases.Count == 1 ? "Release" : "Releases")</CbBadge>
+    </Badges>
+</CbPageHeader>
+
+<div class="cb-cl-toolbar">
+    <div class="cb-cl-filters" role="group" aria-label="Filter release note category">
+        @foreach (var kind in KindFilters)
+        {
+            <CbChip Selected="@string.Equals(_selectedKind, kind.Key, StringComparison.OrdinalIgnoreCase)"
+                    OnClick="@(() => _selectedKind = kind.Key)">
+                @kind.Label
+            </CbChip>
+        }
+    </div>
+
+    <AuthorizeView Roles="@UserRoles.Admin">
+        <CbChip Selected="@_includeAdminNotes"
+                OnClick="@(() => _includeAdminNotes = !_includeAdminNotes)">
+            @(_includeAdminNotes ? "Showing technical & admin notes" : "Show technical & admin notes")
+        </CbChip>
+    </AuthorizeView>
+</div>
+
+@if (VisibleReleases.Count == 0)
+{
+    <CbEmptyState Title="No matching updates"
+                  Description="Try switching the category filter above to view all release notes.">
+        <Actions>
+            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => _selectedKind = "all")">
+                Show All Updates
+            </CbButton>
+        </Actions>
+    </CbEmptyState>
+}
+else
+{
+    <div class="cb-cl-timeline">
+        @foreach (var item in VisibleReleases)
+        {
+            var release = item.Release;
+            <CbCard>
+                <CbCardHeader Title="@release.Title">
+                    <Actions>
+                        <CbBadge Variant="@(release.IsMonthlyRelease ? CbVariant.Primary : CbVariant.Neutral)">
+                            @release.DisplayVersion
+                        </CbBadge>
+                        <CbBadge Variant="CbVariant.Neutral" Size="CbSize.Sm">
+                            @(release.IsMonthlyRelease ? "Monthly Release" : "Patch")
+                        </CbBadge>
+                        @if (!string.IsNullOrWhiteSpace(release.Stage))
+                        {
+                            <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">@release.Stage</CbBadge>
+                        }
+                        <span class="cb-cl-date">@release.FormattedDate</span>
+                    </Actions>
+                </CbCardHeader>
+                <CbCardBody>
+                    @if (!string.IsNullOrWhiteSpace(release.Summary))
+                    {
+                        <p class="cb-cl-summary">@release.Summary</p>
+                    }
+
+                    <ul class="cb-cl-entries">
+                        @foreach (var entry in item.Entries)
+                        {
+                            <li class="cb-cl-entry">
+                                <div class="cb-cl-entry-badges">
+                                    <CbBadge Variant="@GetKindVariant(entry.Kind)" Size="CbSize.Sm">
+                                        @FormatKindLabel(entry.Kind)
+                                    </CbBadge>
+                                    @if (entry.IsAdminOnly)
+                                    {
+                                        <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">Admin</CbBadge>
+                                    }
+                                </div>
+                                <div class="cb-cl-entry-body">
+                                    <strong class="cb-cl-entry-title">@entry.Title</strong>
+                                    @if (!string.IsNullOrWhiteSpace(entry.Detail))
+                                    {
+                                        <p class="cb-cl-entry-detail">@entry.Detail</p>
+                                    }
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </CbCardBody>
+            </CbCard>
+        }
+    </div>
+}
+
+@code {
+    private sealed record KindOption(string Key, string Label);
+    private sealed record FilteredRelease(ReleaseNote Release, IReadOnlyList<ReleaseEntry> Entries);
+
+    private static readonly IReadOnlyList<KindOption> KindFilters =
+    [
+        new("all", "All"),
+        new("new", "New"),
+        new("improved", "Improved"),
+        new("fixed", "Fixed")
+    ];
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private readonly AppBuildInfo _buildInfo = AppIdentity.GetBuildInfo();
+    private string _selectedKind = "all";
+    private bool _isAdmin;
+    private bool _includeAdminNotes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            _isAdmin = authState.User.IsInRole(UserRoles.Admin);
+        }
+    }
+
+    private IReadOnlyList<FilteredRelease> VisibleReleases
+    {
+        get
+        {
+            var showAdmin = _isAdmin && _includeAdminNotes;
+            var result = new List<FilteredRelease>();
+
+            foreach (var release in ReleaseCatalog.All)
+            {
+                var matching = release.Entries
+                    .Where(e => showAdmin || e.IsUserFacing)
+                    .Where(e => string.Equals(_selectedKind, "all", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(e.Kind, _selectedKind, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                if (matching.Count > 0)
+                {
+                    result.Add(new FilteredRelease(release, matching));
+                }
+            }
+
+            return result;
+        }
+    }
+
+    private static CbVariant GetKindVariant(string kind) => kind.ToLowerInvariant() switch
+    {
+        "new" => CbVariant.Primary,
+        "improved" => CbVariant.Info,
+        "fixed" => CbVariant.Success,
+        _ => CbVariant.Neutral
+    };
+
+    private static string FormatKindLabel(string kind) => kind.ToLowerInvariant() switch
+    {
+        "new" => "New",
+        "improved" => "Improved",
+        "fixed" => "Fixed",
+        _ => kind
+    };
+}
