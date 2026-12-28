@@ -121,12 +121,11 @@ public sealed class DynamicScraperWorker(
         if (string.Equals(sport, "NBA", StringComparison.OrdinalIgnoreCase))
         {
             var runner = scope.ServiceProvider.GetRequiredService<NbaScraperRunnerService>();
-            var delay = dueWave.TriggerType == "NightlyFull" ? 1.2 : 0.9;
             var res = await runner.RunScraperAndIngestAsync(
                 forceIngest: false,
                 maxGames: dueWave.TriggerType == "NightlyFull" ? 15 : 10,
                 jobs: jobs,
-                delaySeconds: delay,
+                delaySeconds: 0.25,
                 triggerType: dueWave.TriggerType,
                 cancellationToken: ct);
 

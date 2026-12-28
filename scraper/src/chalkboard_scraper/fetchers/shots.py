@@ -75,23 +75,12 @@ def fetch_shots(
     shots_by_abbr: dict[str, list[dict[str, Any]]] = {str(t["abbreviation"]).upper(): [] for t in target_teams}
     team_id_by_abbr: dict[str, int] = {str(t["abbreviation"]).upper(): int(t["id"]) for t in target_teams}
 
-    # Cap fetches only when max_games > 0 and summaries aren't cached; cached summaries are always included.
-    summary_cache_dir = config.output_dir / ".espn_summaries"
-    fetched_new = 0
-    fetch_cap = config.max_games if config.max_games > 0 else len(games)
-
     for game in games:
         game_id = game["game_id"]
         home_abbr = str(game.get("home_team_abbreviation") or "").upper()
         away_abbr = str(game.get("away_team_abbreviation") or "").upper()
         if wanted and home_abbr not in wanted and away_abbr not in wanted:
             continue
-
-        cached_file = summary_cache_dir / f"{game_id}.json"
-        if not cached_file.exists():
-            if fetched_new >= fetch_cap:
-                continue
-            fetched_new += 1
 
         summary = get_or_fetch_game_summary(game_id, config, requester, is_final=True)
         if summary is None:

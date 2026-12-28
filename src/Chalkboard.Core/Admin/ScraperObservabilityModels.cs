@@ -110,7 +110,7 @@ public static class DynamicSchedulePlanner
                     Label: "Off-day Full Sync",
                     Jobs: ["all"],
                     GameCount: 0,
-                    UsesProxy: isNba && proxyConfigured));
+                    UsesProxy: false));
             }
             return waves;
         }
@@ -156,7 +156,7 @@ public static class DynamicSchedulePlanner
                     Label: $"Post-Game Wave {waveIdx} ({count} {(count == 1 ? "game" : "games")})",
                     Jobs: isNba ? NbaPartialJobs : NhlPartialJobs,
                     GameCount: count,
-                    UsesProxy: isNba && proxyConfigured));
+                    UsesProxy: false));
             }
             waveIdx++;
         }
@@ -171,7 +171,7 @@ public static class DynamicSchedulePlanner
                 Label: $"Nightly Full Sync ({relevantStarts.Count} games)",
                 Jobs: ["all"],
                 GameCount: relevantStarts.Count,
-                UsesProxy: isNba && proxyConfigured));
+                UsesProxy: false));
         }
 
         return waves.OrderBy(w => w.ScheduledUtc).ToList();
