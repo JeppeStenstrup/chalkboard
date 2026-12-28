@@ -729,13 +729,19 @@
 .evo-ledger-head,
 .evo-ledger-row {
     display: grid;
-    grid-template-columns: 105px 140px 145px 140px 1fr;
-    gap: 0.6rem;
+    grid-template-columns: minmax(95px, 0.9fr) minmax(125px, 1.1fr) minmax(130px, 1.1fr) minmax(140px, 1.2fr) minmax(140px, 1fr);
+    gap: 1rem;
     align-items: center;
-    padding: 0.55rem 0.5rem;
+    padding: 0.6rem 0.75rem;
     border-bottom: 1px solid var(--ec-border-subtle, #f1f5f9);
     font-size: var(--ec-font-size-sm, 0.8125rem);
     color: var(--ec-text-primary, #0f172a);
+}
+
+.evo-ledger-head > :last-child,
+.evo-ledger-row > :last-child {
+    justify-self: end;
+    text-align: right;
 }
 
 .evo-ledger-head {
