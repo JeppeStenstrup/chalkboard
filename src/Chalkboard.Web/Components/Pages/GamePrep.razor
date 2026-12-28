@@ -31,6 +31,9 @@ else
                 <CbBadge Variant="CbVariant.Neutral">#@pulse.ConferenceRank @pulse.Conference</CbBadge>
             }
         }
+        <CbSourceInfo Source="@($"NBA.com Stats · ESPN · {AppIdentity.Name} DNA Model")"
+                      Note="Injuries via ESPN; schedules, play-types &amp; ratings via NBA.com Stats; projections computed in-app."
+                      SectionId="nba-injuries" />
     </Badges>
     <Actions>
         @if (_teamOptions.Count > 0)

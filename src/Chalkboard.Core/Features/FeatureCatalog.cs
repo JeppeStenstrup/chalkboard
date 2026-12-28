@@ -200,6 +200,8 @@ public static class FeatureCatalog
     private static bool IsSystemRoute(string path) =>
         path == "settings" || path.StartsWith("settings/", StringComparison.Ordinal)
         || path == "admin" || path.StartsWith("admin/", StringComparison.Ordinal)
+        || path == "changelog" || path.StartsWith("changelog/", StringComparison.Ordinal)
+        || path == "sources" || path.StartsWith("sources/", StringComparison.Ordinal)
         || path == "login" || path.StartsWith("login/", StringComparison.Ordinal)
         || path == "register" || path.StartsWith("register/", StringComparison.Ordinal)
         || path == "not-found" || path.StartsWith("not-found/", StringComparison.Ordinal)

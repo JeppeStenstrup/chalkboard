@@ -1,0 +1,289 @@
+@page "/sources"
+@using Chalkboard.Application.Features.Sources
+@using Chalkboard.Core.Auth
+@using Chalkboard.Core.Common
+@inject IMediator Mediator
+
+<PageTitle>@AppIdentity.FormatPageTitle("Data Sources & Methodology")</PageTitle>
+
+<CbPageHeader Title="Data Sources & Methodology"
+              Subtitle="@($"Open-book breakdown of where {AppIdentity.Name}'s data comes from, how often it syncs, and what is computed in-app.")">
+    <Badges>
+        @if (_vm is not null)
+        {
+            <CbBadge Variant="CbVariant.Primary">@FilteredSources.Count @(FilteredSources.Count == 1 ? "Source" : "Sources")</CbBadge>
+            @if (LatestVisibleSyncUtc is { } lastSync)
+            {
+                <CbBadge Variant="CbVariant.Neutral" title="@($"{lastSync:yyyy-MM-dd HH:mm} UTC")">
+                    Synced @FormatRelativeAge(lastSync)
+                </CbBadge>
+            }
+        }
+    </Badges>
+</CbPageHeader>
+
+@if (_loading)
+{
+    <CbCard>
+        <CbCardBody>
+            <p class="cb-src-loading">Loading active data sources…</p>
+        </CbCardBody>
+    </CbCard>
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <CbCallout Variant="CbVariant.Danger" Title="Could not load data sources">
+        @_error
+    </CbCallout>
+}
+else if (_vm is not null)
+{
+    @if (HasMultipleSports || _isAdmin)
+    {
+        <div class="cb-src-toolbar">
+            @if (HasMultipleSports)
+            {
+                <div class="cb-src-filters" role="group" aria-label="Filter data sources by league">
+                    <CbChip Selected="@(_selectedSport is null)" OnClick="@(() => _selectedSport = null)">
+                        All Leagues
+                    </CbChip>
+                    @foreach (var sport in AvailableSports)
+                    {
+                        <CbChip Selected="@(_selectedSport == sport)" OnClick="@(() => _selectedSport = sport)">
+                            @GetSportLabel(sport)
+                        </CbChip>
+                    }
+                </div>
+            }
+
+            <AuthorizeView Roles="@UserRoles.Admin">
+                <CbChip Selected="@_includeDisabledSources" OnClick="ToggleIncludeDisabledAsync">
+                    @(_includeDisabledSources ? "Showing disabled & preview sources" : "Show disabled & preview sources")
+                </CbChip>
+            </AuthorizeView>
+        </div>
+    }
+
+    @if (FilteredSources.Count == 0 && _vm.Methodologies.Count == 0)
+    {
+        <CbEmptyState Title="No active data sources"
+                      Description="No data-backed features are currently enabled." />
+    }
+    else
+    {
+        <div class="cb-src-sections">
+            @foreach (var sport in VisibleSportGroups)
+            {
+                var sportSources = FilteredSources.Where(s => s.Entry.Sport == sport).ToList();
+                var sportLastSync = sport == SportKind.Nhl ? _vm.NhlLastSuccessUtc : _vm.NbaLastSuccessUtc;
+
+                <CbCard>
+                    <CbCardHeader Title="@($"{GetSportLabel(sport)} Upstream Data Sources")">
+                        <Actions>
+                            @if (sport == SportKind.Nhl && !_vm.NhlEnabledForUsers)
+                            {
+                                <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">Disabled for users</CbBadge>
+                            }
+                            @if (sportLastSync is { } ts)
+                            {
+                                <span class="cb-src-header-meta" title="@($"Last full sync: {ts:yyyy-MM-dd HH:mm} UTC")">
+                                    Last sync @FormatRelativeAge(ts)
+                                </span>
+                            }
+                        </Actions>
+                    </CbCardHeader>
+                    <CbCardBody>
+                        <ul class="cb-src-list">
+                            @foreach (var item in sportSources)
+                            {
+                                var entry = item.Entry;
+                                <li id="@entry.Id" class="cb-src-item">
+                                    <div class="cb-src-item-main">
+                                        <div class="cb-src-item-title-row">
+                                            <strong class="cb-src-item-title">@entry.DatasetLabel</strong>
+                                            @if (!item.IsEnabledForUsers)
+                                            {
+                                                <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">Hidden from users</CbBadge>
+                                            }
+                                        </div>
+                                        <p class="cb-src-item-desc">@entry.Description</p>
+                                    </div>
+                                    <div class="cb-src-item-meta">
+                                        @if (!string.IsNullOrWhiteSpace(entry.ProviderUrl))
+                                        {
+                                            <a class="cb-src-provider-link"
+                                               href="@entry.ProviderUrl"
+                                               target="_blank"
+                                               rel="noopener noreferrer">
+                                                <span>@entry.Provider</span>
+                                                <CbIcon Name="external-link" Size="12" />
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="cb-src-provider">@entry.Provider</span>
+                                        }
+                                        <span class="cb-src-cadence">@entry.RefreshCadence</span>
+                                        @if (item.LastSyncedUtc is { } synced)
+                                        {
+                                            <span class="cb-src-synced" title="@($"{synced:yyyy-MM-dd HH:mm} UTC")">
+                                                Updated @FormatRelativeAge(synced)
+                                            </span>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    </CbCardBody>
+                </CbCard>
+            }
+
+            @if (_vm.Methodologies.Count > 0)
+            {
+                <CbCard>
+                    <CbCardHeader Title="@($"{AppIdentity.Name} Models, Derived Metrics & Study Material")">
+                        <Actions>
+                            <CbBadge Variant="CbVariant.Neutral" Size="CbSize.Sm">Computed In-App</CbBadge>
+                        </Actions>
+                    </CbCardHeader>
+                    <CbCardBody>
+                        <p class="cb-src-intro">
+                            Official league stats provide the raw foundation. The features below are calculated or authored inside @AppIdentity.Name rather than pulled as pre-computed upstream ratings.
+                        </p>
+                        <ul class="cb-src-list">
+                            @foreach (var item in _vm.Methodologies)
+                            {
+                                var entry = item.Entry;
+                                <li id="@entry.Id" class="cb-src-method-item">
+                                    <div class="cb-src-method-badges">
+                                        <CbBadge Variant="@GetCategoryVariant(entry.Category)" Size="CbSize.Sm">
+                                            @entry.Category
+                                        </CbBadge>
+                                        @if (!item.IsEnabledForUsers)
+                                        {
+                                            <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">Hidden</CbBadge>
+                                        }
+                                    </div>
+                                    <div class="cb-src-item-main">
+                                        <strong class="cb-src-item-title">@entry.Title</strong>
+                                        <p class="cb-src-item-desc">@entry.Summary</p>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    </CbCardBody>
+                </CbCard>
+            }
+
+            <CbCallout Variant="CbVariant.Neutral" Title="Independence & Attribution">
+                @AppIdentity.Name is an independent sports study and analytics project. All team names, player statistics, schedules, and video links belong to their respective owners and official providers.
+                @AppIdentity.Name is not affiliated with, endorsed by, or sponsored by @DisclaimerEntities.
+            </CbCallout>
+        </div>
+    }
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private DataSourcesPageVm? _vm;
+    private bool _loading = true;
+    private string? _error;
+    private bool _isAdmin;
+    private bool _includeDisabledSources;
+    private SportKind? _selectedSport;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            _isAdmin = authState.User.IsInRole(UserRoles.Admin);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        await Mediator.Send(new GetDataSourcesPageQuery(IncludeDisabledForAdmin: _isAdmin && _includeDisabledSources))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _vm = vm;
+                    if (_selectedSport is { } s && !AvailableSports.Contains(s))
+                        _selectedSport = null;
+                },
+                onFailure: err => _error = err.Description);
+
+        _loading = false;
+    }
+
+    private async Task ToggleIncludeDisabledAsync()
+    {
+        _includeDisabledSources = !_includeDisabledSources;
+        await LoadAsync();
+    }
+
+    private IReadOnlyList<SportKind> AvailableSports => _vm is null
+        ? []
+        : _vm.Sources.Select(s => s.Entry.Sport).Distinct().OrderBy(s => s).ToList();
+
+    private bool HasMultipleSports => AvailableSports.Count > 1;
+
+    private IReadOnlyList<DataSourceStatusVm> FilteredSources => _vm is null
+        ? []
+        : _selectedSport is { } sport
+            ? _vm.Sources.Where(s => s.Entry.Sport == sport).ToList()
+            : _vm.Sources;
+
+    private IReadOnlyList<SportKind> VisibleSportGroups =>
+        FilteredSources.Select(s => s.Entry.Sport).Distinct().OrderBy(s => s).ToList();
+
+    private DateTime? LatestVisibleSyncUtc =>
+        FilteredSources
+            .Where(s => s.LastSyncedUtc.HasValue)
+            .Select(s => s.LastSyncedUtc)
+            .OrderByDescending(d => d)
+            .FirstOrDefault();
+
+    private string DisclaimerEntities
+    {
+        get
+        {
+            var hasNhl = AvailableSports.Contains(SportKind.Nhl);
+            return hasNhl
+                ? "the NBA, NHL, ESPN, or YouTube"
+                : "the NBA, ESPN, or YouTube";
+        }
+    }
+
+    private static string GetSportLabel(SportKind sport) => sport == SportKind.Nhl ? "NHL" : "NBA";
+
+    private static CbVariant GetCategoryVariant(string category) => category switch
+    {
+        "Derived Model" => CbVariant.Primary,
+        "Derived Metrics" => CbVariant.Info,
+        "Original Content" => CbVariant.Success,
+        _ => CbVariant.Neutral
+    };
+
+    private static string FormatRelativeAge(DateTime utc)
+    {
+        var elapsed = DateTime.UtcNow - DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        if (elapsed.TotalMinutes < 2)
+            return "just now";
+        if (elapsed.TotalHours < 1)
+            return $"{(int)elapsed.TotalMinutes}m ago";
+        if (elapsed.TotalHours < 24)
+            return $"{(int)elapsed.TotalHours}h ago";
+        if (elapsed.TotalDays < 7)
+            return $"{(int)elapsed.TotalDays}d ago";
+
+        return utc.ToString("MMM d, yyyy");
+    }
+}

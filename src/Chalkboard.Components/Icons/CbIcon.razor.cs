@@ -10,7 +10,7 @@ public partial class CbIcon
         "camera", "cloud", "bell", "dashboard", "calendar", "plug", "globe", "clock",
         "image", "layers", "check", "x", "trash", "send", "refresh", "external-link",
         "qr-code", "upload", "download", "edit", "sliders", "server", "menu", "sun", "moon",
-        "logout", "plus", "alert", "sparkles", "activity", "message-square", "hash",
+        "logout", "plus", "alert", "info", "sparkles", "activity", "message-square", "hash",
         "shield-off", "box", "zap"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
