@@ -43,15 +43,21 @@ Railway Oriented Programming (ROP) with `Result`, `Result<T>`, and `Error` (`Cha
 
 ## Release & PR Workflow
 
-Keep feature/fix PRs strictly separate from release (version bump) PRs:
+Keep feature/fix PRs strictly separate from release (version bump) PRs. Whenever the user asks to fix an issue or build a feature "as a patch" (or for the next release), execute this full flow automatically without asking:
 
-- **Feature / Fix PRs (`feat/*`, `fix/*`, `chore/*`):**
-  - Target the active release branch (`patch/YYYY.0M.P` for patch releases or `rc/YYYY.0M` for monthly releases), **never** `main` directly unless explicitly requested.
-  - Contain only code/feature changes plus a small release-note fragment in `releases/unreleased/<slug>.md` (following `releases/README.md`: `**<title>**: <text>`, no em-dashes/en-dashes), or the `skip-changelog` label for internal chores.
-  - **Never** edit `VERSION` or `releases/YYYY.0M.P.md` in a feature/fix PR.
-  - Attach the matching GitHub Milestone (`vYYYY.0M.P`) when creating the PR.
-- **Release / Version Bump PRs (`patch/YYYY.0M.P` or `rc/YYYY.0M` -> `main`):**
-  - Managed automatically by `.github/workflows/rollup-release-notes.yaml` when PRs merge into the release branch.
-  - **Title:** `vYYYY.0M.P` (matching `VERSION`).
-  - **Description:** clean overview showing the Milestone, the list of PRs merged into the release branch, and the rolled-up release notes.
+1. **Resolve the target release branch (`patch/YYYY.0M.P` or `rc/YYYY.0M`):**
+   - Check `git branch -r` for an active `patch/YYYY.0M.P` (or `rc/YYYY.0M`) branch.
+   - If none exists for a patch, compute the next patch version from `VERSION` on `origin/main` (e.g. `2026.12.2` -> `2026.12.3`), ensure GitHub Milestone `vYYYY.0M.P` exists (`gh api repos/:owner/:repo/milestones`), create `patch/YYYY.0M.P` from `origin/main`, and push it (`git push -u origin patch/YYYY.0M.P`). Pushing the branch automatically opens the draft `vYYYY.0M.P` overview PR into `main`.
+2. **Create the feature/fix branch (`fix/<slug>`, `feat/<slug>`, `chore/<slug>`):**
+   - Branch off the target release branch (`patch/YYYY.0M.P` or `rc/YYYY.0M`), **never** target `main` directly unless explicitly requested.
+   - Include only the code changes plus a release-note fragment in `releases/unreleased/<slug>.md` (following `releases/README.md`: frontmatter `kind: new|improved|fixed`, `audience: user|admin`, body `**<title>**: <text>`, no em-dashes or en-dashes), or apply the `skip-changelog` label for internal chores.
+   - **Never** edit `VERSION` or `releases/YYYY.0M.P.md` in a feature/fix PR.
+3. **Open the feature/fix PR:**
+   - Target `--base patch/YYYY.0M.P` (or `rc/YYYY.0M`) and attach `--milestone "vYYYY.0M.P"`.
+   - Verify `PR Release Notes Check` passes, then report both the feature/fix PR and the draft `vYYYY.0M.P` release overview PR to the user.
+4. **Release / Version Bump PR (`patch/YYYY.0M.P` or `rc/YYYY.0M` -> `main`):**
+   - Managed automatically by `.github/workflows/rollup-release-notes.yaml` on every push/merge into the release branch.
+   - **Title:** `vYYYY.0M.P` (matching `VERSION`).
+   - **Description:** Milestone link, `- #<number>` list of merged PRs (no duplicate plain-text titles), and rolled-up release notes.
+   - Merging the release PR into `main` automatically creates the `vYYYY.0M.P` tag and publishes the GitHub Release via `.github/workflows/release.yaml`.
 
