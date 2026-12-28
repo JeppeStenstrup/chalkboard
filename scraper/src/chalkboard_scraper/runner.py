@@ -6,6 +6,7 @@ import logging
 import time
 
 from .config import ScraperConfig
+from .errors import ScraperFatalError
 from .fetchers import (
     fetch_games_and_pbp,
     fetch_highlights,
@@ -55,6 +56,7 @@ def run_once(config: ScraperConfig) -> None:
         "configured" if config.nba_proxy else "direct",
     )
 
+    aborted_fatally = False
     try:
         if config.sport == "nhl":
             _run_nhl_jobs(config, requester, manifest, sync_state)
@@ -79,6 +81,8 @@ def run_once(config: ScraperConfig) -> None:
                 if len(config.jobs) > 1:
                     try:
                         fetch_injuries(config, requester, manifest)
+                    except ScraperFatalError:
+                        raise
                     except Exception as exc:
                         logger.warning(
                             "Injuries job failed (%s); continuing with remaining NBA datasets.",
@@ -97,11 +101,15 @@ def run_once(config: ScraperConfig) -> None:
                         )
                 else:
                     fetch_highlights(config, requester, manifest)
+    except ScraperFatalError:
+        aborted_fatally = True
+        raise
     finally:
-        # Always persist whatever progress completed so partial runs are resumable.
-        sync_state.save(state_path)
-        manifest_path = manifest.save()
-        logger.info("Updated manifest at %s (%d files tracked)", manifest_path, len(manifest.entries))
+        # Avoid touching manifest/sync_state when a run aborts fatally before completing.
+        if not aborted_fatally:
+            sync_state.save(state_path)
+            manifest_path = manifest.save()
+            logger.info("Updated manifest at %s (%d files tracked)", manifest_path, len(manifest.entries))
 
 
 def _run_nhl_jobs(

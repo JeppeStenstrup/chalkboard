@@ -8,6 +8,7 @@ from typing import Any
 import requests
 
 from ..config import ScraperConfig
+from ..errors import ScraperFatalError
 from ..http_client import RateLimitedRequester
 from ..storage import ExportManifest, write_json_atomic
 
@@ -150,22 +151,56 @@ def fetch_injuries(
     logger.info("Fetching current NBA injury reports from ESPN...")
 
     def _call() -> dict[str, Any]:
-        resp = requests.get(
-            ESPN_INJURIES_URL,
-            headers=ESPN_HEADERS,
-            timeout=config.timeout_seconds,
-        )
-        if resp.status_code in (403, 429) and config.nba_proxy:
-            logger.warning(
-                "Direct ESPN injuries request returned HTTP %d; retrying via configured proxy...",
-                resp.status_code,
-            )
+        direct_detail: str | None = None
+        resp: requests.Response | None = None
+        try:
             resp = requests.get(
                 ESPN_INJURIES_URL,
                 headers=ESPN_HEADERS,
-                proxies={"http": config.nba_proxy, "https": config.nba_proxy},
                 timeout=config.timeout_seconds,
             )
+            if resp.status_code in (403, 429):
+                direct_detail = f"HTTP {resp.status_code}"
+        except requests.exceptions.RequestException as exc:
+            direct_detail = type(exc).__name__
+            if not config.nba_proxy:
+                raise
+
+        if direct_detail is not None:
+            if not config.nba_proxy:
+                status = resp.status_code if resp is not None else 403
+                raise ScraperFatalError(
+                    "DIRECT_BLOCKED_NO_PROXY",
+                    f"Direct ESPN injuries request returned HTTP {status} and no fallback proxy is configured.",
+                )
+            logger.warning(
+                "Direct ESPN injuries request failed (%s); retrying via configured proxy...",
+                direct_detail,
+            )
+            try:
+                resp = requests.get(
+                    ESPN_INJURIES_URL,
+                    headers=ESPN_HEADERS,
+                    proxies={"http": config.nba_proxy, "https": config.nba_proxy},
+                    timeout=(min(8, config.timeout_seconds), config.timeout_seconds),
+                )
+            except (
+                requests.exceptions.ProxyError,
+                requests.exceptions.ConnectTimeout,
+                requests.exceptions.ConnectionError,
+                requests.exceptions.Timeout,
+            ) as exc:
+                raise ScraperFatalError(
+                    "PROXY_UNREACHABLE",
+                    f"Direct ESPN injuries call failed ({direct_detail}) and fallback proxy was unreachable ({type(exc).__name__}).",
+                ) from exc
+            if resp.status_code in (403, 429):
+                raise ScraperFatalError(
+                    "UPSTREAM_BLOCKED",
+                    f"ESPN blocked both direct ({direct_detail}) and proxy injuries requests with HTTP {resp.status_code}.",
+                )
+
+        assert resp is not None
         resp.raise_for_status()
         return resp.json()
 

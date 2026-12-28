@@ -12,6 +12,7 @@ from nba_api.stats.static import teams as nba_static_teams
 import requests
 
 from ..config import ScraperConfig
+from ..errors import ScraperFatalError
 from ..http_client import RateLimitedRequester
 from ..storage import write_json_atomic
 
@@ -117,6 +118,14 @@ def espn_season_type_id(season_type: str) -> int:
     return 2  # Regular Season
 
 
+_PROXY_CONNECT_ERRORS = (
+    requests.exceptions.ProxyError,
+    requests.exceptions.ConnectTimeout,
+    requests.exceptions.ConnectionError,
+    requests.exceptions.Timeout,
+)
+
+
 def espn_get_json(
     url: str,
     timeout: int,
@@ -124,18 +133,72 @@ def espn_get_json(
     label: str,
     proxy: str | None = None,
 ) -> dict[str, Any]:
+    proxy_timeout = (min(8, timeout), timeout)
+
+    def _call_via_proxy(direct_detail: str | None) -> requests.Response:
+        try:
+            resp = _SESSION.get(
+                url,
+                timeout=proxy_timeout,
+                proxies={"http": proxy, "https": proxy},
+            )
+        except _PROXY_CONNECT_ERRORS as exc:
+            if direct_detail:
+                raise ScraperFatalError(
+                    "PROXY_UNREACHABLE",
+                    f"Direct ESPN call failed ({direct_detail}) and fallback proxy was unreachable ({type(exc).__name__}) during '{label}'.",
+                ) from exc
+            raise ScraperFatalError(
+                "PROXY_UNREACHABLE",
+                f"Fallback proxy became unreachable ({type(exc).__name__}) during '{label}'.",
+            ) from exc
+
+        if resp.status_code in (403, 429):
+            if direct_detail:
+                raise ScraperFatalError(
+                    "UPSTREAM_BLOCKED",
+                    f"ESPN blocked both direct ({direct_detail}) and proxy requests with HTTP {resp.status_code} during '{label}'.",
+                )
+            raise ScraperFatalError(
+                "UPSTREAM_BLOCKED",
+                f"ESPN returned HTTP {resp.status_code} through proxy during '{label}'.",
+            )
+        return resp
+
     def _fetch() -> dict[str, Any]:
         global _PROXY_FALLBACK_ACTIVE
-        proxies = {"http": proxy, "https": proxy} if (proxy and _PROXY_FALLBACK_ACTIVE) else None
-        resp = _SESSION.get(url, timeout=timeout, proxies=proxies)
-        if resp.status_code in (403, 429) and proxy and not _PROXY_FALLBACK_ACTIVE:
+        if _PROXY_FALLBACK_ACTIVE and proxy:
+            resp = _call_via_proxy(direct_detail=None)
+            resp.raise_for_status()
+            return resp.json()
+
+        direct_detail: str | None = None
+        resp: requests.Response | None = None
+        try:
+            resp = _SESSION.get(url, timeout=timeout)
+            if resp.status_code in (403, 429):
+                direct_detail = f"HTTP {resp.status_code}"
+        except requests.exceptions.RequestException as exc:
+            direct_detail = type(exc).__name__
+            if not proxy:
+                raise
+
+        if direct_detail is not None:
+            if not proxy:
+                status = resp.status_code if resp is not None else 403
+                raise ScraperFatalError(
+                    "DIRECT_BLOCKED_NO_PROXY",
+                    f"Direct ESPN request '{label}' returned HTTP {status} and no fallback proxy is configured.",
+                )
             logger.warning(
-                "Direct ESPN request '%s' returned %d; falling back to configured proxy.",
+                "Direct ESPN request '%s' failed (%s); falling back to configured proxy.",
                 label,
-                resp.status_code,
+                direct_detail,
             )
             _PROXY_FALLBACK_ACTIVE = True
-            resp = _SESSION.get(url, timeout=timeout, proxies={"http": proxy, "https": proxy})
+            resp = _call_via_proxy(direct_detail=direct_detail)
+
+        assert resp is not None
         resp.raise_for_status()
         return resp.json()
 
@@ -187,6 +250,8 @@ def get_or_fetch_game_summary(
             f"ESPN.NBA.Summary({game_id})",
             proxy=config.nba_proxy,
         )
+    except ScraperFatalError:
+        raise
     except Exception as exc:
         logger.warning("Failed to fetch ESPN summary for game %s: %s", game_id, exc)
         return None
