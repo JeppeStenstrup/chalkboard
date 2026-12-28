@@ -125,41 +125,46 @@
                 </div>
             }
 
-            <div class="cb-sidebar-footer-links">
-                <a class="cb-sidebar-version"
-                   href="/changelog"
-                   title="View Weakside changelog">
-                    @if (ShowMonthlyPopover)
+            <div class="cb-sidebar-footer-row">
+                <div class="cb-sidebar-footer-links">
+                    <a class="cb-sidebar-version"
+                       href="/changelog"
+                       title="View Weakside changelog">
+                        @if (ShowMonthlyPopover)
+                        {
+                            <span class="cb-release-dot-inline" aria-hidden="true"></span>
+                        }
+                        <span>@_buildInfo.DisplayVersion</span>
+                    </a>
+                    @if (_isAdmin)
                     {
-                        <span class="cb-release-dot-inline" aria-hidden="true"></span>
+                        @if (_buildInfo.CommitUrl is { } commitUrl)
+                        {
+                            <a class="cb-sidebar-commit"
+                               href="@commitUrl"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               title="@($"View commit {_buildInfo.CommitSha} on GitHub ({_buildInfo.GitBranch})")">
+                                @_buildInfo.ShortCommitSha
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="cb-sidebar-commit"
+                                  title="@($"Local build ({_buildInfo.GitBranch})")">
+                                @_buildInfo.ShortCommitSha
+                            </span>
+                        }
                     }
-                    <span>@_buildInfo.DisplayVersion</span>
-                </a>
-                @if (_isAdmin)
+                </div>
+                @if (!_isAdmin)
                 {
-                    @if (_buildInfo.CommitUrl is { } commitUrl)
-                    {
-                        <a class="cb-sidebar-commit"
-                           href="@commitUrl"
-                           target="_blank"
-                           rel="noopener noreferrer"
-                           title="@($"View commit {_buildInfo.CommitSha} on GitHub ({_buildInfo.GitBranch})")">
-                            @_buildInfo.ShortCommitSha
-                        </a>
-                    }
-                    else
-                    {
-                        <span class="cb-sidebar-commit"
-                              title="@($"Local build ({_buildInfo.GitBranch})")">
-                            @_buildInfo.ShortCommitSha
-                        </span>
-                    }
+                    <span class="cb-sidebar-brand-foot">@AppIdentity.Name</span>
                 }
             </div>
-            @if (!_isAdmin)
-            {
-                <span class="cb-sidebar-brand-foot">@AppIdentity.Name</span>
-            }
+            <p class="cb-sidebar-disclaimer">
+                Independent project. Not affiliated with or endorsed by the NBA or NHL.
+            </p>
         </div>
     </Sidebar>
 
