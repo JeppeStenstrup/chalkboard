@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Chalkboard.Data.Nba;
 
 public sealed class MatchupBlueprintService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     PbpAnalyticsService pbpAnalyticsService)
 {
     public MatchupBlueprintDto BuildBlueprint(
@@ -81,6 +81,8 @@ public sealed class MatchupBlueprintService(
 
         var spatial = spatialRes.TryGetValue(out var sp) ? sp : null;
         var quarterDna = quarterRes.TryGetValue(out var qd) ? qd : null;
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var logs = await dbContext.PlayerGameLogs
             .AsNoTracking()

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Chalkboard.Data.Nba;
 
 public sealed class GamePrepService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     ChalkboardPreferences preferences,
     PbpAnalyticsService pbpAnalyticsService,
     MatchupBlueprintService blueprintService)
@@ -16,11 +16,13 @@ public sealed class GamePrepService(
         string? teamAbbreviationOverride = null,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var favAbbr = (!string.IsNullOrWhiteSpace(teamAbbreviationOverride)
             ? teamAbbreviationOverride
             : preferences.DefaultTeamAbbreviation ?? string.Empty).Trim().ToUpperInvariant();
 
-        var latestSeason = await ResolveLatestSeasonAsync(cancellationToken);
+        var latestSeason = await ResolveLatestSeasonAsync(dbContext, cancellationToken);
         if (string.IsNullOrWhiteSpace(latestSeason))
         {
             return Result.Success(new GamePrepOverviewDto(
@@ -257,7 +259,9 @@ public sealed class GamePrepService(
             UpcomingGames: restOfUpcoming));
     }
 
-    private async Task<string?> ResolveLatestSeasonAsync(CancellationToken cancellationToken)
+    private static async Task<string?> ResolveLatestSeasonAsync(
+        ChalkboardDbContext dbContext,
+        CancellationToken cancellationToken)
     {
         return await dbContext.ScheduledGames
             .AsNoTracking()

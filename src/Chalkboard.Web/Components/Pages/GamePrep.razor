@@ -1,11 +1,10 @@
 @page "/game-prep"
+@using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Nba.GamePrep
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
-@using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
-@inject GamePrepService GamePrepService
-@inject TeamStatsService TeamStatsService
-@inject NbaDataIngestionService IngestionService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 
@@ -400,17 +399,18 @@ else
     {
         if (SportState.IsNhl) return;
 
-        var teamsRes = await TeamStatsService.QueryTeamStatsAsync(new TeamStatsQuery());
-        if (teamsRes.TryGetValue(out var ts))
-        {
-            _teamOptions = ts.Teams.OrderBy(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase).ToList();
-        }
-
-        _selectedTeamAbbr = Preferences.DefaultTeamAbbreviation
-            ?? _teamOptions.FirstOrDefault()?.Abbreviation
-            ?? string.Empty;
-
-        await LoadOverviewAsync();
+        _isLoading = true;
+        _errorMessage = null;
+        await Mediator.Send(new GetNbaGamePrepInitQuery())
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _teamOptions = vm.TeamOptions;
+                    _selectedTeamAbbr = vm.SelectedTeamAbbr;
+                    _overview = vm.Overview;
+                },
+                onFailure: err => _errorMessage = err.Description);
+        _isLoading = false;
     }
 
     private async Task OnTeamChangedAsync(ChangeEventArgs args)
@@ -430,17 +430,10 @@ else
     {
         _isLoading = true;
         _errorMessage = null;
-
-        var result = await GamePrepService.GetOverviewAsync(_selectedTeamAbbr);
-        if (result.TryGetValue(out var overview))
-        {
-            _overview = overview;
-        }
-        else if (result.TryGetError(out var error))
-        {
-            _errorMessage = error.Description;
-        }
-
+        await Mediator.Send(new GetNbaGamePrepOverviewQuery(_selectedTeamAbbr))
+            .HandleAsync(
+                onSuccess: overview => _overview = overview,
+                onFailure: err => _errorMessage = err.Description);
         _isLoading = false;
     }
 
@@ -448,17 +441,11 @@ else
     {
         _isIngesting = true;
         _errorMessage = null;
-
-        var ingestResult = await IngestionService.IngestAsync();
-        if (ingestResult.TryGetError(out var error))
-        {
-            _errorMessage = error.Description;
-            _isIngesting = false;
-            return;
-        }
-
+        await Mediator.Send(new IngestSportDataCommand(SportKind.Nba))
+            .HandleAsync(
+                onSuccess: async _ => await LoadOverviewAsync(),
+                onFailure: err => _errorMessage = err.Description);
         _isIngesting = false;
-        await LoadOverviewAsync();
     }
 
     private void ToggleShowAllUpcoming() => _showAllUpcoming = !_showAllUpcoming;

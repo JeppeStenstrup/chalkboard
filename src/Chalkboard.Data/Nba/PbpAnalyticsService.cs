@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Chalkboard.Data.Nba;
 
 public sealed partial class PbpAnalyticsService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     PbpAnalyticsCache cache)
 {
     [GeneratedRegex(@"\(([^()]+?)\s+\d+\s+AST\)", RegexOptions.IgnoreCase)]
@@ -20,6 +20,8 @@ public sealed partial class PbpAnalyticsService(
             return Result.Failure<LeagueSpatialSummaryDto>(
                 Error.BadRequest("PbpAnalytics.InvalidSeason", "Season is required."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var pbpCount = await dbContext.PlayByPlayEvents
             .AsNoTracking()
@@ -95,6 +97,8 @@ public sealed partial class PbpAnalyticsService(
                 Error.BadRequest("PbpAnalytics.InvalidSeason", "Season is required."));
         }
 
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var pbpCount = await dbContext.PlayByPlayEvents
             .AsNoTracking()
             .CountAsync(e => e.Game != null && e.Game.Season == season, cancellationToken);
@@ -169,6 +173,8 @@ public sealed partial class PbpAnalyticsService(
             return Result.Failure<IReadOnlyDictionary<string, AssistWebDto>>(
                 Error.BadRequest("PbpAnalytics.InvalidSeason", "Season is required."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var pbpCount = await dbContext.PlayByPlayEvents
             .AsNoTracking()
@@ -380,6 +386,8 @@ public sealed partial class PbpAnalyticsService(
         AssistWebDto web,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var passingStats = await dbContext.PlayerPassingStats
             .AsNoTracking()
             .Where(p => p.Season == season)

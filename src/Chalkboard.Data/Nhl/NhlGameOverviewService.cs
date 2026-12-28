@@ -34,13 +34,15 @@ public sealed record NhlUpcomingMatchupPreviewResult(
     NhlMatchupBlueprintDto? Blueprint);
 
 public sealed class NhlGameOverviewService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     NhlStatsService nhlStatsService)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     public async Task<Result<NhlGameOverviewResult>> GetGameOverviewAsync(string gameId, CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var game = await dbContext.NhlGames.AsNoTracking().FirstOrDefaultAsync(g => g.GameId == gameId, ct);
         if (game is null)
             return Result.Failure<NhlGameOverviewResult>(Error.NotFound("Nhl.GameNotFound", $"NHL game '{gameId}' not found."));
@@ -133,6 +135,8 @@ public sealed class NhlGameOverviewService(
 
     public async Task<Result<NhlUpcomingMatchupPreviewResult>> GetUpcomingMatchupPreviewAsync(string gameId, CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var game = await dbContext.NhlGames.AsNoTracking().FirstOrDefaultAsync(g => g.GameId == gameId, ct);
         if (game is null)
             return Result.Failure<NhlUpcomingMatchupPreviewResult>(Error.NotFound("Nhl.GameNotFound", $"NHL game '{gameId}' not found."));

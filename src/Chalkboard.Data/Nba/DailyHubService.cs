@@ -19,7 +19,7 @@ public sealed record DailyHubDto(
     IReadOnlyList<DailySlateUpcomingItemDto> UpcomingLeagueGames);
 
 public sealed class DailyHubService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     ChalkboardPreferences preferences,
     GamePrepService gamePrepService,
     GameOverviewService gameOverviewService,
@@ -86,6 +86,7 @@ public sealed class DailyHubService(
         var spatial = spatialRes.TryGetValue(out var sp) ? sp : null;
 
         var todayStr = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
         var upcomingScheduled = await dbContext.ScheduledGames
             .AsNoTracking()
             .Where(g => g.GameStatus == 1 && string.Compare(g.GameDate, todayStr) >= 0)

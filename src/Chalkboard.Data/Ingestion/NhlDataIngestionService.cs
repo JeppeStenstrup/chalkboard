@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Chalkboard.Data.Ingestion;
 
 public sealed class NhlDataIngestionService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     IngestionOptions options,
     ILogger<NhlDataIngestionService> logger)
 {
@@ -51,6 +51,8 @@ public sealed class NhlDataIngestionService(
             return Result.Failure<IngestionSummary>(
                 Error.NotFound("NhlIngestion.FileNotFound", $"Expected NHL scraper manifest not found under '{dataDir}'."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var existingFiles = await dbContext.IngestedFiles
             .ToDictionaryAsync(x => x.RelativePath, StringComparer.OrdinalIgnoreCase, cancellationToken);
@@ -97,21 +99,21 @@ public sealed class NhlDataIngestionService(
 
                 var ingestResult = entry.Dataset switch
                 {
-                    "teams" => await IngestTeamsAsync(fullPath, cancellationToken),
-                    "nhl_team_stats" => await IngestTeamStatsAsync(fullPath, cancellationToken),
-                    "players" => await IngestPlayersAsync(fullPath, cancellationToken),
-                    "schedule" => await IngestGamesAsync(fullPath, cancellationToken),
-                    "nhl_highlights" => await IngestHighlightsAsync(fullPath, cancellationToken),
-                    "skater_season_stats" => await IngestSkatersAsync(fullPath, cancellationToken),
-                    "goalie_season_stats" => await IngestGoaliesAsync(fullPath, cancellationToken),
-                    "nhl_team_game_logs" => await IngestTeamGameLogsAsync(fullPath, cancellationToken),
-                    "nhl_skater_game_logs" => await IngestSkaterGameLogsAsync(fullPath, cancellationToken),
-                    "nhl_goalie_game_logs" => await IngestGoalieGameLogsAsync(fullPath, cancellationToken),
-                    "nhl_injuries" => await IngestInjuriesAsync(fullPath, cancellationToken),
-                    "nhl_pbp" => await IngestPbpAsync(fullPath, cancellationToken),
-                    "nhl_shots" => await IngestShotsAsync(fullPath, cancellationToken),
-                    "nhl_shifts" => await IngestShiftsAsync(fullPath, cancellationToken),
-                    "nhl_replays" => await IngestReplaysAsync(fullPath, cancellationToken),
+                    "teams" => await IngestTeamsAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_team_stats" => await IngestTeamStatsAsync(dbContext, fullPath, cancellationToken),
+                    "players" => await IngestPlayersAsync(dbContext, fullPath, cancellationToken),
+                    "schedule" => await IngestGamesAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_highlights" => await IngestHighlightsAsync(dbContext, fullPath, cancellationToken),
+                    "skater_season_stats" => await IngestSkatersAsync(dbContext, fullPath, cancellationToken),
+                    "goalie_season_stats" => await IngestGoaliesAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_team_game_logs" => await IngestTeamGameLogsAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_skater_game_logs" => await IngestSkaterGameLogsAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_goalie_game_logs" => await IngestGoalieGameLogsAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_injuries" => await IngestInjuriesAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_pbp" => await IngestPbpAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_shots" => await IngestShotsAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_shifts" => await IngestShiftsAsync(dbContext, fullPath, cancellationToken),
+                    "nhl_replays" => await IngestReplaysAsync(dbContext, fullPath, cancellationToken),
                     _ => Result.Success(0)
                 };
 
@@ -166,7 +168,7 @@ public sealed class NhlDataIngestionService(
             Duration: stopwatch.Elapsed));
     }
 
-    private async Task<Result<int>> IngestTeamsAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestTeamsAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlTeamsFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -224,7 +226,7 @@ public sealed class NhlDataIngestionService(
         e.LogoDarkUrl = TeamLogoUrls.ForNhl(r.Abbreviation, isDark: true, storedDarkUrl: r.LogoDarkUrl);
     }
 
-    private async Task<Result<int>> IngestTeamStatsAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestTeamStatsAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlTeamStatsFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -252,7 +254,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(updated);
     }
 
-    private async Task<Result<int>> IngestPlayersAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestPlayersAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlPlayersFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -290,7 +292,7 @@ public sealed class NhlDataIngestionService(
         e.HeadshotUrl = r.HeadshotUrl;
     }
 
-    private async Task<Result<int>> IngestGamesAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestGamesAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlScheduleFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -334,7 +336,7 @@ public sealed class NhlDataIngestionService(
         e.LastPeriodType = r.LastPeriodType;
     }
 
-    private async Task<Result<int>> IngestSkatersAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestSkatersAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlSkatersFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -376,7 +378,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(file.Skaters.Count);
     }
 
-    private async Task<Result<int>> IngestGoaliesAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestGoaliesAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlGoaliesFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -414,7 +416,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(file.Goalies.Count);
     }
 
-    private async Task<Result<int>> IngestPbpAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestPbpAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlPbpFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -461,7 +463,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(count);
     }
 
-    private async Task<Result<int>> IngestShotsAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestShotsAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlShotsFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -501,7 +503,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(count);
     }
 
-    private async Task<Result<int>> IngestShiftsAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestShiftsAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlShiftsFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -530,7 +532,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(file.Shifts.Count);
     }
 
-    private async Task<Result<int>> IngestReplaysAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestReplaysAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlReplaysFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -565,7 +567,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(count);
     }
 
-    private async Task<Result<int>> IngestTeamGameLogsAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestTeamGameLogsAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlTeamGameLogsFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -604,7 +606,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(count);
     }
 
-    private async Task<Result<int>> IngestSkaterGameLogsAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestSkaterGameLogsAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlSkaterGameLogsFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -649,7 +651,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(count);
     }
 
-    private async Task<Result<int>> IngestGoalieGameLogsAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestGoalieGameLogsAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlGoalieGameLogsFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -686,7 +688,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(count);
     }
 
-    private async Task<Result<int>> IngestInjuriesAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestInjuriesAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlInjuriesFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))
@@ -720,7 +722,7 @@ public sealed class NhlDataIngestionService(
         return Result.Success(count);
     }
 
-    private async Task<Result<int>> IngestHighlightsAsync(string path, CancellationToken ct)
+    private async Task<Result<int>> IngestHighlightsAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
     {
         var fileRes = await ReadJsonAsync<NhlHighlightsFile>(path, ct);
         if (!fileRes.TryGetValue(out var file))

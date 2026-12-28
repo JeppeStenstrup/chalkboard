@@ -39,12 +39,14 @@ public sealed record PlayerLeagueRankDto(
     int OutOf);
 
 public sealed class PlayerStatsService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     ChalkboardPreferences preferences)
 {
     public async Task<Result<PlayerStatsFilterOptions>> GetFilterOptionsAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var season = await dbContext.PlayerSeasonStats
             .AsNoTracking()
             .OrderByDescending(x => x.Season)
@@ -95,6 +97,8 @@ public sealed class PlayerStatsService(
         PlayerStatsQuery query,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var season = await dbContext.PlayerSeasonStats
             .AsNoTracking()
             .OrderByDescending(x => x.Season)
@@ -177,6 +181,8 @@ public sealed class PlayerStatsService(
     public async Task<Result<IReadOnlyList<PlayerSeasonStatDto>>> GetAllSeasonStatsAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var season = await dbContext.PlayerSeasonStats
             .AsNoTracking()
             .OrderByDescending(x => x.Season)
@@ -200,6 +206,8 @@ public sealed class PlayerStatsService(
     public async Task<Result<IReadOnlyList<PlayerGameLogDto>>> GetAllGameLogsAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var season = await dbContext.PlayerGameLogs
             .AsNoTracking()
             .OrderByDescending(x => x.Season)

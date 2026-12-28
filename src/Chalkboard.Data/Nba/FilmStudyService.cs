@@ -61,12 +61,14 @@ public sealed record GameTimelineResult(
     IReadOnlyList<PlayByPlayEventDto> Events,
     int ScoringRunEventCount);
 
-public sealed class FilmStudyService(ChalkboardDbContext dbContext)
+public sealed class FilmStudyService(IDbContextFactory<ChalkboardDbContext> dbFactory)
 {
     public async Task<Result<IReadOnlyList<FilmGameSummary>>> GetGamesAsync(
         int? userId = null,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var games = await dbContext.Games
             .AsNoTracking()
             .OrderByDescending(g => g.GameDate)
@@ -123,6 +125,8 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
     public async Task<Result<IReadOnlyList<PlayTagOption>>> GetPlayOptionsAsync(
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var options = await dbContext.PlayDefinitions
             .AsNoTracking()
             .OrderBy(p => p.Category)
@@ -143,6 +147,8 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
             return Result.Failure<GameTimelineResult>(
                 Error.BadRequest("FilmStudy.InvalidGameId", "A game ID is required."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var game = await dbContext.Games
             .AsNoTracking()
@@ -279,6 +285,8 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
                 Error.BadRequest("FilmStudy.InvalidGameId", "A game ID is required."));
         }
 
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         PlayDefinitionEntity? play = null;
         if (playDefinitionId.HasValue)
         {
@@ -341,6 +349,8 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
                 Error.Unauthorized("FilmStudy.SignInRequired", "Sign in to manage your possession tags."));
         }
 
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var entity = await dbContext.PossessionTags
             .FirstOrDefaultAsync(t => t.Id == tagId && t.UserId == userId.Value, cancellationToken);
 
@@ -365,6 +375,8 @@ public sealed class FilmStudyService(ChalkboardDbContext dbContext)
         {
             return Result.Success<IReadOnlyList<PossessionTagDto>>([]);
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var query = dbContext.PossessionTags
             .AsNoTracking()

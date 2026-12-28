@@ -1,17 +1,15 @@
 @page "/film-study"
 @page "/film-study/{GameIdSlug}"
 @page "/film-study/{GameIdSlug}/{ActionSlug:int}"
+@using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Nba.FilmStudy
 @using Chalkboard.Core.Court
 @using Chalkboard.Core.Nba
 @using Chalkboard.Core.Playbook
 @using Chalkboard.Data
-@using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
-@using Chalkboard.Data.Playbook
 @using Chalkboard.Web.Http
-@inject FilmStudyService FilmStudyService
-@inject PlaybookService PlaybookService
-@inject NbaDataIngestionService IngestionService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
 @inject SportState SportState
@@ -777,60 +775,40 @@ else
         }
     }
 
-    private async Task LoadInitialDataAsync()
+    private Task LoadInitialDataAsync()
     {
         _errorMessage = null;
-
-        var playOptResult = await FilmStudyService.GetPlayOptionsAsync();
-        if (playOptResult.TryGetValue(out var playOpts))
-        {
-            _playOptions = playOpts;
-        }
-
-        var allPlaysResult = await PlaybookService.GetAllPlaysAsync();
-        if (allPlaysResult.TryGetValue(out var allPlays))
-        {
-            _playsBySlug = allPlays.ToDictionary(p => p.Slug, StringComparer.OrdinalIgnoreCase);
-        }
-
-        var gamesResult = await FilmStudyService.GetGamesAsync(_currentUserId);
-        if (!gamesResult.TryGetValue(out var games))
-        {
-            _errorMessage = gamesResult.TryGetError(out var err) ? err.Description : "Failed to load games.";
-            return;
-        }
-
-        _games = games;
-        if (games.Count > 0)
-        {
-            var preferredGame = (!string.IsNullOrWhiteSpace(GameIdSlug)
-                    ? games.FirstOrDefault(g => string.Equals(g.GameId, GameIdSlug, StringComparison.OrdinalIgnoreCase))
-                    : null)
-                ?? games.FirstOrDefault(g =>
-                    string.Equals(g.HomeTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(g.AwayTeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
-                ?? games[0];
-            _selectedGameId = preferredGame.GameId;
-            await LoadTimelineAsync(_selectedGameId, ActionSlug);
-        }
-
-        await SearchLogAsync();
+        return Mediator.Send(new GetFilmStudyInitQuery(_currentUserId, GameIdSlug, _logSearch, _logPlayFilterId))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _playOptions = vm.PlayOptions;
+                    _playsBySlug = vm.PlaysBySlug;
+                    _games = vm.Games;
+                    _selectedGameId = vm.SelectedGameId;
+                    _timeline = vm.Timeline;
+                    _allTaggedLog = vm.TaggedLog;
+                    _selectedEvent = vm.Timeline is null
+                        ? null
+                        : ActionSlug.HasValue
+                            ? vm.Timeline.Events.FirstOrDefault(e => e.ActionNumber == ActionSlug.Value)
+                            : vm.Timeline.Events.FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.Description));
+                },
+                onFailure: err => _errorMessage = err.Description);
     }
 
-    private async Task LoadTimelineAsync(string gameId, int? preserveActionNumber = null)
-    {
-        var result = await FilmStudyService.GetGameTimelineAsync(gameId, _currentUserId);
-        if (!result.TryGetValue(out var timeline))
-        {
-            _errorMessage = result.TryGetError(out var err) ? err.Description : "Failed to load play-by-play.";
-            return;
-        }
-
-        _timeline = timeline;
-        _selectedEvent = preserveActionNumber.HasValue
-            ? timeline.Events.FirstOrDefault(e => e.ActionNumber == preserveActionNumber.Value)
-            : timeline.Events.FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.Description));
-    }
+    private Task LoadTimelineAsync(string gameId, int? preserveActionNumber = null) =>
+        Mediator.Send(new GetFilmStudyTimelineQuery(gameId, _currentUserId))
+            .HandleAsync(
+                onSuccess: timeline =>
+                {
+                    _errorMessage = null;
+                    _timeline = timeline;
+                    _selectedEvent = preserveActionNumber.HasValue
+                        ? timeline.Events.FirstOrDefault(e => e.ActionNumber == preserveActionNumber.Value)
+                        : timeline.Events.FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.Description));
+                },
+                onFailure: err => _errorMessage = err.Description);
 
     private async Task OnGameChangedAsync(ChangeEventArgs e)
     {
@@ -973,52 +951,33 @@ else
         _isSavingTag = true;
         _errorMessage = null;
         _tagStatusMessage = null;
-        try
-        {
-            var result = await FilmStudyService.AddPossessionTagAsync(
-                userId: _currentUserId,
-                gameId: _selectedEvent.GameId,
-                actionNumber: _selectedEvent.ActionNumber,
-                playDefinitionId: _selectedPlayId,
-                tagLabel: _tagLabelInput,
-                notes: _notesInput);
-
-            if (!result.TryGetValue(out _))
-            {
-                _errorMessage = result.TryGetError(out var err) ? err.Description : "Could not save possession tag.";
-                return;
-            }
-
-            _tagLabelInput = string.Empty;
-            _notesInput = string.Empty;
-            _selectedPlayId = null;
-            _tagStatusMessage = "Possession tagged and saved to your account.";
-
-            await LoadTimelineAsync(_selectedEvent.GameId, _selectedEvent.ActionNumber);
-            await SearchLogAsync();
-        }
-        finally
-        {
-            _isSavingTag = false;
-        }
+        await Mediator.Send(new AddPossessionTagCommand(
+                _currentUserId, _selectedEvent.GameId, _selectedEvent.ActionNumber,
+                _selectedPlayId, _tagLabelInput, _notesInput))
+            .HandleAsync(
+                onSuccess: async _ =>
+                {
+                    _tagLabelInput = string.Empty;
+                    _notesInput = string.Empty;
+                    _selectedPlayId = null;
+                    _tagStatusMessage = "Possession tagged and saved to your account.";
+                    await LoadTimelineAsync(_selectedEvent.GameId, _selectedEvent.ActionNumber);
+                    await SearchLogAsync();
+                },
+                onFailure: err => _errorMessage = err.Description);
+        _isSavingTag = false;
     }
 
-    private async Task DeleteTagAsync(long tagId)
-    {
-        var result = await FilmStudyService.DeletePossessionTagAsync(_currentUserId, tagId);
-        if (result.TryGetError(out var err))
-        {
-            _errorMessage = err.Description;
-            return;
-        }
-
-        if (_selectedGameId is not null)
-        {
-            await LoadTimelineAsync(_selectedGameId, _selectedEvent?.ActionNumber);
-        }
-
-        await SearchLogAsync();
-    }
+    private Task DeleteTagAsync(long tagId) =>
+        Mediator.Send(new DeletePossessionTagCommand(_currentUserId, tagId))
+            .HandleAsync(
+                onSuccess: async () =>
+                {
+                    if (_selectedGameId is not null)
+                        await LoadTimelineAsync(_selectedGameId, _selectedEvent?.ActionNumber);
+                    await SearchLogAsync();
+                },
+                onFailure: err => _errorMessage = err.Description);
 
     private async Task SwitchToLogTabAsync()
     {
@@ -1033,33 +992,20 @@ else
         await SearchLogAsync();
     }
 
-    private async Task SearchLogAsync()
-    {
-        var result = await FilmStudyService.SearchTaggedPossessionsAsync(_currentUserId, _logSearch, _logPlayFilterId);
-        if (result.TryGetValue(out var tags))
-        {
-            _allTaggedLog = tags;
-        }
-    }
+    private Task SearchLogAsync() =>
+        Mediator.Send(new SearchFilmTagsQuery(_currentUserId, _logSearch, _logPlayFilterId))
+            .HandleAsync(
+                onSuccess: tags => _allTaggedLog = tags,
+                onFailure: err => _errorMessage = err.Description);
 
     private async Task IngestNowAsync()
     {
         _isIngesting = true;
         _errorMessage = null;
-        try
-        {
-            var res = await IngestionService.IngestAsync();
-            if (!res.TryGetValue(out _))
-            {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "Ingestion failed.";
-                return;
-            }
-
-            await LoadInitialDataAsync();
-        }
-        finally
-        {
-            _isIngesting = false;
-        }
+        await Mediator.Send(new IngestSportDataCommand(SportKind.Nba))
+            .HandleAsync(
+                onSuccess: async _ => await LoadInitialDataAsync(),
+                onFailure: err => _errorMessage = err.Description);
+        _isIngesting = false;
     }
 }
