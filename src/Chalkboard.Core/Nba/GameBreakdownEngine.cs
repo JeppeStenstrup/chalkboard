@@ -155,8 +155,7 @@ public static class GameBreakdownEngine
             }
 
             var isMade = string.Equals(ev.ShotResult, "Made", StringComparison.OrdinalIgnoreCase);
-            var isThree = string.Equals(ev.ActionType, "3pt", StringComparison.OrdinalIgnoreCase)
-                || ev.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+            var isThree = PbpSpatialEngine.IsThreePoint(ev.Description, ev.ActionType);
             var pts = isMade ? (isThree ? 3 : 2) : 0;
 
             if (buckets.TryGetValue(slug, out var cur))

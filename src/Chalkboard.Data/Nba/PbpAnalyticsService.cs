@@ -48,6 +48,7 @@ public sealed partial class PbpAnalyticsService(
                 AwayTeam = e.Game!.AwayTeamAbbreviation,
                 X = e.XLegacy!.Value,
                 Y = e.YLegacy!.Value,
+                e.ActionType,
                 e.Description,
                 e.ShotResult
             })
@@ -79,7 +80,8 @@ public sealed partial class PbpAnalyticsService(
                 XLegacy: s.X,
                 YLegacy: s.Y,
                 Description: s.Description,
-                Made: string.Equals(s.ShotResult, "Made", StringComparison.OrdinalIgnoreCase)));
+                Made: string.Equals(s.ShotResult, "Made", StringComparison.OrdinalIgnoreCase),
+                ActionType: s.ActionType));
         }
 
         var summary = PbpSpatialEngine.BuildLeagueSummary(season, inputs);
@@ -198,6 +200,7 @@ public sealed partial class PbpAnalyticsService(
             {
                 Team = e.TeamAbbreviation!,
                 e.PlayerName,
+                e.ActionType,
                 e.Description,
                 e.SubType,
                 e.IsClutch,
@@ -233,7 +236,7 @@ public sealed partial class PbpAnalyticsService(
 
             var passer = match.Groups[1].Value.Trim();
             var scorer = string.IsNullOrWhiteSpace(s.PlayerName) ? "Scorer" : s.PlayerName.Trim();
-            var isThree = s.Description.Contains("3PT", StringComparison.OrdinalIgnoreCase);
+            var isThree = PbpSpatialEngine.IsThreePoint(s.Description, s.ActionType);
             var pts = isThree ? 3 : 2;
             var x = s.XLegacy ?? 0;
             var y = s.YLegacy ?? 20;
@@ -250,7 +253,7 @@ public sealed partial class PbpAnalyticsService(
             }
             if (shotList.Count < 150)
             {
-                var zoneId = PbpSpatialEngine.ClassifyZone(x, y, s.Description);
+                var zoneId = PbpSpatialEngine.ClassifyZone(x, y, s.Description, s.ActionType);
                 var zoneLabel = CourtZoneId.All.FirstOrDefault(z => z.Id == zoneId).Label ?? zoneId;
                 var creationType = GameDnaEngine.ClassifyAssistCreation(s.Description, s.SubType, isThree);
                 shotList.Add(new AssistedShotPointDto(
