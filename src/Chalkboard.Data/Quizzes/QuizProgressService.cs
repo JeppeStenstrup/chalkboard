@@ -33,7 +33,7 @@ public sealed record LearningDashboardSummary(
     IReadOnlyList<PlayMasterySummary> WeakestPlays,
     IReadOnlyList<PlayMasterySummary> AllPlays);
 
-public sealed class QuizProgressService(ChalkboardDbContext dbContext)
+public sealed class QuizProgressService(IDbContextFactory<ChalkboardDbContext> dbFactory)
 {
     public async Task<Result<PlayMasterySummary>> RecordAttemptAsync(
         int? userId,
@@ -56,6 +56,8 @@ public sealed class QuizProgressService(ChalkboardDbContext dbContext)
             return Result.Failure<PlayMasterySummary>(
                 Error.BadRequest("QuizProgress.InvalidSlug", "A play slug is required to record a quiz attempt."));
         }
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var play = await dbContext.PlayDefinitions
             .AsNoTracking()
@@ -125,6 +127,8 @@ public sealed class QuizProgressService(ChalkboardDbContext dbContext)
         int? userId = null,
         CancellationToken cancellationToken = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
         var now = DateTime.UtcNow;
 
         var plays = await dbContext.PlayDefinitions

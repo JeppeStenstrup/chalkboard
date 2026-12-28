@@ -1,12 +1,11 @@
+@using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Nhl.GamePrep
 @using Chalkboard.Core.Nba
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data
 @using Chalkboard.Data.Entities
-@using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nhl
-@inject NhlGamePrepService NhlPrepService
-@inject NhlAnalyticsService NhlAnalytics
-@inject NhlDataIngestionService NhlIngestion
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 
 <PageTitle>NHL Game Prep — Chalkboard</PageTitle>
@@ -212,31 +211,34 @@ else
     protected override async Task OnInitializedAsync()
     {
         _focusTeam = Preferences.DefaultNhlTeamAbbreviation ?? string.Empty;
-        await LoadAsync();
+        await LoadInitAsync();
     }
 
-    private async Task LoadAsync()
+    private async Task LoadInitAsync()
     {
         _isLoading = true;
         _errorMessage = null;
-        try
-        {
-            if ((await NhlAnalytics.GetTeamsAsync()).TryGetValue(out var teams))
-                _teams = teams;
+        await Mediator.Send(new GetNhlGamePrepInitQuery(_focusTeam))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _teams = vm.Teams;
+                    _focusTeam = vm.FocusTeam;
+                    _overview = vm.Overview;
+                },
+                onFailure: err => _errorMessage = err.Description);
+        _isLoading = false;
+    }
 
-            if (_teams.Count > 0 && !_teams.Any(t => string.Equals(t.Abbreviation, _focusTeam, StringComparison.OrdinalIgnoreCase)))
-                _focusTeam = _teams[0].Abbreviation;
-
-            var res = await NhlPrepService.GetOverviewAsync(_focusTeam);
-            if (res.TryGetValue(out var ov))
-                _overview = ov;
-            else if (res.TryGetError(out var err))
-                _errorMessage = err.Description;
-        }
-        finally
-        {
-            _isLoading = false;
-        }
+    private async Task LoadOverviewAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        await Mediator.Send(new GetNhlGamePrepOverviewQuery(_focusTeam))
+            .HandleAsync(
+                onSuccess: ov => _overview = ov,
+                onFailure: err => _errorMessage = err.Description);
+        _isLoading = false;
     }
 
     private async Task OnTeamChangedAsync(ChangeEventArgs e)
@@ -246,25 +248,19 @@ else
         {
             _focusTeam = val.Trim().ToUpperInvariant();
             _expandedIds.Clear();
-            await LoadAsync();
+            await LoadOverviewAsync();
         }
     }
 
     private async Task IngestNowAsync()
     {
         _isIngesting = true;
-        try
-        {
-            var res = await NhlIngestion.IngestAsync();
-            if (res.TryGetError(out var err))
-                _errorMessage = err.Description;
-            else
-                await LoadAsync();
-        }
-        finally
-        {
-            _isIngesting = false;
-        }
+        _errorMessage = null;
+        await Mediator.Send(new IngestSportDataCommand(SportKind.Nhl))
+            .HandleAsync(
+                onSuccess: async _ => await LoadInitAsync(),
+                onFailure: err => _errorMessage = err.Description);
+        _isIngesting = false;
     }
 
     private void ToggleExpanded(string gid)

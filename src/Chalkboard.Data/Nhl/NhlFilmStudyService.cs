@@ -39,7 +39,7 @@ public sealed record NhlFilmTimelineResult(
     IReadOnlyList<NhlFilmEventDto> Events,
     IReadOnlyList<NhlGoalReplayDto> Replays);
 
-public sealed class NhlFilmStudyService(ChalkboardDbContext dbContext)
+public sealed class NhlFilmStudyService(IDbContextFactory<ChalkboardDbContext> dbFactory)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -47,6 +47,8 @@ public sealed class NhlFilmStudyService(ChalkboardDbContext dbContext)
         int? userId = null,
         CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var eventCounts = await dbContext.NhlPlayByPlayEvents.AsNoTracking()
             .GroupBy(e => e.GameId)
             .Select(g => new { GameId = g.Key, Count = g.Count() })
@@ -90,6 +92,8 @@ public sealed class NhlFilmStudyService(ChalkboardDbContext dbContext)
         int? userId = null,
         CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var game = await dbContext.NhlGames.AsNoTracking().FirstOrDefaultAsync(g => g.GameId == gameId, ct);
         if (game is null)
             return Result.Failure<NhlFilmTimelineResult>(Error.NotFound("NhlFilm.GameNotFound", $"NHL game '{gameId}' not found."));
@@ -148,6 +152,8 @@ public sealed class NhlFilmStudyService(ChalkboardDbContext dbContext)
         if (string.IsNullOrWhiteSpace(tagLabel))
             return Result.Failure<NhlMomentTagDto>(Error.BadRequest("NhlFilm.TagRequired", "A tag label is required."));
 
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var entity = new PossessionTagEntity
         {
             UserId = userId.Value,
@@ -168,6 +174,8 @@ public sealed class NhlFilmStudyService(ChalkboardDbContext dbContext)
         if (userId is not > 0)
             return Result.Failure(Error.Unauthorized("NhlFilm.AuthRequired", "Sign in to manage film tags."));
 
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var tag = await dbContext.PossessionTags.FirstOrDefaultAsync(t => t.Id == tagId && t.UserId == userId.Value, ct);
         if (tag is null)
             return Result.Failure(Error.NotFound("NhlFilm.TagNotFound", "Tag not found."));
@@ -184,6 +192,8 @@ public sealed class NhlFilmStudyService(ChalkboardDbContext dbContext)
     {
         if (userId is not > 0)
             return Result.Success<IReadOnlyList<NhlMomentTagDto>>([]);
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
 
         var nhlGameIds = await dbContext.NhlGames.AsNoTracking().Select(g => g.GameId).ToListAsync(ct);
         var tags = await dbContext.PossessionTags.AsNoTracking()

@@ -1,10 +1,10 @@
+@using Chalkboard.Application.Features.Nhl.ShotCharts
 @using Chalkboard.Core.Court
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data
 @using Chalkboard.Data.Entities
 @using Chalkboard.Data.Nhl
-@inject NhlAnalyticsService NhlService
-@inject NhlStatsService NhlStatsService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 
 <PageTitle>NHL Rink Shot Charts — Chalkboard</PageTitle>
@@ -204,24 +204,33 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if ((await NhlService.GetTeamsAsync()).TryGetValue(out var teams))
-            _teams = teams.OrderBy(t => t.FullName).ToList();
-
         _selectedTeam = Preferences.DefaultNhlTeamAbbreviation;
-        await LoadSkatersAsync();
-        await LoadShotsAsync();
+        await Mediator.Send(new GetNhlShotChartsInitQuery(_selectedTeam))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _teams = vm.Teams;
+                    _skaters = vm.Skaters;
+                    _result = vm.ShotsResult;
+                    _selectedShot = _result?.Shots.FirstOrDefault();
+                },
+                onFailure: _ => { });
     }
 
     private async Task LoadSkatersAsync()
     {
-        var res = await NhlStatsService.GetSeasonPlayerStatsAsync(_selectedTeam);
-        _skaters = res.TryGetValue(out var d) ? d.Skaters : [];
+        await Mediator.Send(new GetNhlShotChartSkatersQuery(_selectedTeam))
+            .HandleAsync(
+                onSuccess: skaters => _skaters = skaters,
+                onFailure: _ => _skaters = []);
     }
 
     private async Task LoadShotsAsync()
     {
-        var res = await NhlService.GetShotsAsync(_selectedTeam, _selectedPlayerId, _shotType, _goalsOnly ? true : null, _strength, _dangerZone);
-        _result = res.TryGetValue(out var data) ? data : null;
+        await Mediator.Send(new GetNhlShotsQuery(_selectedTeam, _selectedPlayerId, _shotType, _goalsOnly ? true : null, _strength, _dangerZone))
+            .HandleAsync(
+                onSuccess: data => _result = data,
+                onFailure: _ => _result = null);
         _selectedShot = _result?.Shots.FirstOrDefault();
     }
 

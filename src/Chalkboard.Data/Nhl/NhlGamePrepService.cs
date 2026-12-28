@@ -126,12 +126,14 @@ public sealed record NhlGamePrepOverviewDto(
     IReadOnlyList<NhlUpcomingPrepGameDto> UpcomingGames);
 
 public sealed class NhlGamePrepService(
-    ChalkboardDbContext dbContext,
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
     NhlStatsService nhlStatsService,
     TeamDnaService teamDnaService)
 {
     public async Task<Result<NhlGamePrepOverviewDto>> GetOverviewAsync(string focusTeamAbbr, CancellationToken ct = default)
     {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+
         var abbr = focusTeamAbbr.Trim().ToUpperInvariant();
         var teams = await dbContext.NhlTeams.AsNoTracking().ToListAsync(ct);
         var teamMap = teams.ToDictionary(t => t.Abbreviation, StringComparer.OrdinalIgnoreCase);

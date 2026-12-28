@@ -1,9 +1,9 @@
 @page "/play-types"
+@using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Nba.PlayTypes
 @using Chalkboard.Data
-@using Chalkboard.Data.Ingestion
 @using Chalkboard.Data.Nba
-@inject PlayTypePairingService PlayTypeService
-@inject NbaDataIngestionService IngestionService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 
@@ -229,45 +229,33 @@ else if (_entities is not null)
         await LoadEntitiesAsync();
     }
 
-    private async Task LoadEntitiesAsync()
+    private Task LoadEntitiesAsync()
     {
         _errorMessage = null;
-        var result = await PlayTypeService.GetEntitiesAsync();
-        if (!result.TryGetValue(out var entities))
-        {
-            _errorMessage = result.TryGetError(out var err) ? err.Description : "Failed to load play-type entities.";
-            return;
-        }
-
-        _entities = entities;
-        if (entities.Count > 0)
-        {
-            var initial = Preferences.HasFavoriteTeam
-                ? (entities.FirstOrDefault(e =>
-                        string.Equals(e.EntityType, "team", StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(e.TeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
-                    ?? entities.FirstOrDefault(e =>
-                        string.Equals(e.TeamAbbreviation, Preferences.DefaultTeamAbbreviation, StringComparison.OrdinalIgnoreCase))
-                    ?? entities[0])
-                : entities[0];
-            _selectedEntityKey = initial.Key;
-            await LoadBreakdownAsync(initial);
-        }
+        return Mediator.Send(new GetPlayTypesInitQuery())
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _entities = vm.Entities;
+                    _selectedEntityKey = vm.SelectedEntityKey;
+                    _breakdown = vm.Breakdown;
+                    _selectedPlayType = vm.Breakdown?.PlayTypes.FirstOrDefault(p => p.MatchingPlays.Count > 0)
+                        ?? vm.Breakdown?.PlayTypes.FirstOrDefault();
+                },
+                onFailure: err => _errorMessage = err.Description);
     }
 
-    private async Task LoadBreakdownAsync(PlayTypeEntityOption entity)
-    {
-        var result = await PlayTypeService.GetBreakdownAsync(entity);
-        if (!result.TryGetValue(out var breakdown))
-        {
-            _errorMessage = result.TryGetError(out var err) ? err.Description : "Failed to load Synergy breakdown.";
-            return;
-        }
-
-        _breakdown = breakdown;
-        _selectedPlayType = breakdown.PlayTypes.FirstOrDefault(p => p.MatchingPlays.Count > 0)
-            ?? breakdown.PlayTypes.FirstOrDefault();
-    }
+    private Task LoadBreakdownAsync(PlayTypeEntityOption entity) =>
+        Mediator.Send(new GetPlayTypeBreakdownQuery(entity))
+            .HandleAsync(
+                onSuccess: breakdown =>
+                {
+                    _errorMessage = null;
+                    _breakdown = breakdown;
+                    _selectedPlayType = breakdown.PlayTypes.FirstOrDefault(p => p.MatchingPlays.Count > 0)
+                        ?? breakdown.PlayTypes.FirstOrDefault();
+                },
+                onFailure: err => _errorMessage = err.Description);
 
     private async Task OnEntityChangedAsync(ChangeEventArgs e)
     {
@@ -283,21 +271,11 @@ else if (_entities is not null)
     {
         _isIngesting = true;
         _errorMessage = null;
-        try
-        {
-            var res = await IngestionService.IngestAsync();
-            if (!res.TryGetValue(out _))
-            {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "Ingestion failed.";
-                return;
-            }
-
-            await LoadEntitiesAsync();
-        }
-        finally
-        {
-            _isIngesting = false;
-        }
+        await Mediator.Send(new IngestSportDataCommand(SportKind.Nba))
+            .HandleAsync(
+                onSuccess: async _ => await LoadEntitiesAsync(),
+                onFailure: err => _errorMessage = err.Description);
+        _isIngesting = false;
     }
 
     private static string GetPppClass(double ppp) => ppp switch

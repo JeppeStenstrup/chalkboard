@@ -1,11 +1,12 @@
 @page "/dna-evolution"
 @using System.Globalization
+@using Chalkboard.Application.Features.Dna
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
 @using Chalkboard.Data
 @using Chalkboard.Data.Dna
 @using Chalkboard.Web.State
-@inject TeamDnaService DnaService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
 
@@ -767,22 +768,19 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _selectedTeam = (SportState.IsNhl
-            ? Preferences.DefaultNhlTeamAbbreviation
-            : Preferences.DefaultTeamAbbreviation) ?? string.Empty;
-
-        var shiftsRes = await DnaService.GetBiggestDnaShiftsAsync(SportState.ActiveSport);
-        if (shiftsRes.TryGetValue(out var shifts)) _shifts = shifts;
-
-        var ledgerRes = await DnaService.GetPredictionLedgerAsync(SportState.ActiveSport);
-        if (ledgerRes.TryGetValue(out var ledger)) _ledger = ledger;
-
-        if (_shifts.Count > 0 && !_shifts.Any(s => string.Equals(s.TeamAbbreviation, _selectedTeam, StringComparison.OrdinalIgnoreCase)))
-        {
-            _selectedTeam = _shifts[0].TeamAbbreviation;
-        }
-
-        await LoadTeamEvolutionAsync();
+        await Mediator.Send(new GetDnaEvolutionPageQuery(SportState.ActiveSport))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _shifts = vm.Shifts;
+                    _ledger = vm.Ledger;
+                    _selectedTeam = vm.SelectedTeam;
+                    _evolution = vm.Evolution;
+                    _inspectedSnapIndex = _evolution.Count - 1;
+                    if (_trajectoryPreset != "volatility")
+                        ApplyTrajectoryPreset(_trajectoryPreset);
+                },
+                onFailure: _ => { });
         _loading = false;
     }
 
@@ -811,14 +809,20 @@ else
             return;
         }
 
-        var res = await DnaService.GetTeamDnaEvolutionAsync(SportState.ActiveSport, _selectedTeam);
-        _evolution = res.TryGetValue(out var pts) ? pts : [];
-        _inspectedSnapIndex = _evolution.Count - 1;
-
-        if (_trajectoryPreset != "volatility")
-        {
-            ApplyTrajectoryPreset(_trajectoryPreset);
-        }
+        await Mediator.Send(new GetTeamDnaEvolutionQuery(SportState.ActiveSport, _selectedTeam))
+            .HandleAsync(
+                onSuccess: pts =>
+                {
+                    _evolution = pts;
+                    _inspectedSnapIndex = _evolution.Count - 1;
+                    if (_trajectoryPreset != "volatility")
+                        ApplyTrajectoryPreset(_trajectoryPreset);
+                },
+                onFailure: _ =>
+                {
+                    _evolution = [];
+                    _inspectedSnapIndex = -1;
+                });
     }
 
     private void SetTrajectoryPreset(string preset)

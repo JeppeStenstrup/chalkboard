@@ -1,8 +1,9 @@
+@using Chalkboard.Application.Features.Nhl.FunStats
 @using Chalkboard.Core.Nba
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data
 @using Chalkboard.Data.Nhl
-@inject NhlStatsService NhlStatsService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
 
@@ -260,19 +261,19 @@ else if (_report is not null)
         if (!string.IsNullOrWhiteSpace(ScopeSlug) && Preferences.HasFavoriteNhlTeam)
             _focusOnly = !string.Equals(ScopeSlug, "all", StringComparison.OrdinalIgnoreCase);
 
-        var res = await NhlStatsService.GetFunStatsDataAsync();
-        if (!res.TryGetValue(out var d))
-        {
-            _errorMessage = res.TryGetError(out var err) ? err.Description : "Failed to load NHL fun stats.";
-            return;
-        }
-
-        _skaters = d.Skaters;
-        _goalies = d.Goalies;
-        _skaterLogs = d.SkaterLogs;
-        _goalieLogs = d.GoalieLogs;
-        Rebuild(d.Season);
-        RunFinder();
+        await Mediator.Send(new GetNhlFunStatsQuery(Preferences.DefaultNhlTeamAbbreviation, _focusOnly))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _skaters = vm.Skaters;
+                    _goalies = vm.Goalies;
+                    _skaterLogs = vm.SkaterLogs;
+                    _goalieLogs = vm.GoalieLogs;
+                    _report = vm.Report;
+                    _markdown = vm.MarkdownDigest;
+                    RunFinder();
+                },
+                onFailure: err => _errorMessage = err.Description);
     }
 
     private void Rebuild(string season)

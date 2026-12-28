@@ -1,8 +1,9 @@
+@using Chalkboard.Application.Features.Nhl.FilmStudy
 @using Chalkboard.Core.Court
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data.Nhl
 @using Chalkboard.Web.Http
-@inject NhlFilmStudyService FilmService
+@inject IMediator Mediator
 
 <PageTitle>NHL Film Study &amp; 10 FPS Goal Replays — Chalkboard</PageTitle>
 
@@ -281,18 +282,19 @@ else
             _currentUserId = AuthEndpoints.TryGetUserId(auth.User, out var id) ? id : null;
         }
 
-        if ((await FilmService.GetGamesWithPbpAsync(_currentUserId)).TryGetValue(out var games))
-            _games = games;
-
-        if ((await FilmService.GetTaggedMomentsAsync(_currentUserId)).TryGetValue(out var tagged))
-            _allTagged = tagged;
-
-        var target = !string.IsNullOrWhiteSpace(InitialGameId) && _games.Any(g => g.GameId == InitialGameId)
-            ? InitialGameId
-            : _games.FirstOrDefault()?.GameId;
-
-        if (!string.IsNullOrWhiteSpace(target))
-            await SelectGameAsync(target);
+        await Mediator.Send(new GetNhlFilmStudyInitQuery(_currentUserId, InitialGameId))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _games = vm.Games;
+                    _allTagged = vm.TaggedMoments;
+                    _selectedGameId = vm.SelectedGameId;
+                    _selectedReplayIdx = 0;
+                    _timeline = vm.Timeline;
+                    _selectedEvent = _timeline?.Events.FirstOrDefault(e => e.Event.EventType == "goal")
+                        ?? _timeline?.Events.FirstOrDefault();
+                },
+                onFailure: _ => { });
     }
 
     private async Task OnGameChangedAsync(ChangeEventArgs e)
@@ -305,8 +307,10 @@ else
     {
         _selectedGameId = gameId;
         _selectedReplayIdx = 0;
-        var res = await FilmService.GetGameTimelineAsync(gameId, _currentUserId);
-        _timeline = res.TryGetValue(out var tl) ? tl : null;
+        await Mediator.Send(new GetNhlFilmTimelineQuery(gameId, _currentUserId))
+            .HandleAsync(
+                onSuccess: tl => _timeline = tl,
+                onFailure: _ => _timeline = null);
         _selectedEvent = _timeline?.Events.FirstOrDefault(e => e.Event.EventType == "goal") ?? _timeline?.Events.FirstOrDefault();
     }
 
@@ -327,28 +331,37 @@ else
     private async Task SaveTagAsync()
     {
         if (_selectedEvent is null || _selectedGameId is null || string.IsNullOrWhiteSpace(_tagLabel)) return;
-        var res = await FilmService.SaveTagAsync(_currentUserId, _selectedGameId, _selectedEvent.Event.EventId, _tagLabel, _tagNotes);
-        if (!res.TryGetError(out _))
-        {
-            _tagLabel = string.Empty;
-            _tagNotes = string.Empty;
-            await SelectGameAsync(_selectedGameId);
-            if ((await FilmService.GetTaggedMomentsAsync(_currentUserId)).TryGetValue(out var tagged))
-                _allTagged = tagged;
-        }
+        await Mediator.Send(new SaveNhlMomentTagCommand(_currentUserId, _selectedGameId, _selectedEvent.Event.EventId, _tagLabel, _tagNotes))
+            .HandleAsync(
+                onSuccess: async _ =>
+                {
+                    _tagLabel = string.Empty;
+                    _tagNotes = string.Empty;
+                    await SelectGameAsync(_selectedGameId);
+                    await LoadTaggedMomentsAsync();
+                },
+                onFailure: _ => { });
     }
 
     private async Task DeleteTagAsync(long id)
     {
-        await FilmService.DeleteTagAsync(_currentUserId, id);
-        if ((await FilmService.GetTaggedMomentsAsync(_currentUserId)).TryGetValue(out var tagged))
-            _allTagged = tagged;
+        await Mediator.Send(new DeleteNhlMomentTagCommand(_currentUserId, id))
+            .HandleAsync(
+                onSuccess: async () => await LoadTaggedMomentsAsync(),
+                onFailure: _ => { });
     }
 
     private async Task SwitchToLogTabAsync()
     {
         _activeTab = "log";
-        if ((await FilmService.GetTaggedMomentsAsync(_currentUserId)).TryGetValue(out var tagged))
-            _allTagged = tagged;
+        await LoadTaggedMomentsAsync();
+    }
+
+    private async Task LoadTaggedMomentsAsync()
+    {
+        await Mediator.Send(new GetNhlTaggedMomentsQuery(_currentUserId))
+            .HandleAsync(
+                onSuccess: tagged => _allTagged = tagged,
+                onFailure: _ => { });
     }
 }

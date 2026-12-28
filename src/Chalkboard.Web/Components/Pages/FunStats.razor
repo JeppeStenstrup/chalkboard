@@ -1,12 +1,11 @@
 @page "/fun-stats"
 @page "/fun-stats/{TabSlug}"
 @page "/fun-stats/{TabSlug}/{ScopeSlug}"
+@using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Nba.FunStats
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
-@using Chalkboard.Data.Ingestion
-@using Chalkboard.Data.Nba
-@inject PlayerStatsService PlayerStatsService
-@inject NbaDataIngestionService IngestionService
+@inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject NavigationManager Navigation
 @inject SportState SportState
@@ -485,35 +484,28 @@ else if (_report is not null)
         Navigation.NavigateTo(url);
     }
 
-    private async Task LoadDataAsync()
+    private Task LoadDataAsync()
     {
         _errorMessage = null;
-        var playersRes = await PlayerStatsService.GetAllSeasonStatsAsync();
-        if (!playersRes.TryGetValue(out var players))
-        {
-            _errorMessage = playersRes.TryGetError(out var err) ? err.Description : "Failed to load player stats.";
-            return;
-        }
+        return Mediator.Send(new GetNbaFunStatsQuery(_focusOnly))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _allPlayers = vm.Players;
+                    _allLogs = vm.Logs;
+                    _report = vm.Report;
+                    _markdownDigest = vm.MarkdownDigest;
+                    _isLoaded = true;
 
-        var logsRes = await PlayerStatsService.GetAllGameLogsAsync();
-        if (!logsRes.TryGetValue(out var logs))
-        {
-            _errorMessage = logsRes.TryGetError(out var err) ? err.Description : "Failed to load player game logs.";
-            return;
-        }
+                    if (_finderRules.Count == 0)
+                    {
+                        _finderRules.Add(new NumericStatRule("pts", StatComparisonOperator.GreaterThanOrEqual, 25));
+                        _finderRules.Add(new NumericStatRule("ast", StatComparisonOperator.GreaterThanOrEqual, 6));
+                    }
 
-        _allPlayers = players;
-        _allLogs = logs;
-        _isLoaded = true;
-        RebuildReport();
-
-        if (_finderRules.Count == 0)
-        {
-            _finderRules.Add(new NumericStatRule("pts", StatComparisonOperator.GreaterThanOrEqual, 25));
-            _finderRules.Add(new NumericStatRule("ast", StatComparisonOperator.GreaterThanOrEqual, 6));
-        }
-
-        RunCustomFinder();
+                    RunCustomFinder();
+                },
+                onFailure: err => _errorMessage = err.Description);
     }
 
     private void RebuildReport()
@@ -612,20 +604,10 @@ else if (_report is not null)
     {
         _isIngesting = true;
         _errorMessage = null;
-        try
-        {
-            var res = await IngestionService.IngestAsync();
-            if (!res.TryGetValue(out _))
-            {
-                _errorMessage = res.TryGetError(out var err) ? err.Description : "Ingestion failed.";
-                return;
-            }
-
-            await LoadDataAsync();
-        }
-        finally
-        {
-            _isIngesting = false;
-        }
+        await Mediator.Send(new IngestSportDataCommand(SportKind.Nba))
+            .HandleAsync(
+                onSuccess: async _ => await LoadDataAsync(),
+                onFailure: err => _errorMessage = err.Description);
+        _isIngesting = false;
     }
 }

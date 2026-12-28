@@ -1,13 +1,12 @@
 @page "/quizzes"
 @page "/quizzes/{Mode}"
 @attribute [Authorize]
+@using Chalkboard.Application.Features.Quizzes
 @using Chalkboard.Core.Playbook
 @using Chalkboard.Core.Quizzes
-@using Chalkboard.Data.Playbook
 @using Chalkboard.Data.Quizzes
 @using Chalkboard.Web.Http
-@inject PlaybookService PlaybookService
-@inject QuizProgressService QuizProgressService
+@inject IMediator Mediator
 @inject NavigationManager Navigation
 
 <PageTitle>Play Recognition Quizzes — Chalkboard</PageTitle>
@@ -247,45 +246,34 @@ else
             _currentUserId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
         }
 
-        var result = await PlaybookService.GetAllPlaysAsync();
-        if (!result.TryGetValue(out var plays))
-        {
-            _errorMessage = result.TryGetError(out var error)
-                ? error.Description
-                : "Failed to load plays from PostgreSQL.";
-            return;
-        }
+        var loadDue = string.Equals(ReviewMode, "due", StringComparison.OrdinalIgnoreCase) && _currentUserId is > 0;
+        await Mediator.Send(new GetQuizInitQuery(_currentUserId, loadDue))
+            .HandleAsync(
+                onSuccess: vm =>
+                {
+                    _allPlays = vm.AllPlays;
+                    _activeMode = NormalizeMode(Mode);
+                    _dashboard = vm.Dashboard;
 
-        _allPlays = plays;
-        _activeMode = NormalizeMode(Mode);
+                    PlaybookPlay? initialTarget = null;
+                    if (loadDue)
+                    {
+                        _isDueReviewSession = true;
+                        if (vm.DueReviewSlugs.Count > 0)
+                        {
+                            _dueQueue = new Queue<string>(vm.DueReviewSlugs);
+                            initialTarget = DequeueNextDuePlay();
+                        }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(PlaySlug))
+                    {
+                        initialTarget = _allPlays.FirstOrDefault(p =>
+                            string.Equals(p.Slug, PlaySlug, StringComparison.OrdinalIgnoreCase));
+                    }
 
-        if (_currentUserId is > 0)
-        {
-            var dashRes = await QuizProgressService.GetDashboardAsync(_currentUserId);
-            if (dashRes.TryGetValue(out var dash))
-            {
-                _dashboard = dash;
-            }
-        }
-
-        PlaybookPlay? initialTarget = null;
-        if (string.Equals(ReviewMode, "due", StringComparison.OrdinalIgnoreCase) && _currentUserId is > 0)
-        {
-            _isDueReviewSession = true;
-            var dueResult = await QuizProgressService.GetDueReviewSlugsAsync(_currentUserId);
-            if (dueResult.TryGetValue(out var dueSlugs) && dueSlugs.Count > 0)
-            {
-                _dueQueue = new Queue<string>(dueSlugs);
-                initialTarget = DequeueNextDuePlay();
-            }
-        }
-        else if (!string.IsNullOrWhiteSpace(PlaySlug))
-        {
-            initialTarget = _allPlays.FirstOrDefault(p =>
-                string.Equals(p.Slug, PlaySlug, StringComparison.OrdinalIgnoreCase));
-        }
-
-        LoadQuestion(initialTarget);
+                    LoadQuestion(initialTarget);
+                },
+                onFailure: err => _errorMessage = err.Description);
     }
 
     protected override void OnParametersSet()
@@ -404,25 +392,16 @@ else
         if (_currentUserId is > 0)
         {
             var elapsedMs = (int)Math.Clamp((DateTime.UtcNow - _questionStartedUtc).TotalMilliseconds, 0, 600_000);
-            var recordResult = await QuizProgressService.RecordAttemptAsync(
-                userId: _currentUserId,
-                playSlug: _currentQuestion.Play.Slug,
-                quizMode: _currentQuestion.Mode,
-                isCorrect: _isCorrect,
-                selectedAnswer: value,
-                correctAnswer: _currentQuestion.CorrectValue,
-                responseTimeMs: elapsedMs);
-
-            if (recordResult.TryGetValue(out var mastery))
-            {
-                _lastMastery = mastery;
-            }
-
-            var dashRes = await QuizProgressService.GetDashboardAsync(_currentUserId);
-            if (dashRes.TryGetValue(out var dash))
-            {
-                _dashboard = dash;
-            }
+            await Mediator.Send(new RecordQuizAttemptCommand(
+                    _currentUserId, _currentQuestion.Play.Slug, _currentQuestion.Mode,
+                    _isCorrect, value, _currentQuestion.CorrectValue, elapsedMs))
+                .HandleAsync(
+                    onSuccess: vm =>
+                    {
+                        _lastMastery = vm.Mastery;
+                        _dashboard = vm.Dashboard;
+                    },
+                    onFailure: err => _errorMessage = err.Description);
         }
     }
 
