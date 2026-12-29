@@ -92,6 +92,15 @@
                         }
                     </div>
                 }
+
+                @if (ModelAccuracy is { GradedCount: > 0 } acc)
+                {
+                    var losses = acc.GradedCount - acc.CorrectCount;
+                    <div class="autopsy-ledger-foot">
+                        <span>Season model record: <strong>@acc.CorrectCount-@losses</strong> (@($"{acc.AccuracyPct:0.1}%") across @acc.GradedCount graded games)</span>
+                        <a class="cb-inline-link" href="/dna-evolution">Audit full ledger →</a>
+                    </div>
+                }
             </CbCardBody>
         </CbCard>
     </div>
@@ -99,4 +108,5 @@
 
 @code {
     [Parameter] public PostGameAutopsyDto? Autopsy { get; set; }
+    [Parameter] public SeasonModelAccuracyDto? ModelAccuracy { get; set; }
 }

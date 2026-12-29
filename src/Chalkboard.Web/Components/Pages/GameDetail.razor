@@ -55,14 +55,6 @@
             <CbBadge Variant="@(HeroIsCompleted ? CbVariant.Success : HeroIsLive ? CbVariant.Danger : CbVariant.Info)">
                 @(HeroIsCompleted ? "Game Recap" : HeroIsLive ? "Live Game" : "Game Preview")
             </CbBadge>
-            @if (_detail?.ModelAccuracy is { GradedCount: > 0 } acc)
-            {
-                <a class="gdetail-model-pill"
-                   href="/dna-evolution"
-                   title="@($"Weakside {_activeSport.DisplayName()} model track record for {acc.Season}: {acc.CorrectCount}/{acc.GradedCount} correct ({acc.UpsetCount} upsets). Click to audit every frozen prediction.")">
-                    Model: <strong>@($"{acc.AccuracyPct:0.0}%")</strong> (@acc.GradedCount games) · Audit →
-                </a>
-            }
             <CbSourceInfo Source="@(_activeSport == SportKind.Nhl ? "NHL Public & Stats APIs · ESPN · Official NHL YouTube" : "ESPN · Official NBA YouTube")"
                           Note="Box scores, play-by-play, injury statuses, and highlight links."
                           SectionId="@(_activeSport == SportKind.Nhl ? "nhl-games" : "nba-games")"
@@ -235,7 +227,7 @@ else if (HasHeroData)
             {
                 @if (_detail?.Autopsy is not null)
                 {
-                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" />
+                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" ModelAccuracy="_detail.ModelAccuracy" />
                 }
 
                 @if (_nbaOverview?.GameDna is not null)
@@ -478,7 +470,7 @@ else if (HasHeroData)
             }
             else if (_activeTab == "predna" && _detail?.Clash is not null)
             {
-                <TeamDnaClashPanel Clash="_detail.Clash" />
+                <TeamDnaClashPanel Clash="_detail.Clash" ModelAccuracy="_detail.ModelAccuracy" />
             }
         </div>
     }
@@ -663,7 +655,7 @@ else if (HasHeroData)
             {
                 @if (_detail?.Clash is not null)
                 {
-                    <TeamDnaClashPanel Clash="_detail.Clash" />
+                    <TeamDnaClashPanel Clash="_detail.Clash" ModelAccuracy="_detail.ModelAccuracy" />
                 }
 
                 var activeBlueprint = _nbaUpcomingPreview?.Blueprint ?? _nbaBlueprint;
@@ -722,7 +714,7 @@ else if (HasHeroData)
             {
                 @if (_detail?.Autopsy is not null)
                 {
-                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" />
+                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" ModelAccuracy="_detail.ModelAccuracy" />
                 }
 
                 @if (_nhlOverview?.GameDna is not null)
@@ -900,7 +892,7 @@ else if (HasHeroData)
             }
             else if (_activeTab == "predna" && _detail?.Clash is not null)
             {
-                <TeamDnaClashPanel Clash="_detail.Clash" />
+                <TeamDnaClashPanel Clash="_detail.Clash" ModelAccuracy="_detail.ModelAccuracy" />
             }
         </div>
     }
@@ -1022,7 +1014,7 @@ else if (HasHeroData)
             {
                 @if (_detail?.Clash is not null)
                 {
-                    <TeamDnaClashPanel Clash="_detail.Clash" />
+                    <TeamDnaClashPanel Clash="_detail.Clash" ModelAccuracy="_detail.ModelAccuracy" />
                 }
                 @if (_nhlUpcomingPreview?.Blueprint is not null)
                 {

@@ -24,7 +24,7 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
 
     public byte[] GetOrRenderPng(string cacheKey, Func<string> svgFactory)
     {
-        var versionedKey = $"v3:{cacheKey}";
+        var versionedKey = $"v4:{cacheKey}";
         if (cache.TryGetValue<byte[]>(versionedKey, out var cached) && cached is not null)
             return cached;
 

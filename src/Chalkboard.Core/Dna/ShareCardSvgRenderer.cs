@@ -316,13 +316,6 @@ public static class ShareCardSvgRenderer
         sb.Append($"""<text x="44" y="46" font-family="{FontMono}" font-size="14" font-weight="700" fill="#38bdf8">{Esc(sportLabel)}</text>""");
         sb.Append($"""<text x="44" y="70" font-family="{FontSans}" font-size="14" fill="#94a3b8">{Esc(dateLabel)}</text>""");
 
-        if (modelAccuracy is { GradedCount: > 0 })
-        {
-            var accText = $"MODEL: {modelAccuracy.AccuracyPct:0.0}% ({modelAccuracy.GradedCount} GAMES)";
-            sb.Append("""<rect x="690" y="26" width="276" height="34" rx="17" fill="#111827" stroke="#334155" stroke-width="1" />""");
-            sb.Append($"""<text x="828" y="48" text-anchor="middle" font-family="{FontMono}" font-size="12" font-weight="700" fill="#e2e8f0">{Esc(accText)}</text>""");
-        }
-
         sb.Append($"""<rect x="980" y="26" width="180" height="34" rx="17" fill="{badgeBg}" />""");
         sb.Append($"""<text x="1070" y="48" text-anchor="middle" font-family="{FontMono}" font-size="12" font-weight="700" fill="{badgeFg}">{Esc(Trunc(badgeText, 20))}</text>""");
     }
