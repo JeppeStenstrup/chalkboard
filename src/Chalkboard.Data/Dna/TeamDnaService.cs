@@ -857,7 +857,7 @@ public sealed class TeamDnaService(
         PostGameAutopsyDto? autopsy = null;
         if (isCompleted && game?.AwayScore is not null && game.HomeScore is not null)
         {
-            autopsy = await BuildAndGradeNbaAutopsyAsync(dbContext, gameId, gameDate, awayAbbr, homeAbbr, game.AwayScore.Value, game.HomeScore.Value, clash, cancellationToken);
+            autopsy = await BuildAndGradeNbaAutopsyAsync(dbContext, gameId, gameDate, awayAbbr, homeAbbr, game.AwayScore.Value, game.HomeScore.Value, awayRaw, homeRaw, clash, cancellationToken);
         }
 
         var confRanks = ComputeNbaConferenceRanks(rawInputs.Values);
@@ -920,7 +920,7 @@ public sealed class TeamDnaService(
         PostGameAutopsyDto? autopsy = null;
         if (isCompleted && awayScore.HasValue && homeScore.HasValue)
         {
-            autopsy = await BuildAndGradeNbaAutopsyAsync(dbContext, gameId, gameDate, awayAbbr, homeAbbr, awayScore.Value, homeScore.Value, clash, cancellationToken);
+            autopsy = await BuildAndGradeNbaAutopsyAsync(dbContext, gameId, gameDate, awayAbbr, homeAbbr, awayScore.Value, homeScore.Value, awayRaw, homeRaw, clash, cancellationToken);
         }
 
         var confRanks = ComputeNbaConferenceRanks(rawInputs.Values);
@@ -1153,7 +1153,8 @@ public sealed class TeamDnaService(
     private async Task<PostGameAutopsyDto> BuildAndGradeNbaAutopsyAsync(
         ChalkboardDbContext dbContext,
         string gameId, string gameDate, string awayAbbr, string homeAbbr,
-        int awayScore, int homeScore, MatchupDnaClashDto fallbackClash,
+        int awayScore, int homeScore, NbaTeamDnaRawInput awayRaw, NbaTeamDnaRawInput homeRaw,
+        MatchupDnaClashDto fallbackClash,
         CancellationToken cancellationToken)
     {
         var snap = await dbContext.GamePredictionSnapshots
@@ -1205,6 +1206,19 @@ public sealed class TeamDnaService(
             AwayTov: awayLogs.Count > 0 ? awayLogs.Sum(x => x.Tov) : null,
             HomeTov: homeLogs.Count > 0 ? homeLogs.Sum(x => x.Tov) : null);
 
+        static string FormatExpectedTov(NbaTeamDnaRawInput team, NbaTeamDnaRawInput opp)
+        {
+            var ownTov = team.TovPct > 0 && team.Pace > 0 ? (team.TovPct / 100.0) * team.Pace : 0.0;
+            var oppForced = opp.OppTovPerGame > 0 ? opp.OppTovPerGame : 0.0;
+            if (ownTov > 0 && oppForced > 0)
+                return $"{(ownTov + oppForced) / 2.0:0.1}";
+            if (ownTov > 0)
+                return $"{ownTov:0.1}";
+            if (oppForced > 0)
+                return $"{oppForced:0.1}";
+            return "—";
+        }
+
         var comparisons = new List<TeamDnaAxisComparisonDto>();
         if (actual.AwayFg3Pct.HasValue && actual.HomeFg3Pct.HasValue)
         {
@@ -1215,13 +1229,24 @@ public sealed class TeamDnaService(
         }
         if (actual.AwayEfgPct.HasValue && actual.HomeEfgPct.HasValue)
         {
-            comparisons.Add(new("eFG%", "—", $"{actual.AwayEfgPct:0.0}%", "—", $"{actual.HomeEfgPct:0.0}%",
+            var awayExpEfg = awayRaw.EfgPct > 0 ? $"{awayRaw.EfgPct:0.1}%" : "—";
+            var homeExpEfg = homeRaw.EfgPct > 0 ? $"{homeRaw.EfgPct:0.1}%" : "—";
+            comparisons.Add(new("eFG%", awayExpEfg, $"{actual.AwayEfgPct:0.0}%", homeExpEfg, $"{actual.HomeEfgPct:0.0}%",
                 actual.HomeEfgPct >= actual.AwayEfgPct ? $"{homeAbbr} edge" : $"{awayAbbr} edge"));
         }
         if (actual.AwayTov.HasValue && actual.HomeTov.HasValue)
         {
-            comparisons.Add(new("Turnovers", "—", $"{actual.AwayTov:0}", "—", $"{actual.HomeTov:0}",
+            var awayExpTov = FormatExpectedTov(awayRaw, homeRaw);
+            var homeExpTov = FormatExpectedTov(homeRaw, awayRaw);
+            comparisons.Add(new("Turnovers", awayExpTov, $"{actual.AwayTov:0}", homeExpTov, $"{actual.HomeTov:0}",
                 actual.HomeTov <= actual.AwayTov ? $"{homeAbbr} cleaner" : $"{awayAbbr} cleaner"));
+        }
+        if (actual.AwayFg3aRatePct.HasValue && actual.HomeFg3aRatePct.HasValue)
+        {
+            var awayExp3a = fallbackClash.AwayDna.Axes.FirstOrDefault(a => a.Key == "three_vol")?.FormattedActive ?? "—";
+            var homeExp3a = fallbackClash.HomeDna.Axes.FirstOrDefault(a => a.Key == "three_vol")?.FormattedActive ?? "—";
+            comparisons.Add(new("3PA Rate", awayExp3a, $"{actual.AwayFg3aRatePct:0.0}%", homeExp3a, $"{actual.HomeFg3aRatePct:0.0}%",
+                actual.HomeFg3aRatePct >= actual.AwayFg3aRatePct ? $"{homeAbbr} volume" : $"{awayAbbr} volume"));
         }
 
         var autopsy = TeamDnaEngine.BuildAutopsy(
@@ -1648,6 +1673,15 @@ public sealed class TeamDnaService(
             HomeSavePct: homeSv);
 
         var comparisons = new List<TeamDnaAxisComparisonDto>();
+        if (g.AwayScore.HasValue && g.HomeScore.HasValue)
+        {
+            comparisons.Add(new("Goals",
+                fallbackClash.AwayDna.Axes.FirstOrDefault(a => a.Key == "goal_gen")?.FormattedActive ?? "—",
+                g.AwayScore.Value.ToString(),
+                fallbackClash.HomeDna.Axes.FirstOrDefault(a => a.Key == "goal_gen")?.FormattedActive ?? "—",
+                g.HomeScore.Value.ToString(),
+                g.HomeScore >= g.AwayScore ? $"{g.HomeTeamAbbreviation} edge" : $"{g.AwayTeamAbbreviation} edge"));
+        }
         if (awaySog.HasValue && homeSog.HasValue)
         {
             comparisons.Add(new("Shots on Goal",
