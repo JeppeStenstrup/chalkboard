@@ -13,6 +13,7 @@ public static class ShareCardSvgRenderer
 {
     public const int Width = 1200;
     public const int Height = 630;
+    public const int RenderVersion = 8;
     private const string FontSans = "DejaVu Sans, sans-serif";
     private const string FontMono = "DejaVu Sans Mono, monospace";
 
@@ -165,7 +166,7 @@ public static class ShareCardSvgRenderer
             sb,
             sportLabel: $"{data.Sport.DisplayName()} · PRE-GAME BLUEPRINT",
             dateLabel: $"{data.GameDate} · {data.Season}",
-            badgeText: $"{pred.VolatilityLabel.ToUpperInvariant()} VOLATILITY",
+            badgeText: pred.VolatilityLabel.ToUpperInvariant(),
             badgeBg: "#1e3a8a",
             badgeFg: "#bfdbfe",
             modelAccuracy: data.ModelAccuracy);
@@ -211,13 +212,28 @@ public static class ShareCardSvgRenderer
             {
                 var c = clashes[i];
                 var y = 302 + i * 80;
-                var detailLines = WrapLines(c.Detail, maxCharsPerLine: 68, maxLines: 2);
                 sb.Append($"""<rect x="58" y="{y}" width="510" height="74" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
                 sb.Append($"""<text x="72" y="{y + 21}" font-family="{FontSans}" font-size="13.5" font-weight="700" fill="#f8fafc">{Esc(Trunc(c.Title, 48))}</text>""");
                 sb.Append($"""<text x="554" y="{y + 21}" text-anchor="end" font-family="{FontMono}" font-size="11.5" font-weight="700" fill="#38bdf8">EDGE: {Esc(c.AdvantageTeam)}</text>""");
-                for (int li = 0; li < detailLines.Count; li++)
+
+                if (!string.IsNullOrWhiteSpace(c.AwayStatBacking) || !string.IsNullOrWhiteSpace(c.HomeStatBacking))
                 {
-                    sb.Append($"""<text x="72" y="{y + 42 + li * 17}" font-family="{FontSans}" font-size="11.5" fill="#94a3b8">{Esc(detailLines[li])}</text>""");
+                    if (!string.IsNullOrWhiteSpace(c.AwayStatBacking))
+                    {
+                        sb.Append($"""<text x="72" y="{y + 42}" font-family="{FontMono}" font-size="11" fill="#cbd5e1">{Esc(Trunc(c.AwayStatBacking, 74))}</text>""");
+                    }
+                    if (!string.IsNullOrWhiteSpace(c.HomeStatBacking))
+                    {
+                        sb.Append($"""<text x="72" y="{y + 59}" font-family="{FontMono}" font-size="11" fill="#94a3b8">{Esc(Trunc(c.HomeStatBacking, 74))}</text>""");
+                    }
+                }
+                else
+                {
+                    var detailLines = WrapLines(c.Detail, maxCharsPerLine: 68, maxLines: 2);
+                    for (int li = 0; li < detailLines.Count; li++)
+                    {
+                        sb.Append($"""<text x="72" y="{y + 42 + li * 17}" font-family="{FontSans}" font-size="11.5" fill="#94a3b8">{Esc(detailLines[li])}</text>""");
+                    }
                 }
             }
         }
@@ -320,8 +336,13 @@ public static class ShareCardSvgRenderer
         sb.Append($"""<text x="44" y="46" font-family="{FontMono}" font-size="14" font-weight="700" fill="#38bdf8">{Esc(sportLabel)}</text>""");
         sb.Append($"""<text x="44" y="70" font-family="{FontSans}" font-size="14" fill="#94a3b8">{Esc(dateLabel)}</text>""");
 
-        sb.Append($"""<rect x="980" y="26" width="180" height="34" rx="17" fill="{badgeBg}" />""");
-        sb.Append($"""<text x="1070" y="48" text-anchor="middle" font-family="{FontMono}" font-size="12" font-weight="700" fill="{badgeFg}">{Esc(Trunc(badgeText, 20))}</text>""");
+        var cleanBadge = Trunc(badgeText, 32);
+        var pillW = Math.Clamp(cleanBadge.Length * 9 + 40, 130, 320);
+        var pillX = 1160 - pillW;
+        var pillCenterX = pillX + pillW / 2;
+
+        sb.Append($"""<rect x="{pillX}" y="26" width="{pillW}" height="34" rx="17" fill="{badgeBg}" />""");
+        sb.Append($"""<text x="{pillCenterX}" y="48" text-anchor="middle" font-family="{FontMono}" font-size="12" font-weight="700" fill="{badgeFg}">{Esc(cleanBadge)}</text>""");
     }
 
     private static void AppendTeamBadge(StringBuilder sb, int x, int y, string abbr, TeamColorPalette palette)

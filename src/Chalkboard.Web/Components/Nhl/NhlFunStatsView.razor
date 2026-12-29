@@ -1,4 +1,5 @@
 @using Chalkboard.Application.Features.Nhl.FunStats
+@using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data
@@ -206,9 +207,9 @@ else if (_report is not null)
 
     private static readonly IReadOnlyList<ShareCardPreviewModal.ShareCardPreviewOption> NhlFunStatCardOptions =
     [
-        new("oddities", "Game Oddities", "/api/cards/nhl/fun-stat/oddities.png", "/api/cards/nhl/fun-stat/oddities.png?download=true", "/api/cards/nhl/fun-stat/oddities.svg?download=true"),
-        new("clubs", "Season Clubs", "/api/cards/nhl/fun-stat/clubs.png", "/api/cards/nhl/fun-stat/clubs.png?download=true", "/api/cards/nhl/fun-stat/clubs.svg?download=true"),
-        new("streaks", "Streaks & Trends", "/api/cards/nhl/fun-stat/streaks.png", "/api/cards/nhl/fun-stat/streaks.png?download=true", "/api/cards/nhl/fun-stat/streaks.svg?download=true")
+        new("oddities", "Game Oddities", $"/api/cards/nhl/fun-stat/oddities.png?v={ShareCardSvgRenderer.RenderVersion}", $"/api/cards/nhl/fun-stat/oddities.png?download=true&v={ShareCardSvgRenderer.RenderVersion}", $"/api/cards/nhl/fun-stat/oddities.svg?download=true&v={ShareCardSvgRenderer.RenderVersion}"),
+        new("clubs", "Season Clubs", $"/api/cards/nhl/fun-stat/clubs.png?v={ShareCardSvgRenderer.RenderVersion}", $"/api/cards/nhl/fun-stat/clubs.png?download=true&v={ShareCardSvgRenderer.RenderVersion}", $"/api/cards/nhl/fun-stat/clubs.svg?download=true&v={ShareCardSvgRenderer.RenderVersion}"),
+        new("streaks", "Streaks & Trends", $"/api/cards/nhl/fun-stat/streaks.png?v={ShareCardSvgRenderer.RenderVersion}", $"/api/cards/nhl/fun-stat/streaks.png?download=true&v={ShareCardSvgRenderer.RenderVersion}", $"/api/cards/nhl/fun-stat/streaks.svg?download=true&v={ShareCardSvgRenderer.RenderVersion}")
     ];
     [Parameter] public string? TabSlug { get; set; }
     [Parameter] public string? ScopeSlug { get; set; }

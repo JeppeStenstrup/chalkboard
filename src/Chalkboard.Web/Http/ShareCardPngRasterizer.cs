@@ -1,4 +1,5 @@
 using System.Text;
+using Chalkboard.Core.Dna;
 using Microsoft.Extensions.Caching.Memory;
 using SkiaSharp;
 using Svg.Skia;
@@ -24,7 +25,7 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
 
     public byte[] GetOrRenderPng(string cacheKey, Func<string> svgFactory)
     {
-        var versionedKey = $"v7:{cacheKey}";
+        var versionedKey = $"v{ShareCardSvgRenderer.RenderVersion}:{cacheKey}";
         if (cache.TryGetValue<byte[]>(versionedKey, out var cached) && cached is not null)
             return cached;
 

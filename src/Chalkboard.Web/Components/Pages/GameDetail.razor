@@ -1066,22 +1066,23 @@ else if (HasHeroData)
         get
         {
             var baseUrl = $"/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}";
+            var v = ShareCardSvgRenderer.RenderVersion;
             var list = new List<ShareCardPreviewModal.ShareCardPreviewOption>();
             if (HeroIsCompleted && _detail?.Autopsy is not null)
             {
                 list.Add(new(
                     "autopsy",
                     "Post-Game Autopsy",
-                    $"{baseUrl}/autopsy.png",
-                    $"{baseUrl}/autopsy.png?download=true",
-                    $"{baseUrl}/autopsy.svg?download=true"));
+                    $"{baseUrl}/autopsy.png?v={v}",
+                    $"{baseUrl}/autopsy.png?download=true&v={v}",
+                    $"{baseUrl}/autopsy.svg?download=true&v={v}"));
             }
             list.Add(new(
                 "preview",
                 "Pre-Game Blueprint",
-                $"{baseUrl}/preview.png",
-                $"{baseUrl}/preview.png?download=true",
-                $"{baseUrl}/preview.svg?download=true"));
+                $"{baseUrl}/preview.png?v={v}",
+                $"{baseUrl}/preview.png?download=true&v={v}",
+                $"{baseUrl}/preview.svg?download=true&v={v}"));
             return list;
         }
     }
