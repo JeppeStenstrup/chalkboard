@@ -85,11 +85,16 @@ public static class ShareCardSvgRenderer
             sb.Append($"""<text x="44" y="274" font-family="{FontSans}" font-size="14" fill="#cbd5e1">{Esc(Trunc(summary, 118))}</text>""");
         }
 
-        // Left panel: Graded Pre-Game Keys
+        // Left panel: Graded Pre-Game Keys (all 6 balanced across both teams)
+        var totalGraded = autopsy?.GradedKeys.Count ?? 0;
+        var keys = SelectBalancedGradedKeys(autopsy?.GradedKeys, data.AwayTeam, data.HomeTeam, maxTotal: 6);
         sb.Append("""<rect x="40" y="294" width="546" height="256" rx="12" fill="#111827" stroke="#1e293b" stroke-width="1.2" />""");
-        sb.Append($"""<text x="60" y="324" font-family="{FontMono}" font-size="13" font-weight="700" fill="#94a3b8">PRE-GAME KEYS REPORT CARD</text>""");
+        sb.Append($"""<text x="60" y="322" font-family="{FontMono}" font-size="13" font-weight="700" fill="#94a3b8">PRE-GAME KEYS REPORT CARD</text>""");
+        if (totalGraded > keys.Count)
+        {
+            sb.Append($"""<text x="568" y="322" text-anchor="end" font-family="{FontMono}" font-size="11" font-weight="700" fill="#64748b">{keys.Count} OF {totalGraded}</text>""");
+        }
 
-        var keys = autopsy?.GradedKeys.Take(3).ToList() ?? [];
         if (keys.Count == 0)
         {
             sb.Append($"""<text x="60" y="366" font-family="{FontSans}" font-size="14" fill="#64748b">No pre-game keys graded for this game.</text>""");
@@ -99,17 +104,21 @@ public static class ShareCardSvgRenderer
             for (int i = 0; i < keys.Count; i++)
             {
                 var gk = keys[i];
-                var y = 342 + i * 66;
+                var y = 335 + i * 35;
                 var isHeld = string.Equals(gk.Verdict, "Held", StringComparison.OrdinalIgnoreCase);
                 var isBroke = string.Equals(gk.Verdict, "Broke", StringComparison.OrdinalIgnoreCase);
                 var pillBg = isHeld ? "#065f46" : isBroke ? "#7f1d1d" : "#334155";
                 var pillFg = isHeld ? "#a7f3d0" : isBroke ? "#fecaca" : "#e2e8f0";
+                var teamColor = string.Equals(gk.Key.TeamAbbreviation, data.AwayTeam, StringComparison.OrdinalIgnoreCase)
+                    ? matchupColors.First
+                    : matchupColors.Second;
 
-                sb.Append($"""<rect x="58" y="{y}" width="510" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
-                sb.Append($"""<text x="72" y="{y + 22}" font-family="{FontSans}" font-size="14" font-weight="700" fill="#f8fafc">{Esc(Trunc($"{gk.Key.TeamAbbreviation} · {gk.Key.Title}", 44))}</text>""");
-                sb.Append($"""<text x="72" y="{y + 42}" font-family="{FontMono}" font-size="12" fill="#94a3b8">Target: {Esc(Trunc(gk.Key.TargetDescription, 22))}  |  Actual: {Esc(Trunc(gk.ActualDisplay, 18))}</text>""");
-                sb.Append($"""<rect x="492" y="{y + 14}" width="66" height="24" rx="12" fill="{pillBg}" />""");
-                sb.Append($"""<text x="525" y="{y + 30}" text-anchor="middle" font-family="{FontMono}" font-size="11" font-weight="700" fill="{pillFg}">{Esc(gk.Verdict.ToUpperInvariant())}</text>""");
+                sb.Append($"""<rect x="58" y="{y}" width="510" height="30" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
+                sb.Append($"""<text x="70" y="{y + 19}" font-family="{FontMono}" font-size="11" font-weight="700" fill="{teamColor}">{Esc(gk.Key.TeamAbbreviation)}</text>""");
+                sb.Append($"""<text x="106" y="{y + 19}" font-family="{FontSans}" font-size="12" font-weight="600" fill="#f8fafc">{Esc(Trunc(gk.Key.Title, 28))}</text>""");
+                sb.Append($"""<text x="494" y="{y + 19}" text-anchor="end" font-family="{FontMono}" font-size="11" fill="#94a3b8">{Esc(Trunc(gk.ActualDisplay, 14))}</text>""");
+                sb.Append($"""<rect x="504" y="{y + 5}" width="56" height="20" rx="10" fill="{pillBg}" />""");
+                sb.Append($"""<text x="532" y="{y + 19}" text-anchor="middle" font-family="{FontMono}" font-size="10" font-weight="700" fill="{pillFg}">{Esc(gk.Verdict.ToUpperInvariant())}</text>""");
             }
         }
 
@@ -209,11 +218,16 @@ public static class ShareCardSvgRenderer
             }
         }
 
-        // Right panel: Keys to Watch
+        // Right panel: Keys to Watch (all 6 balanced: 3 Away + 3 Home)
+        var totalKeys = data.Clash.AwayKeys.Count + data.Clash.HomeKeys.Count;
+        var combinedKeys = data.Clash.AwayKeys.Take(3).Concat(data.Clash.HomeKeys.Take(3)).Take(6).ToList();
         sb.Append("""<rect x="614" y="260" width="546" height="290" rx="12" fill="#111827" stroke="#1e293b" stroke-width="1.2" />""");
-        sb.Append($"""<text x="634" y="290" font-family="{FontMono}" font-size="13" font-weight="700" fill="#94a3b8">KEYS TO WATCH</text>""");
+        sb.Append($"""<text x="634" y="288" font-family="{FontMono}" font-size="13" font-weight="700" fill="#94a3b8">KEYS TO WATCH</text>""");
+        if (totalKeys > combinedKeys.Count)
+        {
+            sb.Append($"""<text x="1142" y="288" text-anchor="end" font-family="{FontMono}" font-size="11" font-weight="700" fill="#64748b">{combinedKeys.Count} OF {totalKeys}</text>""");
+        }
 
-        var combinedKeys = data.Clash.AwayKeys.Take(2).Concat(data.Clash.HomeKeys.Take(2)).Take(3).ToList();
         if (combinedKeys.Count == 0)
         {
             sb.Append($"""<text x="634" y="330" font-family="{FontSans}" font-size="14" fill="#64748b">Keys to watch will lock pre-game.</text>""");
@@ -223,10 +237,15 @@ public static class ShareCardSvgRenderer
             for (int i = 0; i < combinedKeys.Count; i++)
             {
                 var k = combinedKeys[i];
-                var y = 308 + i * 76;
-                sb.Append($"""<rect x="632" y="{y}" width="510" height="66" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
-                sb.Append($"""<text x="646" y="{y + 24}" font-family="{FontSans}" font-size="14" font-weight="700" fill="#f8fafc">{Esc(Trunc($"{k.TeamAbbreviation} · {k.Title}", 52))}</text>""");
-                sb.Append($"""<text x="646" y="{y + 46}" font-family="{FontMono}" font-size="12" fill="#94a3b8">Target: {Esc(Trunc(k.TargetDescription, 56))}</text>""");
+                var y = 302 + i * 40;
+                var teamColor = string.Equals(k.TeamAbbreviation, data.AwayTeam, StringComparison.OrdinalIgnoreCase)
+                    ? matchupColors.First
+                    : matchupColors.Second;
+
+                sb.Append($"""<rect x="632" y="{y}" width="510" height="34" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
+                sb.Append($"""<text x="644" y="{y + 21}" font-family="{FontMono}" font-size="11" font-weight="700" fill="{teamColor}">{Esc(k.TeamAbbreviation)}</text>""");
+                sb.Append($"""<text x="680" y="{y + 21}" font-family="{FontSans}" font-size="12" font-weight="600" fill="#f8fafc">{Esc(Trunc(k.Title, 28))}</text>""");
+                sb.Append($"""<text x="1130" y="{y + 21}" text-anchor="end" font-family="{FontMono}" font-size="11" fill="#94a3b8">{Esc(Trunc(k.TargetDescription, 22))}</text>""");
             }
         }
 
@@ -320,6 +339,39 @@ public static class ShareCardSvgRenderer
         sb.Append($"""<text x="44" y="602" font-family="{FontMono}" font-size="15" font-weight="700" fill="#f8fafc">{Esc(AppIdentity.Name.ToUpperInvariant())}</text>""");
         sb.Append($"""<text x="156" y="602" font-family="{FontSans}" font-size="13" fill="#94a3b8">No ads · No betting odds · Audited predictions</text>""");
         sb.Append($"""<text x="1156" y="602" text-anchor="end" font-family="{FontMono}" font-size="13" fill="#38bdf8">{Esc(Trunc(siteLabel, 56))}</text>""");
+    }
+
+    private static List<GradedKeyConditionDto> SelectBalancedGradedKeys(
+        IReadOnlyList<GradedKeyConditionDto>? gradedKeys,
+        string awayTeam,
+        string homeTeam,
+        int maxTotal)
+    {
+        if (gradedKeys is null || gradedKeys.Count == 0)
+            return [];
+
+        if (gradedKeys.Count <= maxTotal)
+            return gradedKeys.ToList();
+
+        var perTeam = maxTotal / 2;
+        var away = gradedKeys.Where(k => string.Equals(k.Key.TeamAbbreviation, awayTeam, StringComparison.OrdinalIgnoreCase)).Take(perTeam).ToList();
+        var home = gradedKeys.Where(k => string.Equals(k.Key.TeamAbbreviation, homeTeam, StringComparison.OrdinalIgnoreCase)).Take(perTeam).ToList();
+        var result = new List<GradedKeyConditionDto>(maxTotal);
+        result.AddRange(away);
+        result.AddRange(home);
+
+        if (result.Count < maxTotal)
+        {
+            foreach (var extra in gradedKeys)
+            {
+                if (result.Count >= maxTotal)
+                    break;
+                if (!result.Contains(extra))
+                    result.Add(extra);
+            }
+        }
+
+        return result;
     }
 
     private static string Esc(string? value) =>
