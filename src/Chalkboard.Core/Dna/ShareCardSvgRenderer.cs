@@ -115,8 +115,8 @@ public static class ShareCardSvgRenderer
 
                 sb.Append($"""<rect x="58" y="{y}" width="510" height="30" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
                 sb.Append($"""<text x="70" y="{y + 19}" font-family="{FontMono}" font-size="11" font-weight="700" fill="{teamColor}">{Esc(gk.Key.TeamAbbreviation)}</text>""");
-                sb.Append($"""<text x="106" y="{y + 19}" font-family="{FontSans}" font-size="12" font-weight="600" fill="#f8fafc">{Esc(Trunc(gk.Key.Title, 24))}</text>""");
-                sb.Append($"""<text x="494" y="{y + 19}" text-anchor="end" font-family="{FontMono}" font-size="11" fill="#94a3b8">{Esc(Trunc(FormatKeyComparison(gk), 18))}</text>""");
+                sb.Append($"""<text x="104" y="{y + 19}" font-family="{FontSans}" font-size="11.5" font-weight="600" fill="#f8fafc">{Esc(Trunc(gk.Key.Title, 36))}</text>""");
+                sb.Append($"""<text x="494" y="{y + 19}" text-anchor="end" font-family="{FontMono}" font-size="11" fill="#94a3b8">{Esc(Trunc(FormatKeyComparison(gk), 22))}</text>""");
                 sb.Append($"""<rect x="504" y="{y + 5}" width="56" height="20" rx="10" fill="{pillBg}" />""");
                 sb.Append($"""<text x="532" y="{y + 19}" text-anchor="middle" font-family="{FontMono}" font-size="10" font-weight="700" fill="{pillFg}">{Esc(gk.Verdict.ToUpperInvariant())}</text>""");
             }
@@ -210,11 +210,15 @@ public static class ShareCardSvgRenderer
             for (int i = 0; i < clashes.Count; i++)
             {
                 var c = clashes[i];
-                var y = 308 + i * 76;
-                sb.Append($"""<rect x="58" y="{y}" width="510" height="66" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
-                sb.Append($"""<text x="72" y="{y + 24}" font-family="{FontSans}" font-size="14" font-weight="700" fill="#f8fafc">{Esc(Trunc(c.Title, 44))}</text>""");
-                sb.Append($"""<text x="554" y="{y + 24}" text-anchor="end" font-family="{FontMono}" font-size="12" font-weight="700" fill="#38bdf8">EDGE: {Esc(c.AdvantageTeam)}</text>""");
-                sb.Append($"""<text x="72" y="{y + 46}" font-family="{FontSans}" font-size="12" fill="#94a3b8">{Esc(Trunc(c.Detail, 72))}</text>""");
+                var y = 302 + i * 80;
+                var detailLines = WrapLines(c.Detail, maxCharsPerLine: 68, maxLines: 2);
+                sb.Append($"""<rect x="58" y="{y}" width="510" height="74" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
+                sb.Append($"""<text x="72" y="{y + 21}" font-family="{FontSans}" font-size="13.5" font-weight="700" fill="#f8fafc">{Esc(Trunc(c.Title, 48))}</text>""");
+                sb.Append($"""<text x="554" y="{y + 21}" text-anchor="end" font-family="{FontMono}" font-size="11.5" font-weight="700" fill="#38bdf8">EDGE: {Esc(c.AdvantageTeam)}</text>""");
+                for (int li = 0; li < detailLines.Count; li++)
+                {
+                    sb.Append($"""<text x="72" y="{y + 42 + li * 17}" font-family="{FontSans}" font-size="11.5" fill="#94a3b8">{Esc(detailLines[li])}</text>""");
+                }
             }
         }
 
@@ -244,8 +248,8 @@ public static class ShareCardSvgRenderer
 
                 sb.Append($"""<rect x="632" y="{y}" width="510" height="34" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
                 sb.Append($"""<text x="644" y="{y + 21}" font-family="{FontMono}" font-size="11" font-weight="700" fill="{teamColor}">{Esc(k.TeamAbbreviation)}</text>""");
-                sb.Append($"""<text x="680" y="{y + 21}" font-family="{FontSans}" font-size="12" font-weight="600" fill="#f8fafc">{Esc(Trunc(k.Title, 28))}</text>""");
-                sb.Append($"""<text x="1130" y="{y + 21}" text-anchor="end" font-family="{FontMono}" font-size="11" fill="#94a3b8">{Esc(Trunc(k.TargetDescription, 22))}</text>""");
+                sb.Append($"""<text x="678" y="{y + 21}" font-family="{FontSans}" font-size="11.5" font-weight="600" fill="#f8fafc">{Esc(Trunc(k.Title, 34))}</text>""");
+                sb.Append($"""<text x="1130" y="{y + 21}" text-anchor="end" font-family="{FontMono}" font-size="11" fill="#94a3b8">{Esc(Trunc(k.TargetDescription, 26))}</text>""");
             }
         }
 
@@ -286,8 +290,8 @@ public static class ShareCardSvgRenderer
                 var y = 200 + i * 68;
                 sb.Append($"""<rect x="60" y="{y}" width="1080" height="58" rx="10" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
                 sb.Append($"""<text x="82" y="{y + 36}" font-family="{FontMono}" font-size="18" font-weight="700" fill="#38bdf8">{Esc(r.Rank)}</text>""");
-                sb.Append($"""<text x="132" y="{y + 27}" font-family="{FontSans}" font-size="17" font-weight="700" fill="#f8fafc">{Esc(Trunc(r.Title, 44))}</text>""");
-                sb.Append($"""<text x="132" y="{y + 47}" font-family="{FontSans}" font-size="13" fill="#94a3b8">{Esc(Trunc(r.Detail, 72))}</text>""");
+                sb.Append($"""<text x="132" y="{y + 27}" font-family="{FontSans}" font-size="17" font-weight="700" fill="#f8fafc">{Esc(Trunc(r.Title, 52))}</text>""");
+                sb.Append($"""<text x="132" y="{y + 47}" font-family="{FontSans}" font-size="13" fill="#94a3b8">{Esc(Trunc(r.Detail, 84))}</text>""");
                 sb.Append($"""<text x="1116" y="{y + 36}" text-anchor="end" font-family="{FontMono}" font-size="20" font-weight="700" fill="#f8fafc">{Esc(Trunc(r.Stat, 24))}</text>""");
             }
         }
@@ -399,6 +403,49 @@ public static class ShareCardSvgRenderer
                 if (!result.Contains(extra))
                     result.Add(extra);
             }
+        }
+
+        return result;
+    }
+
+    private static List<string> WrapLines(string? text, int maxCharsPerLine, int maxLines)
+    {
+        var result = new List<string>(maxLines);
+        if (string.IsNullOrWhiteSpace(text))
+            return result;
+
+        var clean = text.Trim().Replace('\n', ' ').Replace('\r', ' ');
+        var words = clean.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var current = new StringBuilder();
+
+        foreach (var word in words)
+        {
+            if (current.Length == 0)
+            {
+                current.Append(word);
+            }
+            else if (current.Length + 1 + word.Length <= maxCharsPerLine)
+            {
+                current.Append(' ').Append(word);
+            }
+            else
+            {
+                if (result.Count + 1 == maxLines)
+                {
+                    current.Append(' ').Append(word);
+                    result.Add(Trunc(current.ToString(), maxCharsPerLine));
+                    return result;
+                }
+
+                result.Add(current.ToString());
+                current.Clear();
+                current.Append(word);
+            }
+        }
+
+        if (current.Length > 0 && result.Count < maxLines)
+        {
+            result.Add(Trunc(current.ToString(), maxCharsPerLine));
         }
 
         return result;
