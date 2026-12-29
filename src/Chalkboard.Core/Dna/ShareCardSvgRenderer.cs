@@ -115,8 +115,8 @@ public static class ShareCardSvgRenderer
 
                 sb.Append($"""<rect x="58" y="{y}" width="510" height="30" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1" />""");
                 sb.Append($"""<text x="70" y="{y + 19}" font-family="{FontMono}" font-size="11" font-weight="700" fill="{teamColor}">{Esc(gk.Key.TeamAbbreviation)}</text>""");
-                sb.Append($"""<text x="106" y="{y + 19}" font-family="{FontSans}" font-size="12" font-weight="600" fill="#f8fafc">{Esc(Trunc(gk.Key.Title, 28))}</text>""");
-                sb.Append($"""<text x="494" y="{y + 19}" text-anchor="end" font-family="{FontMono}" font-size="11" fill="#94a3b8">{Esc(Trunc(gk.ActualDisplay, 14))}</text>""");
+                sb.Append($"""<text x="106" y="{y + 19}" font-family="{FontSans}" font-size="12" font-weight="600" fill="#f8fafc">{Esc(Trunc(gk.Key.Title, 24))}</text>""");
+                sb.Append($"""<text x="494" y="{y + 19}" text-anchor="end" font-family="{FontMono}" font-size="11" fill="#94a3b8">{Esc(Trunc(FormatKeyComparison(gk), 18))}</text>""");
                 sb.Append($"""<rect x="504" y="{y + 5}" width="56" height="20" rx="10" fill="{pillBg}" />""");
                 sb.Append($"""<text x="532" y="{y + 19}" text-anchor="middle" font-family="{FontMono}" font-size="10" font-weight="700" fill="{pillFg}">{Esc(gk.Verdict.ToUpperInvariant())}</text>""");
             }
@@ -339,6 +339,43 @@ public static class ShareCardSvgRenderer
         sb.Append($"""<text x="44" y="602" font-family="{FontMono}" font-size="15" font-weight="700" fill="#f8fafc">{Esc(AppIdentity.Name.ToUpperInvariant())}</text>""");
         sb.Append($"""<text x="156" y="602" font-family="{FontSans}" font-size="13" fill="#94a3b8">No ads · No betting odds · Audited predictions</text>""");
         sb.Append($"""<text x="1156" y="602" text-anchor="end" font-family="{FontMono}" font-size="13" fill="#38bdf8">{Esc(Trunc(siteLabel, 56))}</text>""");
+    }
+
+    private static string FormatKeyComparison(GradedKeyConditionDto gk)
+    {
+        if (!gk.ActualValue.HasValue)
+            return gk.ActualDisplay;
+
+        var targetDisplay = ExtractTargetValue(gk.Key.TargetDescription, gk.Key.TargetThreshold);
+        var actualDisplay = gk.ActualDisplay.Trim();
+        if (!targetDisplay.Contains('.') && actualDisplay.EndsWith(".0", StringComparison.Ordinal))
+        {
+            actualDisplay = actualDisplay[..^2];
+        }
+
+        var actual = gk.ActualValue.Value;
+        var target = gk.Key.TargetThreshold;
+        var op = gk.Key.GreaterOrEqual
+            ? (actual >= target ? "≥" : "<")
+            : (actual <= target ? "≤" : ">");
+
+        return $"{actualDisplay} {op} {targetDisplay}";
+    }
+
+    private static string ExtractTargetValue(string? targetDescription, double fallbackThreshold)
+    {
+        if (!string.IsNullOrWhiteSpace(targetDescription))
+        {
+            var idx = targetDescription.LastIndexOfAny(['≤', '≥', '<', '>']);
+            if (idx >= 0 && idx + 1 < targetDescription.Length)
+            {
+                var value = targetDescription[(idx + 1)..].Trim();
+                if (!string.IsNullOrWhiteSpace(value))
+                    return value;
+            }
+        }
+
+        return fallbackThreshold.ToString("0.#", CultureInfo.InvariantCulture);
     }
 
     private static List<GradedKeyConditionDto> SelectBalancedGradedKeys(

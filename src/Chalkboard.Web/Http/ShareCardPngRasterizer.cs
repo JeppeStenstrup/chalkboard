@@ -8,8 +8,9 @@ namespace Chalkboard.Web.Http;
 
 /// <summary>
 /// Rasterizes 1200x630 SVG share cards into PNG bytes using Svg.Skia + SkiaSharp,
-/// explicitly loading DejaVu Sans / DejaVu Sans Mono TTFs so SkiaSharp.NativeAssets.Linux.NoDependencies
-/// renders crisp sans-serif typography even without fontconfig.
+/// explicitly mapping DejaVu Sans / DejaVu Sans Mono TTFs (regular + bold) so
+/// SkiaSharp.NativeAssets.Linux.NoDependencies renders crisp sans-serif typography
+/// even without fontconfig.
 /// </summary>
 public sealed class ShareCardPngRasterizer(IMemoryCache cache)
 {
@@ -19,11 +20,11 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
         AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30)
     };
 
-    private static readonly Lazy<IReadOnlyList<ITypefaceProvider>> FontProviders = new(LoadFontProviders);
+    private static readonly Lazy<LoadedFontTypefaceProvider?> FontProvider = new(LoadedFontTypefaceProvider.TryCreate);
 
     public byte[] GetOrRenderPng(string cacheKey, Func<string> svgFactory)
     {
-        var versionedKey = $"v2:{cacheKey}";
+        var versionedKey = $"v3:{cacheKey}";
         if (cache.TryGetValue<byte[]>(versionedKey, out var cached) && cached is not null)
             return cached;
 
@@ -38,12 +39,9 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(svgXml));
         using var svg = new SKSvg();
 
-        if (svg.Settings.TypefaceProviders is not null && FontProviders.Value.Count > 0)
+        if (svg.Settings.TypefaceProviders is not null && FontProvider.Value is { } provider)
         {
-            for (int i = FontProviders.Value.Count - 1; i >= 0; i--)
-            {
-                svg.Settings.TypefaceProviders.Insert(0, FontProviders.Value[i]);
-            }
+            svg.Settings.TypefaceProviders.Insert(0, provider);
         }
 
         svg.Load(stream);
@@ -77,36 +75,77 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
         return encoded.ToArray();
     }
 
-    private static IReadOnlyList<ITypefaceProvider> LoadFontProviders()
+    private sealed class LoadedFontTypefaceProvider(
+        SKTypeface? sansRegular,
+        SKTypeface? sansBold,
+        SKTypeface? monoRegular,
+        SKTypeface? monoBold) : ITypefaceProvider
     {
-        var candidates = new[]
+        public static LoadedFontTypefaceProvider? TryCreate()
         {
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
-            "/usr/share/fonts/TTF/DejaVuSans.ttf",
-            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
-            "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
-        };
+            var sansReg = LoadFirst(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf");
+            var sansBld = LoadFirst(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf");
+            var monoReg = LoadFirst(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+                "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf");
+            var monoBld = LoadFirst(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+                "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf");
 
-        var providers = new List<ITypefaceProvider>();
-        foreach (var path in candidates)
-        {
-            if (!File.Exists(path))
-                continue;
+            if (sansReg is null && sansBld is null && monoReg is null && monoBld is null)
+                return null;
 
-            try
-            {
-                providers.Add(new CustomTypefaceProvider(path));
-            }
-            catch
-            {
-                // Ignore unreadable system font and fall back cleanly.
-            }
+            return new LoadedFontTypefaceProvider(sansReg, sansBld, monoReg, monoBld);
         }
 
-        return providers;
+        public SKTypeface? FromFamilyName(
+            string fontFamily,
+            SKFontStyleWeight fontWeight,
+            SKFontStyleWidth fontWidth,
+            SKFontStyleSlant fontSlant)
+        {
+            var isBold = (int)fontWeight >= (int)SKFontStyleWeight.SemiBold;
+            var isMono = !string.IsNullOrWhiteSpace(fontFamily)
+                && fontFamily.Contains("mono", StringComparison.OrdinalIgnoreCase);
+
+            if (isMono)
+            {
+                return isBold
+                    ? (monoBold ?? monoRegular ?? sansBold ?? sansRegular)
+                    : (monoRegular ?? sansRegular);
+            }
+
+            return isBold
+                ? (sansBold ?? sansRegular)
+                : (sansRegular ?? sansBold);
+        }
+
+        private static SKTypeface? LoadFirst(params string[] paths)
+        {
+            foreach (var path in paths)
+            {
+                if (!File.Exists(path))
+                    continue;
+                try
+                {
+                    var tf = SKTypeface.FromFile(path);
+                    if (tf is not null)
+                        return tf;
+                }
+                catch
+                {
+                    // Try next candidate path.
+                }
+            }
+            return null;
+        }
     }
 }
