@@ -69,12 +69,11 @@
                           Placement="bottom-right" />
             @if (_detail is not null && !string.IsNullOrWhiteSpace(GameId))
             {
-                <a class="ec-btn ec-btn-neutral ec-btn-sm"
-                   href="@CardDownloadUrl"
-                   download
-                   title="Download 1200x630 PNG share card for Reddit, Discord, or X">
-                    Share Card (PNG)
-                </a>
+                <CbButton Variant="CbVariant.Neutral"
+                          Size="CbSize.Sm"
+                          OnClick="@(() => _showShareModal = true)">
+                    Share Card
+                </CbButton>
                 <CbButton Variant="@(_showRedditExport ? CbVariant.Primary : CbVariant.Neutral)"
                           Size="CbSize.Sm"
                           OnClick="@ToggleRedditExport">
@@ -111,6 +110,14 @@
         </div>
         <textarea class="gdetail-reddit-textarea" readonly rows="10">@BuildRedditMarkdown()</textarea>
     </div>
+}
+
+@if (_detail is not null && !string.IsNullOrWhiteSpace(GameId))
+{
+    <ShareCardPreviewModal @bind-Open="_showShareModal"
+                           Title="@($"{HeroAwayTeam} @ {HeroHomeTeam} Share Card")"
+                           Subtitle="Preview the 1200×630 card before downloading PNG or SVG."
+                           Options="@GameShareCardOptions" />
 }
 
 @if (_loading)
@@ -1055,14 +1062,37 @@ else if (HasHeroData)
     private string? _error;
     private string? _lastTrackedGameId;
     private bool _showRedditExport;
+    private bool _showShareModal;
 
     private string SportSlug => _activeSport == SportKind.Nhl ? "nhl" : "nba";
 
-    private string CardDownloadUrl =>
-        $"/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}/card.png?download=1";
-
     private string RedditMarkdownDownloadUrl =>
-        $"/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}/reddit.md?download=1";
+        $"/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}/reddit.md?download=true";
+
+    private IReadOnlyList<ShareCardPreviewModal.ShareCardPreviewOption> GameShareCardOptions
+    {
+        get
+        {
+            var baseUrl = $"/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}";
+            var list = new List<ShareCardPreviewModal.ShareCardPreviewOption>();
+            if (HeroIsCompleted && _detail?.Autopsy is not null)
+            {
+                list.Add(new(
+                    "autopsy",
+                    "Post-Game Autopsy",
+                    $"{baseUrl}/autopsy.png",
+                    $"{baseUrl}/autopsy.png?download=true",
+                    $"{baseUrl}/autopsy.svg?download=true"));
+            }
+            list.Add(new(
+                "preview",
+                "Pre-Game Blueprint",
+                $"{baseUrl}/preview.png",
+                $"{baseUrl}/preview.png?download=true",
+                $"{baseUrl}/preview.svg?download=true"));
+            return list;
+        }
+    }
 
     private string OgImageUrl =>
         $"{Navigation.BaseUri.TrimEnd('/')}/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}/card.png";

@@ -1,0 +1,94 @@
+@namespace Chalkboard.Web.Components.Shared
+
+<CbModal Open="@Open"
+         OpenChanged="@OpenChanged"
+         Title="@Title"
+         Subtitle="@Subtitle"
+         Style="max-width: 900px;">
+    <ChildContent>
+        @if (Options.Count > 1)
+        {
+            <div class="cb-share-modal-tabs" role="tablist" aria-label="Share card variants">
+                @foreach (var opt in Options)
+                {
+                    var isSelected = string.Equals(opt.Key, ResolvedActiveKey, StringComparison.OrdinalIgnoreCase);
+                    <button type="button"
+                            role="tab"
+                            aria-selected="@isSelected"
+                            class="cb-share-modal-tab @(isSelected ? "is-active" : "")"
+                            @onclick="@(() => _selectedKey = opt.Key)">
+                        @opt.Label
+                    </button>
+                }
+            </div>
+        }
+
+        @if (ActiveOption is { } current)
+        {
+            <div class="cb-share-preview-frame">
+                <img src="@current.PreviewImageUrl"
+                     alt="@($"{Title} — {current.Label}")"
+                     class="cb-share-preview-img"
+                     width="1200"
+                     height="630" />
+            </div>
+            <div class="cb-share-preview-meta">
+                <span>1200 × 630 PNG · Ready for Reddit, Discord, X &amp; Bluesky</span>
+                <a class="cb-inline-link"
+                   href="@current.PreviewImageUrl"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    Open Full Image ↗
+                </a>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@CloseAsync">
+            Close
+        </CbButton>
+        @if (ActiveOption is { } current)
+        {
+            <a class="ec-btn ec-btn-neutral ec-btn-sm"
+               href="@current.SvgDownloadUrl"
+               download>
+                Download SVG
+            </a>
+            <a class="ec-btn ec-btn-primary ec-btn-sm"
+               href="@current.PngDownloadUrl"
+               download>
+                Download PNG
+            </a>
+        }
+    </Footer>
+</CbModal>
+
+@code {
+    public sealed record ShareCardPreviewOption(
+        string Key,
+        string Label,
+        string PreviewImageUrl,
+        string PngDownloadUrl,
+        string SvgDownloadUrl);
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "Share Card Preview";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public IReadOnlyList<ShareCardPreviewOption> Options { get; set; } = [];
+
+    private string? _selectedKey;
+
+    private string ResolvedActiveKey =>
+        !string.IsNullOrWhiteSpace(_selectedKey)
+        && Options.Any(o => string.Equals(o.Key, _selectedKey, StringComparison.OrdinalIgnoreCase))
+            ? _selectedKey
+            : Options.FirstOrDefault()?.Key ?? string.Empty;
+
+    private ShareCardPreviewOption? ActiveOption =>
+        Options.FirstOrDefault(o => string.Equals(o.Key, ResolvedActiveKey, StringComparison.OrdinalIgnoreCase))
+        ?? Options.FirstOrDefault();
+
+    private Task CloseAsync() =>
+        OpenChanged.HasDelegate ? OpenChanged.InvokeAsync(false) : Task.CompletedTask;
+}

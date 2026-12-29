@@ -55,9 +55,9 @@ else
             }
             @if (_report is not null)
             {
-                <a class="cb-export-link" href="/api/cards/nba/fun-stat/summary.png?download=1" download>
-                    Share Card (PNG)
-                </a>
+                <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => _showShareModal = true)">
+                    Share Card
+                </CbButton>
                 <a class="cb-export-link" href="@DigestDownloadUrl" download>
                     Download Digest (.md)
                 </a>
@@ -65,6 +65,14 @@ else
         </div>
     </Actions>
 </CbPageHeader>
+
+@if (_report is not null)
+{
+    <ShareCardPreviewModal @bind-Open="_showShareModal"
+                           Title="NBA Fun Stats Share Card"
+                           Subtitle="Preview a Fun Stats spotlight card before downloading PNG or SVG."
+                           Options="@NbaFunStatCardOptions" />
+}
 
 @if (_errorMessage is not null)
 {
@@ -351,6 +359,14 @@ else if (_report is not null)
 }
 
 @code {
+    private bool _showShareModal;
+
+    private static readonly IReadOnlyList<ShareCardPreviewModal.ShareCardPreviewOption> NbaFunStatCardOptions =
+    [
+        new("oddities", "Game Oddities", "/api/cards/nba/fun-stat/oddities.png", "/api/cards/nba/fun-stat/oddities.png?download=true", "/api/cards/nba/fun-stat/oddities.svg?download=true"),
+        new("clubs", "Season Clubs", "/api/cards/nba/fun-stat/clubs.png", "/api/cards/nba/fun-stat/clubs.png?download=true", "/api/cards/nba/fun-stat/clubs.svg?download=true"),
+        new("streaks", "Streaks & Trends", "/api/cards/nba/fun-stat/streaks.png", "/api/cards/nba/fun-stat/streaks.png?download=true", "/api/cards/nba/fun-stat/streaks.svg?download=true")
+    ];
     [Parameter] public string? TabSlug { get; set; }
     [Parameter] public string? ScopeSlug { get; set; }
 

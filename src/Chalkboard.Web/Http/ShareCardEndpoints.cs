@@ -17,28 +17,28 @@ public static class ShareCardEndpoints
 {
     public static IEndpointRouteBuilder MapShareCardEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/card.png", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, bool? download, CancellationToken ct) =>
-            HandleGameCardAsync(ctx, sport, gameId, mode: "auto", format: "png", download ?? false, flags, queue, rasterizer, mediator, ct));
+        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/card.png", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, string? download, CancellationToken ct) =>
+            HandleGameCardAsync(ctx, sport, gameId, mode: "auto", format: "png", IsTruthy(download), flags, queue, rasterizer, mediator, ct));
 
-        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/autopsy.png", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, bool? download, CancellationToken ct) =>
-            HandleGameCardAsync(ctx, sport, gameId, mode: "autopsy", format: "png", download ?? false, flags, queue, rasterizer, mediator, ct));
+        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/autopsy.png", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, string? download, CancellationToken ct) =>
+            HandleGameCardAsync(ctx, sport, gameId, mode: "autopsy", format: "png", IsTruthy(download), flags, queue, rasterizer, mediator, ct));
 
-        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/autopsy.svg", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, bool? download, CancellationToken ct) =>
-            HandleGameCardAsync(ctx, sport, gameId, mode: "autopsy", format: "svg", download ?? false, flags, queue, rasterizer, mediator, ct));
+        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/autopsy.svg", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, string? download, CancellationToken ct) =>
+            HandleGameCardAsync(ctx, sport, gameId, mode: "autopsy", format: "svg", IsTruthy(download), flags, queue, rasterizer, mediator, ct));
 
-        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/preview.png", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, bool? download, CancellationToken ct) =>
-            HandleGameCardAsync(ctx, sport, gameId, mode: "preview", format: "png", download ?? false, flags, queue, rasterizer, mediator, ct));
+        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/preview.png", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, string? download, CancellationToken ct) =>
+            HandleGameCardAsync(ctx, sport, gameId, mode: "preview", format: "png", IsTruthy(download), flags, queue, rasterizer, mediator, ct));
 
-        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/preview.svg", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, bool? download, CancellationToken ct) =>
-            HandleGameCardAsync(ctx, sport, gameId, mode: "preview", format: "svg", download ?? false, flags, queue, rasterizer, mediator, ct));
+        endpoints.MapGet("/api/cards/{sport}/game/{gameId}/preview.svg", (HttpContext ctx, string sport, string gameId, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, string? download, CancellationToken ct) =>
+            HandleGameCardAsync(ctx, sport, gameId, mode: "preview", format: "svg", IsTruthy(download), flags, queue, rasterizer, mediator, ct));
 
         endpoints.MapGet("/api/cards/{sport}/game/{gameId}/reddit.md", HandleGameRedditMarkdownAsync);
 
-        endpoints.MapGet("/api/cards/{sport}/fun-stat/{category}.png", (HttpContext ctx, string sport, string category, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, bool? download, CancellationToken ct) =>
-            HandleFunStatCardAsync(ctx, sport, category, format: "png", download ?? false, flags, queue, rasterizer, mediator, ct));
+        endpoints.MapGet("/api/cards/{sport}/fun-stat/{category}.png", (HttpContext ctx, string sport, string category, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, string? download, CancellationToken ct) =>
+            HandleFunStatCardAsync(ctx, sport, category, format: "png", IsTruthy(download), flags, queue, rasterizer, mediator, ct));
 
-        endpoints.MapGet("/api/cards/{sport}/fun-stat/{category}.svg", (HttpContext ctx, string sport, string category, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, bool? download, CancellationToken ct) =>
-            HandleFunStatCardAsync(ctx, sport, category, format: "svg", download ?? false, flags, queue, rasterizer, mediator, ct));
+        endpoints.MapGet("/api/cards/{sport}/fun-stat/{category}.svg", (HttpContext ctx, string sport, string category, FeatureFlagCache flags, UsageEventQueue queue, ShareCardPngRasterizer rasterizer, IMediator mediator, string? download, CancellationToken ct) =>
+            HandleFunStatCardAsync(ctx, sport, category, format: "svg", IsTruthy(download), flags, queue, rasterizer, mediator, ct));
 
         return endpoints;
     }
@@ -118,7 +118,7 @@ public static class ShareCardEndpoints
         FeatureFlagCache flags,
         UsageEventQueue queue,
         IMediator mediator,
-        bool? download,
+        string? download,
         CancellationToken ct)
     {
         var sportKind = ParseSport(sport);
@@ -157,7 +157,7 @@ public static class ShareCardEndpoints
         TrackCardAction(ctx, queue, UsageEventTypes.RedditCopy, sportKind, "/api/cards", gameId, $"{d.AwayTeam} @ {d.HomeTeam}");
 
         var bytes = Encoding.UTF8.GetBytes(markdown);
-        if (download == true)
+        if (IsTruthy(download))
         {
             var fileName = $"weakside-{sportKind.DisplayName().ToLowerInvariant()}-{d.AwayTeam.ToLowerInvariant()}-at-{d.HomeTeam.ToLowerInvariant()}-reddit.md";
             return Results.File(bytes, "text/markdown; charset=utf-8", fileName);
@@ -272,6 +272,12 @@ public static class ShareCardEndpoints
 
     private static SportKind ParseSport(string? sport) =>
         string.Equals(sport, "nhl", StringComparison.OrdinalIgnoreCase) ? SportKind.Nhl : SportKind.Nba;
+
+    private static bool IsTruthy(string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && (string.Equals(value.Trim(), "1", StringComparison.Ordinal)
+            || string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value.Trim(), "yes", StringComparison.OrdinalIgnoreCase));
 
     private static void TrackCardAction(
         HttpContext ctx,

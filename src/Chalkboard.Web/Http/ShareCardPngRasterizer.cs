@@ -58,7 +58,8 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
 
         canvas.Flush();
         using var image = surface.Snapshot();
-        using var encoded = image.Encode(SKEncodedImageFormat.Png, 95);
+        using var encoded = image.Encode(SKEncodedImageFormat.Png, 95)
+            ?? throw new InvalidOperationException("Failed to encode share card PNG.");
         return encoded.ToArray();
     }
 }
