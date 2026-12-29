@@ -28,10 +28,10 @@ public static class RedditMarkdownFormatter
             var fav = autopsy.PreGamePrediction.FavoredTeamAbbreviation;
             var favPct = Math.Max(autopsy.PreGamePrediction.HomeWinProbabilityPct, autopsy.PreGamePrediction.AwayWinProbabilityPct);
             var margin = Math.Abs(autopsy.PreGamePrediction.ProjectedHomeMargin);
-            sb.AppendLine($"- **Frozen Pre-Game Pick:** {fav} ({favPct.ToString("0.0", CultureInfo.InvariantCulture)}%, by {margin.ToString("0.1", CultureInfo.InvariantCulture)} {autopsy.PreGamePrediction.MarginUnit})");
+            sb.AppendLine($"- **Frozen Pre-Game Pick:** {fav} ({favPct.ToString("0.0", CultureInfo.InvariantCulture)}%, by {margin.ToString("0.0", CultureInfo.InvariantCulture)} {autopsy.PreGamePrediction.MarginUnit})");
             if (data.ModelAccuracy is { GradedCount: > 0 } acc)
             {
-                sb.AppendLine($"- **Season Model Track Record:** {acc.AccuracyPct.ToString("0.1", CultureInfo.InvariantCulture)}% ({acc.CorrectCount}/{acc.GradedCount} graded games)");
+                sb.AppendLine($"- **Season Model Track Record:** {acc.AccuracyPct.ToString("0.0", CultureInfo.InvariantCulture)}% ({acc.CorrectCount}/{acc.GradedCount} graded games)");
             }
             sb.AppendLine();
 
@@ -62,10 +62,10 @@ public static class RedditMarkdownFormatter
             var pred = data.Clash.Prediction;
             sb.AppendLine($"### {data.Sport.DisplayName()} Pre-Game Blueprint: {data.AwayTeam} ({data.AwayRecord}) @ {data.HomeTeam} ({data.HomeRecord})");
             sb.AppendLine();
-            sb.AppendLine($"- **Weakside Projection:** **{pred.FavoredTeamAbbreviation}** ({Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct).ToString("0.0", CultureInfo.InvariantCulture)}%, by {Math.Abs(pred.ProjectedHomeMargin).ToString("0.1", CultureInfo.InvariantCulture)} {pred.MarginUnit}) · Volatility: {pred.VolatilityLabel}");
+            sb.AppendLine($"- **Weakside Projection:** **{pred.FavoredTeamAbbreviation}** ({Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct).ToString("0.0", CultureInfo.InvariantCulture)}%, by {Math.Abs(pred.ProjectedHomeMargin).ToString("0.0", CultureInfo.InvariantCulture)} {pred.MarginUnit}) · Volatility: {pred.VolatilityLabel}");
             if (data.ModelAccuracy is { GradedCount: > 0 } acc)
             {
-                sb.AppendLine($"- **Season Model Track Record:** {acc.AccuracyPct.ToString("0.1", CultureInfo.InvariantCulture)}% ({acc.CorrectCount}/{acc.GradedCount} graded games)");
+                sb.AppendLine($"- **Season Model Track Record:** {acc.AccuracyPct.ToString("0.0", CultureInfo.InvariantCulture)}% ({acc.CorrectCount}/{acc.GradedCount} graded games)");
             }
             sb.AppendLine();
 

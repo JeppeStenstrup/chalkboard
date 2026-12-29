@@ -1211,11 +1211,11 @@ public sealed class TeamDnaService(
             var ownTov = team.TovPct > 0 && team.Pace > 0 ? (team.TovPct / 100.0) * team.Pace : 0.0;
             var oppForced = opp.OppTovPerGame > 0 ? opp.OppTovPerGame : 0.0;
             if (ownTov > 0 && oppForced > 0)
-                return $"{(ownTov + oppForced) / 2.0:0.1}";
+                return $"{(ownTov + oppForced) / 2.0:0.0}";
             if (ownTov > 0)
-                return $"{ownTov:0.1}";
+                return $"{ownTov:0.0}";
             if (oppForced > 0)
-                return $"{oppForced:0.1}";
+                return $"{oppForced:0.0}";
             return "—";
         }
 
@@ -1229,8 +1229,8 @@ public sealed class TeamDnaService(
         }
         if (actual.AwayEfgPct.HasValue && actual.HomeEfgPct.HasValue)
         {
-            var awayExpEfg = awayRaw.EfgPct > 0 ? $"{awayRaw.EfgPct:0.1}%" : "—";
-            var homeExpEfg = homeRaw.EfgPct > 0 ? $"{homeRaw.EfgPct:0.1}%" : "—";
+            var awayExpEfg = awayRaw.EfgPct > 0 ? $"{awayRaw.EfgPct:0.0}%" : "—";
+            var homeExpEfg = homeRaw.EfgPct > 0 ? $"{homeRaw.EfgPct:0.0}%" : "—";
             comparisons.Add(new("eFG%", awayExpEfg, $"{actual.AwayEfgPct:0.0}%", homeExpEfg, $"{actual.HomeEfgPct:0.0}%",
                 actual.HomeEfgPct >= actual.AwayEfgPct ? $"{homeAbbr} edge" : $"{awayAbbr} edge"));
         }

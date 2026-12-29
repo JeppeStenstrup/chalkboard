@@ -13,7 +13,7 @@ public static class ShareCardSvgRenderer
 {
     public const int Width = 1200;
     public const int Height = 630;
-    public const int RenderVersion = 8;
+    public const int RenderVersion = 9;
     private const string FontSans = "DejaVu Sans, sans-serif";
     private const string FontMono = "DejaVu Sans Mono, monospace";
 
@@ -179,7 +179,7 @@ public static class ShareCardSvgRenderer
         sb.Append($"""<text x="152" y="164" font-family="{FontMono}" font-size="14" fill="#94a3b8">{Esc(data.AwayRecord)} · AWAY</text>""");
 
         sb.Append($"""<text x="600" y="142" text-anchor="middle" font-family="{FontMono}" font-size="14" font-weight="700" fill="#94a3b8">WIN PROBABILITY</text>""");
-        sb.Append($"""<text x="600" y="168" text-anchor="middle" font-family="{FontSans}" font-size="15" font-weight="700" fill="#f8fafc">{Esc($"{pred.FavoredTeamAbbreviation} by {Math.Abs(pred.ProjectedHomeMargin):0.1} {pred.MarginUnit}")}</text>""");
+        sb.Append($"""<text x="600" y="168" text-anchor="middle" font-family="{FontSans}" font-size="15" font-weight="700" fill="#f8fafc">{Esc($"{pred.FavoredTeamAbbreviation} by {Math.Abs(pred.ProjectedHomeMargin):0.0} {pred.MarginUnit}")}</text>""");
 
         sb.Append($"""<text x="1048" y="138" text-anchor="end" font-family="{FontSans}" font-size="24" font-weight="700" fill="#f8fafc">{Esc(Trunc(data.HomeFullName, 26))}</text>""");
         sb.Append($"""<text x="1048" y="164" text-anchor="end" font-family="{FontMono}" font-size="14" fill="#94a3b8">HOME · {Esc(data.HomeRecord)}</text>""");
