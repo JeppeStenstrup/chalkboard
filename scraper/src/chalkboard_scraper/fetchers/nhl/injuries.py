@@ -5,21 +5,14 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import requests
-
 from ...config import ScraperConfig
 from ...http_client import RateLimitedRequester
 from ...storage import ExportManifest, write_json_atomic
+from ..espn_client import ESPN_PRIMARY_HOST, espn_get_json
 
 logger = logging.getLogger(__name__)
 
-ESPN_NHL_INJURIES_URL = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries"
-
-ESPN_HEADERS: dict[str, str] = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "en-US,en;q=0.9",
-}
+ESPN_NHL_INJURIES_URL = f"https://{ESPN_PRIMARY_HOST}/apis/site/v2/sports/hockey/nhl/injuries"
 
 NHL_TEAM_NAME_TO_ABBR: dict[str, str] = {
     "Anaheim Ducks": "ANA",
@@ -153,16 +146,13 @@ def fetch_nhl_injuries(
     """Export current NHL injury reports to `injuries.json`."""
     logger.info("Fetching current NHL injury reports from ESPN...")
 
-    def _call() -> dict[str, Any]:
-        resp = requests.get(
-            ESPN_NHL_INJURIES_URL,
-            headers=ESPN_HEADERS,
-            timeout=config.timeout_seconds,
-        )
-        resp.raise_for_status()
-        return resp.json()
-
-    payload = requester.execute("ESPN.NHL.Injuries", _call)
+    payload = espn_get_json(
+        ESPN_NHL_INJURIES_URL,
+        config.timeout_seconds,
+        requester,
+        "ESPN.NHL.Injuries",
+        proxy=None,
+    )
     injuries = normalize_nhl_injuries(payload, config.teams)
 
     out_path = config.output_dir / "injuries.json"
