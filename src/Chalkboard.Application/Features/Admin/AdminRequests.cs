@@ -4,6 +4,7 @@ using Chalkboard.Core.Common;
 using Chalkboard.Core.Features;
 using Chalkboard.Data.Admin;
 using Chalkboard.Data.Auth;
+using Chalkboard.Data.Dna;
 using Chalkboard.Data.Features;
 using Chalkboard.Data.Ingestion;
 using Mediator;
@@ -76,15 +77,40 @@ public sealed class RunUsageRollupCommandHandler(UsageAnalyticsService usageAnal
         await usageAnalytics.RollupAndPruneAsync(command.RetentionDays, cancellationToken);
 }
 
-public sealed record GetAdminLaunchReadinessQuery : IQuery<Result<LaunchReadinessDto>>;
+public sealed record GetAdminDataIntegrityQuery : IQuery<Result<AdminDataIntegrityDto>>;
 
-public sealed class GetAdminLaunchReadinessQueryHandler(UsageAnalyticsService usageAnalytics)
-    : IQueryHandler<GetAdminLaunchReadinessQuery, Result<LaunchReadinessDto>>
+public sealed class GetAdminDataIntegrityQueryHandler(AdminDiagnosticsService diagnostics)
+    : IQueryHandler<GetAdminDataIntegrityQuery, Result<AdminDataIntegrityDto>>
 {
-    public async ValueTask<Result<LaunchReadinessDto>> Handle(
-        GetAdminLaunchReadinessQuery query,
+    public async ValueTask<Result<AdminDataIntegrityDto>> Handle(
+        GetAdminDataIntegrityQuery query,
         CancellationToken cancellationToken) =>
-        await usageAnalytics.GetLaunchReadinessAsync(cancellationToken);
+        await diagnostics.GetDataIntegrityAsync(cancellationToken);
+}
+
+public sealed record GetAdminIngestionOverviewQuery : IQuery<Result<AdminIngestionOverviewDto>>;
+
+public sealed class GetAdminIngestionOverviewQueryHandler(AdminDiagnosticsService diagnostics)
+    : IQueryHandler<GetAdminIngestionOverviewQuery, Result<AdminIngestionOverviewDto>>
+{
+    public async ValueTask<Result<AdminIngestionOverviewDto>> Handle(
+        GetAdminIngestionOverviewQuery query,
+        CancellationToken cancellationToken) =>
+        await diagnostics.GetIngestionOverviewAsync(cancellationToken);
+}
+
+public sealed record SyncPredictionSnapshotsCommand(SportKind Sport) : ICommand<Result<int>>;
+
+public sealed class SyncPredictionSnapshotsCommandHandler(TeamDnaService teamDnaService)
+    : ICommandHandler<SyncPredictionSnapshotsCommand, Result<int>>
+{
+    public async ValueTask<Result<int>> Handle(
+        SyncPredictionSnapshotsCommand command,
+        CancellationToken cancellationToken)
+    {
+        var synced = await teamDnaService.SyncDailyPredictionSnapshotsAsync(command.Sport, cancellationToken);
+        return Result.Success(synced);
+    }
 }
 
 public sealed record SetAutoSchedulePausedCommand(string Sport, bool Paused) : ICommand<Result>;

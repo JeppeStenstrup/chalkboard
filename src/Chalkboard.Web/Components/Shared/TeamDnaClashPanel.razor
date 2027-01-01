@@ -38,11 +38,11 @@
                             <div class="dna-prob-fill home" style="width:@($"{pred.HomeWinProbabilityPct:0.0}%")"></div>
                         </div>
                         <div class="dna-prob-meta">
-                            <span>Projected: <strong>@pred.FavoredTeamAbbreviation by @($"{Math.Abs(pred.ProjectedHomeMargin):0.0}") @pred.MarginUnit</strong></span>
+                            <span>Projected Margin: <strong>@pred.FavoredTeamAbbreviation +@FormatAbs(pred.ProjectedHomeMargin, sport) @pred.MarginUnit</strong></span>
                             <span class="dna-sep">•</span>
-                            <span>Macro: @FormatSigned(pred.MacroHomeMargin) @pred.MarginUnit</span>
+                            <span>Macro: @FormatSigned(pred.MacroHomeMargin, sport) @pred.MarginUnit</span>
                             <span class="dna-sep">•</span>
-                            <span class="dna-clash-shift">DNA Clash: <strong>@FormatSigned(pred.DnaClashHomeDelta) @pred.MarginUnit</strong></span>
+                            <span class="dna-clash-shift">DNA Clash: <strong>@FormatSigned(pred.DnaClashHomeDelta, sport) @pred.MarginUnit</strong></span>
                         </div>
                     </div>
                     <div class="dna-prob-side right">
@@ -61,13 +61,139 @@
                             <div class="dna-factor-top">
                                 <span class="dna-factor-name">@f.Name</span>
                                 <span class="dna-factor-delta @(Math.Abs(f.HomeDelta) < 0.05 ? "is-even" : f.HomeDelta > 0 ? "is-home" : "is-away")">
-                                    @(Math.Abs(f.HomeDelta) < 0.05 ? "Even" : $"{favoredAbbr} +{Math.Abs(f.HomeDelta):0.0}")
+                                    @(Math.Abs(f.HomeDelta) < 0.05 ? "Even" : $"{favoredAbbr} +{FormatAbs(f.HomeDelta, sport)}")
                                 </span>
                             </div>
                             <div class="dna-factor-desc">@f.Summary</div>
                         </div>
                     }
                 </div>
+
+                @{
+                    var maxAbsFactor = Math.Max(
+                        sport == SportKind.Nhl ? 1.0 : 4.0,
+                        pred.Factors.Count > 0 ? pred.Factors.Max(x => Math.Abs(x.HomeDelta)) : 0.0);
+                    var isNhl = sport == SportKind.Nhl;
+                    var highVolFlattened = !isNhl && pred.VolatilityScore >= 62;
+                    var logisticScale = isNhl ? 1.15 : (highVolFlattened ? 7.6 : 6.5);
+                    var probBounds = isNhl ? "12.0%–88.0%" : "6.0%–94.0%";
+                    var rawHomePct = 100.0 / (1.0 + Math.Exp(-pred.ProjectedHomeMargin / logisticScale));
+                }
+
+                <details class="dna-math-breakdown">
+                    <summary class="dna-math-summary">
+                        <span>Prediction breakdown</span>
+                        <span class="dna-math-hint">How projected @pred.MarginUnit &amp; win % are calculated</span>
+                    </summary>
+
+                    <div class="dna-math-body">
+                        <p class="dna-math-intro">
+                            The projected margin (<strong>@pred.MarginUnit</strong>) is an expected scoring differential computed from
+                            <strong>@home.TeamAbbreviation's (Home) perspective</strong> — positive values favor <strong>@home.TeamAbbreviation</strong>,
+                            negative values favor <strong>@away.TeamAbbreviation</strong>. It is a composite power-rating edge used to derive win probability,
+                            not a literal predicted final score difference.
+                        </p>
+
+                        <div class="dna-math-step-title">Step 1 · Factor-by-Factor Margin Waterfall (@home.TeamAbbreviation Home Perspective)</div>
+                        <div class="dna-math-table-wrap">
+                            <table class="dna-math-table">
+                                <thead>
+                                    <tr>
+                                        <th>Factor</th>
+                                        <th>Model Weight / Cap</th>
+                                        <th>Matchup Inputs</th>
+                                        <th class="dna-math-bar-col">@away.TeamAbbreviation ← 0 → @home.TeamAbbreviation</th>
+                                        <th class="dna-math-num-col">Contribution</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var f in pred.Factors)
+                                    {
+                                        var pctOfHalf = Math.Clamp(Math.Abs(f.HomeDelta) / maxAbsFactor * 50.0, 0.0, 50.0);
+                                        var isEven = Math.Abs(f.HomeDelta) < 0.005;
+                                        var barStyle = f.HomeDelta >= 0
+                                            ? $"left: 50%; width: {pctOfHalf.ToString("0.0", CultureInfo.InvariantCulture)}%;"
+                                            : $"left: {(50.0 - pctOfHalf).ToString("0.0", CultureInfo.InvariantCulture)}%; width: {pctOfHalf.ToString("0.0", CultureInfo.InvariantCulture)}%;";
+                                        var toneClass = isEven ? "is-even" : f.HomeDelta > 0 ? "is-home" : "is-away";
+                                        <tr>
+                                            <td><strong>@f.Name</strong></td>
+                                            <td class="dna-math-formula">@GetFactorFormula(f.Name, sport)</td>
+                                            <td class="dna-math-inputs">@f.Summary</td>
+                                            <td class="dna-math-bar-col">
+                                                <div class="dna-tug-track">
+                                                    <span class="dna-tug-zero"></span>
+                                                    @if (!isEven)
+                                                    {
+                                                        <span class="dna-tug-fill @toneClass" style="@barStyle"></span>
+                                                    }
+                                                </div>
+                                            </td>
+                                            <td class="dna-math-num-col">
+                                                <span class="dna-factor-delta @toneClass">@FormatSigned(f.HomeDelta, sport)</span>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot>
+                                    <tr class="dna-math-subtotal">
+                                        <td colspan="4">Macro Baseline (first 5 factors)</td>
+                                        <td class="dna-math-num-col"><strong>@FormatSigned(pred.MacroHomeMargin, sport) @pred.MarginUnit</strong></td>
+                                    </tr>
+                                    <tr class="dna-math-subtotal">
+                                        <td colspan="4">Matchup DNA Clash Adjustment</td>
+                                        <td class="dna-math-num-col"><strong>@FormatSigned(pred.DnaClashHomeDelta, sport) @pred.MarginUnit</strong></td>
+                                    </tr>
+                                    <tr class="dna-math-total">
+                                        <td colspan="4">
+                                            <strong>Projected Net Margin</strong>
+                                            <span class="dna-math-total-note">
+                                                (Favors @pred.FavoredTeamAbbreviation by @FormatAbs(pred.ProjectedHomeMargin, sport) @pred.MarginUnit)
+                                            </span>
+                                        </td>
+                                        <td class="dna-math-num-col">
+                                            <strong>@FormatSigned(pred.ProjectedHomeMargin, sport) @pred.MarginUnit</strong>
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        <div class="dna-math-step-title">Step 2 · Converting Projected Margin to Win Probability</div>
+                        <div class="dna-math-logistic-box">
+                            <div class="dna-math-eq">
+                                <code>P(@home.TeamAbbreviation Win) = 1 / (1 + e^(−margin / scale))</code>
+                                <span class="dna-math-eq-sub">clamped to @probBounds</span>
+                            </div>
+                            <div class="dna-math-plug">
+                                <span><strong>margin</strong> = @FormatSigned(pred.ProjectedHomeMargin, sport) @pred.MarginUnit</span>
+                                <span class="dna-sep">•</span>
+                                <span>
+                                    <strong>scale</strong> = @logisticScale.ToString("0.00", CultureInfo.InvariantCulture)&#32;@if (highVolFlattened)
+                                    {
+                                        <small>(base 6.50 + 1.10 high-volatility flattening because combined volatility @($"{pred.VolatilityScore:0}") ≥ 62)</small>
+                                    }
+                                    else if (!isNhl)
+                                    {
+                                        <small>(NBA base scale; widens to 7.60 when combined volatility ≥ 62)</small>
+                                    }
+                                    else
+                                    {
+                                        <small>(NHL logistic scale)</small>
+                                    }
+                                </span>
+                            </div>
+                            <div class="dna-math-result-row">
+                                <span>Raw curve: <strong>@($"{rawHomePct:0.0}%")</strong> @home.TeamAbbreviation</span>
+                                <span class="dna-sep">→</span>
+                                <span>Final: <strong>@away.TeamAbbreviation @($"{pred.AwayWinProbabilityPct:0.0}%")</strong> / <strong>@home.TeamAbbreviation @($"{pred.HomeWinProbabilityPct:0.0}%")</strong></span>
+                                <span class="dna-sep">•</span>
+                                <span>Confidence: <strong>@pred.ConfidenceLabel</strong></span>
+                                <span class="dna-sep">•</span>
+                                <span>Volatility: <strong>@($"{pred.VolatilityScore:0}")/100</strong> (@pred.VolatilityLabel)</span>
+                            </div>
+                        </div>
+                    </div>
+                </details>
 
                 @if (ModelAccuracy is { GradedCount: > 0 } acc)
                 {
@@ -586,5 +712,31 @@
     private static CbVariant GetVolatilityVariant(double score) =>
         score >= 65 ? CbVariant.Warning : score >= 45 ? CbVariant.Info : CbVariant.Success;
 
-    private static string FormatSigned(double val) => val >= 0 ? $"+{val:0.0}" : $"{val:0.0}";
+    private static string FormatSigned(double val, SportKind sport)
+    {
+        var fmt = sport == SportKind.Nhl ? "0.00" : "0.0";
+        return val >= 0
+            ? $"+{val.ToString(fmt, CultureInfo.InvariantCulture)}"
+            : $"−{Math.Abs(val).ToString(fmt, CultureInfo.InvariantCulture)}";
+    }
+
+    private static string FormatAbs(double val, SportKind sport) =>
+        Math.Abs(val).ToString(sport == SportKind.Nhl ? "0.00" : "0.0", CultureInfo.InvariantCulture);
+
+    private static string GetFactorFormula(string factorName, SportKind sport) => (sport, factorName) switch
+    {
+        (SportKind.Nba, "Season Net Rating") => "(Home − Away NetRtg) × 0.55, cap ±10.0",
+        (SportKind.Nba, "Recent Form (L10)") => "(Home − Away L10 Diff) × 0.25, cap ±4.5",
+        (SportKind.Nba, "Home Court") => "Fixed +2.5 pts",
+        (SportKind.Nba, "Rest & Schedule") => "B2B / rest advantage, up to ±2.0",
+        (SportKind.Nba, "Injury Impact") => "Away − Home injury penalty",
+        (SportKind.Nba, "Matchup DNA Clash") => "Weighted style-clash sum, cap ±3.5",
+        (SportKind.Nhl, "Season Goal Diff") => "(Home − Away GF−GA/G) × 0.65, cap ±1.60",
+        (SportKind.Nhl, "Recent Form (L10)") => "(Home − Away L10 GD) × 0.22, cap ±0.70",
+        (SportKind.Nhl, "Home Ice") => "Fixed +0.28 goals",
+        (SportKind.Nhl, "Rest & B2B") => "B2B / rest advantage, up to ±0.35",
+        (SportKind.Nhl, "Injury Impact") => "Away − Home injury penalty, cap ±0.45",
+        (SportKind.Nhl, "Matchup DNA Clash") => "Slot, shots, special teams & SV%, cap ±0.65",
+        _ => "Model factor contribution"
+    };
 }
