@@ -652,9 +652,17 @@ else
                 </Actions>
             </CbCardHeader>
             <CbCardBody>
+                @if (_ledger is { IsPartialCurrentSeason: true })
+                {
+                    <div style="margin-bottom: 0.75rem;">
+                        <CbCallout Variant="CbVariant.Info" Title="Partial current-season ledger">
+                            Live pre-game prediction freezing began on <strong>@_ledger.TrackingSinceDate</strong> (@_ledger.GradedCount of @_ledger.TotalCompletedSeasonGames.ToString("N0") completed @_ledger.Season games). Earlier games from before live tracking are excluded to avoid look-ahead bias.
+                        </CbCallout>
+                    </div>
+                }
                 @if (_ledger is null || _ledger.Items.Count == 0)
                 {
-                    <p class="evo-muted">No pre-game prediction snapshots recorded yet. Near-term games auto-populate during data ingestion, or open <a href="/">Tonight's Slate</a>.</p>
+                    <p class="evo-muted">No pre-game prediction snapshots recorded yet. Predictions freeze automatically before tip-off and grade after each post-game sync wave.</p>
                 }
                 else
                 {
