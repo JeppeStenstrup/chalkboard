@@ -199,7 +199,14 @@
                 {
                     var losses = acc.GradedCount - acc.CorrectCount;
                     <div class="dna-ledger-foot">
-                        <span>Season model record: <strong>@acc.CorrectCount-@losses</strong> (@($"{acc.AccuracyPct:0.0}%") across @acc.GradedCount graded games)</span>
+                        @if (acc.IsPartialCurrentSeason)
+                        {
+                            <span>Season model record (since @acc.TrackingSinceDate): <strong>@acc.CorrectCount-@losses</strong> (@($"{acc.AccuracyPct:0.0}%") across @acc.GradedCount of @acc.TotalCompletedSeasonGames.ToString("N0") completed games — partial season)</span>
+                        }
+                        else
+                        {
+                            <span>Season model record: <strong>@acc.CorrectCount-@losses</strong> (@($"{acc.AccuracyPct:0.0}%") across @acc.GradedCount graded games)</span>
+                        }
                         <a class="cb-inline-link" href="/dna-evolution">Audit full ledger →</a>
                     </div>
                 }

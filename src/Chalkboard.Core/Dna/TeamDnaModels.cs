@@ -119,7 +119,10 @@ public sealed record SeasonModelAccuracyDto(
     int GradedCount,
     int CorrectCount,
     int UpsetCount,
-    double AccuracyPct);
+    double AccuracyPct,
+    int TotalCompletedSeasonGames = 0,
+    string? TrackingSinceDate = null,
+    bool IsPartialCurrentSeason = false);
 
 public sealed record PostGameAutopsyDto(
     string GameId,
