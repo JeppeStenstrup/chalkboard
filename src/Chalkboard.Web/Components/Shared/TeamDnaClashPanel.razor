@@ -168,8 +168,7 @@
                                 <span><strong>margin</strong> = @FormatSigned(pred.ProjectedHomeMargin, sport) @pred.MarginUnit</span>
                                 <span class="dna-sep">•</span>
                                 <span>
-                                    <strong>scale</strong> = @logisticScale.ToString("0.00", CultureInfo.InvariantCulture)
-                                    @if (highVolFlattened)
+                                    <strong>scale</strong> = @logisticScale.ToString("0.00", CultureInfo.InvariantCulture)&#32;@if (highVolFlattened)
                                     {
                                         <small>(base 6.50 + 1.10 high-volatility flattening because combined volatility @($"{pred.VolatilityScore:0}") ≥ 62)</small>
                                     }
@@ -184,9 +183,9 @@
                                 </span>
                             </div>
                             <div class="dna-math-result-row">
-                                <span>Raw curve: <strong>@($"{rawHomePct:0.1}%")</strong> @home.TeamAbbreviation</span>
+                                <span>Raw curve: <strong>@($"{rawHomePct:0.0}%")</strong> @home.TeamAbbreviation</span>
                                 <span class="dna-sep">→</span>
-                                <span>Final: <strong>@away.TeamAbbreviation @($"{pred.AwayWinProbabilityPct:0.1}%")</strong> / <strong>@home.TeamAbbreviation @($"{pred.HomeWinProbabilityPct:0.1}%")</strong></span>
+                                <span>Final: <strong>@away.TeamAbbreviation @($"{pred.AwayWinProbabilityPct:0.0}%")</strong> / <strong>@home.TeamAbbreviation @($"{pred.HomeWinProbabilityPct:0.0}%")</strong></span>
                                 <span class="dna-sep">•</span>
                                 <span>Confidence: <strong>@pred.ConfidenceLabel</strong></span>
                                 <span class="dna-sep">•</span>
