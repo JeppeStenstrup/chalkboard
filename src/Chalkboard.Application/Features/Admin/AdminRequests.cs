@@ -113,6 +113,17 @@ public sealed class SyncPredictionSnapshotsCommandHandler(TeamDnaService teamDna
     }
 }
 
+public sealed record GetAdminLaunchReadinessQuery : IQuery<Result<LaunchReadinessDto>>;
+
+public sealed class GetAdminLaunchReadinessQueryHandler(UsageAnalyticsService usageAnalytics)
+    : IQueryHandler<GetAdminLaunchReadinessQuery, Result<LaunchReadinessDto>>
+{
+    public async ValueTask<Result<LaunchReadinessDto>> Handle(
+        GetAdminLaunchReadinessQuery query,
+        CancellationToken cancellationToken) =>
+        await usageAnalytics.GetLaunchReadinessAsync(cancellationToken);
+}
+
 public sealed record SetAutoSchedulePausedCommand(string Sport, bool Paused) : ICommand<Result>;
 
 public sealed class SetAutoSchedulePausedCommandHandler(ScraperObservabilityService observability)

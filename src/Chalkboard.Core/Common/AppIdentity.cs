@@ -32,7 +32,7 @@ public static class AppIdentity
 {
     public const string Name = "Weakside";
     public const string Monogram = "WS";
-    public const string? ReleaseStage = "Beta";
+    public const string? ReleaseStage = null;
     public const string RepositoryUrl = "https://github.com/JeppeStenstrup/chalkboard";
     public const string NbaSubtitle = "NBA Visual Intelligence";
     public const string NhlSubtitle = "NHL Rink Intelligence";
