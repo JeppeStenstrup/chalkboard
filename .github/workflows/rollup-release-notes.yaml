@@ -97,7 +97,7 @@ jobs:
               "date": today,
               "title": f"Release v{target_version}",
               "summary": f"Updates and improvements in v{target_version}.",
-              "stage": "Beta",
+              "stage": "",
           }
 
           def parse_md(path):
