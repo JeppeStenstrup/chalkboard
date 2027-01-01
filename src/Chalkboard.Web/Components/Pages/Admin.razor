@@ -277,6 +277,37 @@ else
         </CbCard>
     </div>
 
+    @if (_readiness is not null)
+    {
+        <div class="cb-admin-section">
+            <CbCard>
+                <CbCardHeader Title="v1.0 Launch Readiness Checklist">
+                    <Actions>
+                        <CbBadge Variant="@(_readiness.ReadyForV1 ? CbVariant.Success : CbVariant.Warning)">
+                            @_readiness.PassedCount / @_readiness.TotalCount Ready
+                        </CbBadge>
+                    </Actions>
+                </CbCardHeader>
+                <CbCardBody>
+                    <div class="cb-readiness-grid">
+                        @foreach (var check in _readiness.Checks)
+                        {
+                            <div class="cb-readiness-item @(check.Passed ? "is-pass" : "is-warn")">
+                                <div class="cb-readiness-head">
+                                    <strong>@check.Label</strong>
+                                    <CbBadge Variant="@(check.Passed ? CbVariant.Success : CbVariant.Warning)">
+                                        @(check.Passed ? "Ready" : "Pending")
+                                    </CbBadge>
+                                </div>
+                                <span class="cb-readiness-detail">@check.Detail</span>
+                            </div>
+                        }
+                    </div>
+                </CbCardBody>
+            </CbCard>
+        </div>
+    }
+
     <div class="cb-admin-grid">
         @RenderSportCard(_dashboard.NbaStatus, isNba: true)
         @RenderSportCard(_dashboard.NhlStatus, isNba: false)
@@ -506,6 +537,7 @@ else
 
     private AdminObservabilityDashboardDto? _dashboard;
     private UsageDashboardDto? _usage;
+    private LaunchReadinessDto? _readiness;
     private int _usageWindowDays = 30;
     private bool _isLoadingUsage;
     private IReadOnlyList<UserAccountDto> _users = [];
@@ -546,6 +578,10 @@ else
                 },
                 onFailure: err => _errorMessage = err.Description);
         await LoadUsageAsync();
+        await Mediator.Send(new GetAdminLaunchReadinessQuery())
+            .HandleAsync(
+                onSuccess: r => _readiness = r,
+                onFailure: _ => { });
         _isLoading = false;
     }
 
