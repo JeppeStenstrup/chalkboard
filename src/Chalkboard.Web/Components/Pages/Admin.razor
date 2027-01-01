@@ -1,513 +1,168 @@
 @page "/admin"
+@page "/admin/{TabSlug}"
 @using Chalkboard.Application.Features.Admin
+@using Chalkboard.Application.Features.Ingestion
 @using Chalkboard.Core.Admin
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Features
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
-@using Chalkboard.Data.Ingestion
 @using Chalkboard.Web.Http
 @attribute [Authorize(Roles = UserRoles.Admin)]
 @inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
-@inject IngestionOptions IngestionOptions
+@inject NavigationManager Navigation
 
 <PageTitle>@AppIdentity.FormatPageTitle("Admin & Sync")</PageTitle>
 
-<CbPageHeader Title="Admin &amp; Sync"
-              Subtitle="Monitor release &amp; runtime diagnostics, PostgreSQL health, dynamic game-day scrape waves, proxy routing, and feature flags.">
-    <Badges>
-        @if (_dashboard?.BuildInfo is { } build)
-        {
-            <CbBadge Variant="CbVariant.Primary">@($"{build.DisplayVersion} · {build.ShortCommitSha}")</CbBadge>
-        }
-        <CbBadge Variant="@(_dashboard?.NbaProxyConfigured == true ? CbVariant.Success : CbVariant.Warning)">
-            NBA Proxy: @(_dashboard?.NbaProxyConfigured == true ? "Configured" : "Direct")
-        </CbBadge>
-        <CbBadge Variant="@(_dashboard?.AutoSchedulerEnabled == true ? CbVariant.Info : CbVariant.Neutral)">
-            Worker: @(_dashboard?.AutoSchedulerEnabled == true ? "Enabled" : "Disabled")
-        </CbBadge>
-    </Badges>
-    <Actions>
-        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@(_isLoading || _isBusy)" OnClick="@(() => LoadAsync(clearMessages: true))">
-            @(_isLoading ? "Refreshing..." : "Refresh")
-        </CbButton>
-    </Actions>
-</CbPageHeader>
+<div class="cb-admin-shell">
+    <CbPageHeader Title="Admin &amp; Sync"
+                  Subtitle="Control page visibility, verify PostgreSQL data integrity, inspect upstream sourcing and ingestion, and manage background jobs.">
+        <Badges>
+            @if (_dashboard?.BuildInfo is { } build)
+            {
+                <CbBadge Variant="CbVariant.Primary">@($"{build.DisplayVersion} · {build.ShortCommitSha}")</CbBadge>
+            }
+            <CbBadge Variant="@(_dashboard?.NbaProxyConfigured == true ? CbVariant.Success : CbVariant.Warning)">
+                NBA Proxy: @(_dashboard?.NbaProxyConfigured == true ? "Configured" : "Direct")
+            </CbBadge>
+            <CbBadge Variant="@(_dashboard?.AutoSchedulerEnabled == true ? CbVariant.Info : CbVariant.Neutral)">
+                Worker: @(_dashboard?.AutoSchedulerEnabled == true ? "Enabled" : "Disabled")
+            </CbBadge>
+        </Badges>
+        <Actions>
+            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@(_isLoading || _isBusy)" OnClick="@(() => LoadAsync(clearMessages: true, refreshActiveDiagnostics: true))">
+                @(_isLoading ? "Refreshing..." : "Refresh")
+            </CbButton>
+        </Actions>
+    </CbPageHeader>
 
-@if (_activeOperation is not null)
-{
-    <CbCallout Variant="CbVariant.Info" Title="@_activeOperation">
-        <span>Scraper is running. This can take a couple of minutes for a full sync...</span>
-        @if (_liveLogs.Count > 0)
-        {
-            <pre class="cb-admin-log">@string.Join("\n", _liveLogs)</pre>
-        }
-    </CbCallout>
-}
+    @if (_activeOperation is not null)
+    {
+        <CbCallout Variant="CbVariant.Info" Title="@_activeOperation">
+            <span>Operation in progress. Live logs stay visible while you switch tabs...</span>
+            @if (_liveLogs.Count > 0)
+            {
+                <pre class="cb-admin-log">@string.Join("\n", _liveLogs)</pre>
+            }
+        </CbCallout>
+    }
 
-@if (_errorMessage is not null)
-{
-    <CbCallout Variant="CbVariant.Danger" Title="Admin error">
-        @_errorMessage
-    </CbCallout>
-}
-else if (_statusMessage is not null)
-{
-    <CbCallout Variant="CbVariant.Success" Title="Action complete">
-        @_statusMessage
-    </CbCallout>
-}
+    @if (_errorMessage is not null)
+    {
+        <CbCallout Variant="CbVariant.Danger" Title="Admin error">
+            @_errorMessage
+        </CbCallout>
+    }
+    else if (_statusMessage is not null)
+    {
+        <CbCallout Variant="CbVariant.Success" Title="Action complete">
+            @_statusMessage
+        </CbCallout>
+    }
 
-@if (_dashboard is null)
-{
-    <div class="cb-admin-loading">Loading observability status...</div>
-}
-else
-{
-    var build = _dashboard.BuildInfo;
-    <div class="cb-admin-section">
-        <CbCard>
-            <CbCardHeader Title="Release &amp; Runtime Info">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Primary">@build.DisplayVersion</CbBadge>
-                    @if (!string.IsNullOrWhiteSpace(build.ReleaseStage))
-                    {
-                        <CbBadge Variant="CbVariant.Warning">@build.ReleaseStage</CbBadge>
-                    }
-                    <CbBadge Variant="CbVariant.Info">@build.EnvironmentName</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                <div class="cb-admin-build-grid">
-                    <div class="cb-admin-stat">
-                        <span>Release Version</span>
-                        <strong>@build.DisplayVersion</strong>
-                        <small class="cb-admin-code">@(string.IsNullOrWhiteSpace(build.ReleaseStage) ? build.Version : $"{build.Version} ({build.ReleaseStage})")</small>
-                    </div>
-                    <div class="cb-admin-stat">
-                        <span>Commit</span>
-                        @if (build.CommitUrl is { } commitUrl)
-                        {
-                            <strong class="cb-admin-code">
-                                <a class="cb-admin-commit-link"
-                                   href="@commitUrl"
-                                   target="_blank"
-                                   rel="noopener noreferrer"
-                                   title="@($"View commit {build.CommitSha} on GitHub")">
-                                    @build.ShortCommitSha
-                                </a>
-                            </strong>
-                        }
-                        else
-                        {
-                            <strong class="cb-admin-code" title="@build.CommitSha">@build.ShortCommitSha</strong>
-                        }
-                        <small class="cb-admin-code">@build.GitBranch</small>
-                    </div>
-                    <div class="cb-admin-stat">
-                        <span>Built At</span>
-                        <strong title="@(build.BuildTimestampUtc?.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "Unknown")">@FormatLocal(build.BuildTimestampUtc)</strong>
-                        <small class="cb-admin-code">@build.InformationalVersion</small>
-                    </div>
-                    <div class="cb-admin-stat">
-                        <span>Process Uptime</span>
-                        <strong>@FormatUptime(build.ProcessStartedUtc)</strong>
-                        <small>Started @FormatLocal(build.ProcessStartedUtc)</small>
-                    </div>
-                    <div class="cb-admin-stat">
-                        <span>Runtime</span>
-                        <strong>@build.FrameworkDescription</strong>
-                        <small>@build.OsArchitecture</small>
-                    </div>
-                    <div class="cb-admin-stat">
-                        <span>Host / Container</span>
-                        <strong class="cb-admin-code">@build.MachineName</strong>
-                        <small>@build.EnvironmentName</small>
-                    </div>
-                </div>
-            </CbCardBody>
-        </CbCard>
+    <div class="cb-admin-tabs-wrap">
+        <CbTabBar Items="@BuildTabItems()"
+                  ActiveKey="@_activeTab"
+                  ActiveKeyChanged="OnTabChangedAsync"
+                  AriaLabel="Admin control center sections" />
     </div>
 
-    <div class="cb-admin-section">
-        <CbCard>
-            <CbCardHeader Title="Usage &amp; Growth (First-Party)">
-                <Actions>
-                    <div class="cb-usage-window-pills" role="group" aria-label="Usage time window">
-                        @foreach (var days in new[] { 7, 30, 90 })
-                        {
-                            <button type="button"
-                                    class="cb-usage-pill @(_usageWindowDays == days ? "is-active" : "")"
-                                    disabled="@_isLoadingUsage"
-                                    @onclick="@(() => ChangeUsageWindowAsync(days))">
-                                @(days)d
-                            </button>
-                        }
-                    </div>
-                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@(_isBusy || _isLoadingUsage)" OnClick="@TriggerUsageRollupAsync">
-                        Roll Up Now
-                    </CbButton>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                @if (_usage is null)
-                {
-                    <p class="cb-admin-muted">Loading first-party usage telemetry...</p>
-                }
-                else
-                {
-                    var totalSportViews = _usage.NbaViews + _usage.NhlViews;
-                    var nbaPct = totalSportViews > 0 ? Math.Round(100.0 * _usage.NbaViews / totalSportViews, 1) : 0.0;
-                    var nhlPct = totalSportViews > 0 ? Math.Round(100.0 - nbaPct, 1) : 0.0;
+    @if (_dashboard is null)
+    {
+        <div class="cb-admin-loading">Loading observability status...</div>
+    }
+    else
+    {
+        <div role="tabpanel">
+            @switch (_activeTab)
+            {
+                case TabPages:
+                    <AdminPageSettingsTab FeatureGroups="@_featureGroups"
+                                          Users="@_users"
+                                          CurrentUserId="@_currentUserId"
+                                          IsBusy="@_isBusy"
+                                          FormatLocal="@FormatLocal"
+                                          OnToggleFlag="HandleToggleFlagAsync"
+                                          OnEnableAllFeatures="EnableAllFeaturesAsync"
+                                          OnChangeUserRole="HandleChangeUserRoleAsync" />
+                    break;
 
-                    <div class="cb-usage-kpi-grid">
-                        <div class="cb-admin-stat">
-                            <span>Unique Visitors</span>
-                            <strong>@_usage.UniqueVisitors.ToString("N0")</strong>
-                            <small>Last @_usage.WindowDays days (daily salted)</small>
-                        </div>
-                        <div class="cb-admin-stat">
-                            <span>Returning Rate</span>
-                            <strong>@($"{_usage.ReturningPct:0.0}%")</strong>
-                            <small>@_usage.ReturningVisitors.ToString("N0") returning visitors</small>
-                        </div>
-                        <div class="cb-admin-stat">
-                            <span>Page Views</span>
-                            <strong>@_usage.TotalPageViews.ToString("N0")</strong>
-                            <small>Human traffic (bots excluded)</small>
-                        </div>
-                        <div class="cb-admin-stat">
-                            <span>Game Views</span>
-                            <strong>@_usage.GameViews.ToString("N0")</strong>
-                            <small>/game/{"{id}"} visits</small>
-                        </div>
-                        <div class="cb-admin-stat">
-                            <span>Shares &amp; Exports</span>
-                            <strong>@_usage.ShareAndExportActions.ToString("N0")</strong>
-                            <small>@($"{_usage.ShareConversionPct:0.0}%") of game views</small>
-                        </div>
-                        <div class="cb-admin-stat">
-                            <span>Social Unfurls</span>
-                            <strong>@_usage.SocialUnfurls.ToString("N0")</strong>
-                            <small>Discord, X, Reddit, Bluesky</small>
-                        </div>
-                    </div>
+                case TabIntegrity:
+                    <AdminDataIntegrityTab Integrity="@_integrity"
+                                           IsLoading="@_isLoadingIntegrity"
+                                           IsBusy="@_isBusy"
+                                           FormatLocal="@FormatLocal"
+                                           OnRefresh="@(() => LoadIntegrityAsync(force: true))" />
+                    break;
 
-                    @if (totalSportViews > 0)
-                    {
-                        <div class="cb-usage-sport-bar-wrap">
-                            <div class="cb-usage-sport-bar-head">
-                                <span>NBA: <strong>@($"{nbaPct:0.0}%")</strong> (@_usage.NbaViews.ToString("N0"))</span>
-                                <span>NHL: <strong>@($"{nhlPct:0.0}%")</strong> (@_usage.NhlViews.ToString("N0"))</span>
-                            </div>
-                            <div class="cb-usage-sport-bar">
-                                <div class="cb-usage-sport-nba" style="width: @($"{nbaPct:0.#}%")"></div>
-                                <div class="cb-usage-sport-nhl" style="width: @($"{nhlPct:0.#}%")"></div>
-                            </div>
-                        </div>
-                    }
+                case TabIngestion:
+                    <AdminIngestionTab Ingestion="@_ingestion"
+                                       IsLoading="@_isLoadingIngestion"
+                                       IsBusy="@_isBusy"
+                                       FormatLocal="@FormatLocal"
+                                       OnIngestFromDisk="HandleIngestFromDiskAsync" />
+                    break;
 
-                    @if (_usage.DailySeries.Count > 0)
-                    {
-                        var maxViews = Math.Max(1, _usage.DailySeries.Max(d => Math.Max(d.PageViews, d.UniqueVisitors)));
-                        const double chartW = 720.0;
-                        const double chartH = 140.0;
-                        const double padX = 8.0;
-                        const double padY = 12.0;
-                        var n = _usage.DailySeries.Count;
-                        var slotW = (chartW - padX * 2) / Math.Max(1, n);
-                        var barW = Math.Max(3.0, slotW * 0.62);
+                case TabJobs:
+                    <AdminJobsTab Dashboard="@_dashboard"
+                                  Usage="@_usage"
+                                  IsBusy="@_isBusy"
+                                  FormatLocal="@FormatLocal"
+                                  OnTriggerNba="HandleTriggerNbaAsync"
+                                  OnTriggerNhl="HandleTriggerNhlAsync"
+                                  OnTogglePause="HandleTogglePauseAsync"
+                                  OnTriggerUsageRollup="TriggerUsageRollupAsync"
+                                  OnSyncSnapshots="HandleSyncSnapshotsAsync" />
+                    break;
 
-                        <div class="cb-usage-chart-wrap">
-                            <div class="cb-usage-chart-head">
-                                <span>Daily Traffic (Last @_usage.WindowDays Days)</span>
-                                <span class="cb-usage-legend">
-                                    <span class="cb-usage-dot is-views"></span> Page Views
-                                    <span class="cb-usage-dot is-visitors"></span> Unique Visitors
-                                </span>
-                            </div>
-                            <svg class="cb-usage-svg" viewBox="0 0 720 156" role="img" aria-label="Daily page views and unique visitors chart">
-                                @for (int i = 0; i < n; i++)
-                                {
-                                    var pt = _usage.DailySeries[i];
-                                    var x = padX + i * slotW + (slotW - barW) / 2.0;
-                                    var pvH = (pt.PageViews / (double)maxViews) * (chartH - padY * 2);
-                                    var uvH = (pt.UniqueVisitors / (double)maxViews) * (chartH - padY * 2);
-                                    var pvY = chartH - padY - pvH;
-                                    var uvY = chartH - padY - uvH;
-                                    <g>
-                                        <title>@($"{pt.DayUtc}: {pt.UniqueVisitors} visitors, {pt.PageViews} views, {pt.GameViews} games, {pt.SocialUnfurls} unfurls")</title>
-                                        <rect x="@x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                              y="@pvY.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                              width="@barW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                              height="@Math.Max(1.0, pvH).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                              rx="2"
-                                              class="cb-usage-bar-views" />
-                                        <rect x="@x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                              y="@uvY.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                              width="@barW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                              height="@Math.Max(1.0, uvH).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                              rx="2"
-                                              class="cb-usage-bar-visitors" />
-                                    </g>
-                                }
-                                <text x="8" y="152" class="cb-usage-axis">@_usage.DailySeries[0].DayUtc</text>
-                                <text x="712" y="152" text-anchor="end" class="cb-usage-axis">@_usage.DailySeries[^1].DayUtc</text>
-                            </svg>
-                        </div>
-                    }
-
-                    <div class="cb-usage-tables-grid">
-                        @RenderUsageDimensionTable("Top Referrers", _usage.TopReferrers, "Views")
-                        @RenderUsageDimensionTable("Top Pages", _usage.TopRoutes, "Views")
-                        @RenderUsageDimensionTable("Top Games Viewed", _usage.TopGames, "Views")
-                        @RenderUsageDimensionTable("Product Events", _usage.EventBreakdown, "Count")
-                    </div>
-
-                    <div class="cb-usage-meta-foot">
-                        <span>Raw events stored: <strong>@_usage.RawEventCount.ToString("N0")</strong></span>
-                        <span>Oldest raw: <strong>@FormatLocal(_usage.OldestRawEventUtc)</strong></span>
-                        <span>Last rollup: <strong>@FormatLocal(_usage.LastRollupUtc)</strong></span>
-                        <span>Admin traffic excluded automatically</span>
-                    </div>
-                }
-            </CbCardBody>
-        </CbCard>
-    </div>
-
-    <div class="cb-admin-grid">
-        @RenderSportCard(_dashboard.NbaStatus, isNba: true)
-        @RenderSportCard(_dashboard.NhlStatus, isNba: false)
-    </div>
-
-    <div class="cb-admin-section">
-        @{
-            var totalFeatures = _featureGroups.Sum(g => g.Features.Count);
-            var enabledFeatures = _featureGroups.Sum(g => g.Features.Count(f => f.EffectiveEnabled));
-        }
-        <CbCard>
-            <CbCardHeader Title="Feature Flags &amp; Rollout Control">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Info">@enabledFeatures / @totalFeatures Live for Users</CbBadge>
-                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy" OnClick="@EnableAllFeaturesAsync">
-                        Enable All
-                    </CbButton>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                <p class="cb-admin-muted" style="margin-top:0;">
-                    Toggle entire navigation groups (e.g. <strong>Study</strong> disables both Playbook Sandbox and Play Quizzes) or individual features for normal users. Admins always retain preview access.
-                </p>
-
-                <div class="cb-flag-groups">
-                    @foreach (var group in _featureGroups)
-                    {
-                        <div class="cb-flag-group @(!group.IsEnabled ? "is-group-off" : "")">
-                            <div class="cb-flag-group-head">
-                                <div class="cb-flag-group-info">
-                                    <div class="cb-flag-group-title">
-                                        <strong>@group.Label</strong>
-                                        <CbBadge Variant="@(group.IsEnabled ? CbVariant.Success : CbVariant.Warning)">
-                                            @(group.IsEnabled ? "Live" : "Hidden from Users")
-                                        </CbBadge>
-                                    </div>
-                                    <span class="cb-flag-desc">@group.Description</span>
-                                </div>
-                                <button type="button"
-                                        class="cb-flag-toggle @(group.IsEnabled ? "is-on" : "is-off")"
-                                        disabled="@_isBusy"
-                                        @onclick="@(() => ToggleFlagAsync(group.GroupKey, !group.IsEnabled, $"{group.Label} group"))">
-                                    <span class="cb-flag-knob"></span>
-                                    <span>@(group.IsEnabled ? "Group On" : "Group Off")</span>
-                                </button>
-                            </div>
-
-                            <div class="cb-flag-list">
-                                @foreach (var feat in group.Features)
-                                {
-                                    <div class="cb-flag-row @(feat.MutedByGroup ? "is-muted" : "")">
-                                        <div class="cb-flag-row-info">
-                                            <div class="cb-flag-row-title">
-                                                <strong>@feat.Label</strong>
-                                                <code class="cb-flag-route">@feat.DefaultHref</code>
-                                                @if (feat.EffectiveEnabled)
-                                                {
-                                                    <CbBadge Variant="CbVariant.Success">Live</CbBadge>
-                                                }
-                                                else if (feat.MutedByGroup)
-                                                {
-                                                    <CbBadge Variant="CbVariant.Warning">Muted by Group</CbBadge>
-                                                }
-                                                else
-                                                {
-                                                    <CbBadge Variant="CbVariant.Danger">Disabled</CbBadge>
-                                                }
-                                            </div>
-                                            <span class="cb-flag-desc">@feat.Description</span>
-                                            @if (feat.UpdatedUtc.HasValue && !string.IsNullOrWhiteSpace(feat.UpdatedByUsername))
-                                            {
-                                                <span class="cb-flag-audit">Updated @FormatLocal(feat.UpdatedUtc) by @feat.UpdatedByUsername</span>
-                                            }
-                                        </div>
-
-                                        <button type="button"
-                                                class="cb-flag-toggle @(feat.RawEnabled ? "is-on" : "is-off")"
-                                                disabled="@_isBusy"
-                                                @onclick="@(() => ToggleFlagAsync(feat.Key, !feat.RawEnabled, feat.Label))">
-                                            <span class="cb-flag-knob"></span>
-                                            <span>@(feat.RawEnabled ? "On" : "Off")</span>
-                                        </button>
-                                    </div>
-                                }
-                            </div>
-                        </div>
-                    }
-                </div>
-            </CbCardBody>
-        </CbCard>
-    </div>
-
-    <div class="cb-admin-section">
-        <CbCard>
-            <CbCardHeader Title="PostgreSQL Data Health">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Neutral">Updated @FormatLocal(_dashboard.GeneratedUtc)</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                <div class="cb-admin-counts">
-                    <div class="cb-admin-stat"><span>NBA Teams</span><strong>@_dashboard.DbCounts.NbaTeams</strong></div>
-                    <div class="cb-admin-stat"><span>NBA Games</span><strong>@_dashboard.DbCounts.NbaGames</strong></div>
-                    <div class="cb-admin-stat"><span>NBA Game Logs</span><strong>@_dashboard.DbCounts.NbaPlayerGameLogs.ToString("N0")</strong></div>
-                    <div class="cb-admin-stat"><span>NBA Shots</span><strong>@_dashboard.DbCounts.NbaShots.ToString("N0")</strong></div>
-                    <div class="cb-admin-stat"><span>NBA Team DNA</span><strong>@_dashboard.DbCounts.NbaTeamDnaStats</strong></div>
-                    <div class="cb-admin-stat"><span>NHL Teams</span><strong>@_dashboard.DbCounts.NhlTeams</strong></div>
-                    <div class="cb-admin-stat"><span>NHL Games</span><strong>@_dashboard.DbCounts.NhlGames</strong></div>
-                    <div class="cb-admin-stat"><span>NHL Game Logs</span><strong>@_dashboard.DbCounts.NhlPlayerGameLogs.ToString("N0")</strong></div>
-                    <div class="cb-admin-stat"><span>NHL Shots</span><strong>@_dashboard.DbCounts.NhlShots.ToString("N0")</strong></div>
-                    <div class="cb-admin-stat"><span>NHL Replays</span><strong>@_dashboard.DbCounts.NhlGoalReplays</strong></div>
-                    <div class="cb-admin-stat"><span>Predictions</span><strong>@_dashboard.DbCounts.PredictionSnapshots</strong></div>
-                </div>
-            </CbCardBody>
-        </CbCard>
-    </div>
-
-    <div class="cb-admin-section">
-        <CbCard>
-            <CbCardHeader Title="User Management">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Info">@_users.Count users</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                @if (_users.Count == 0)
-                {
-                    <p class="cb-admin-muted">No registered users found.</p>
-                }
-                else
-                {
-                    <div class="cb-admin-users">
-                        @foreach (var user in _users)
-                        {
-                            var isAdmin = string.Equals(user.Role, UserRoles.Admin, StringComparison.Ordinal);
-                            var nextRole = isAdmin ? UserRoles.User : UserRoles.Admin;
-                            <div class="cb-admin-user-row">
-                                <div class="cb-admin-user-info">
-                                    <strong>@user.Username</strong>
-                                    @if (user.Id == _currentUserId)
-                                    {
-                                        <span class="cb-admin-pill">you</span>
-                                    }
-                                    <CbBadge Variant="@(isAdmin ? CbVariant.Warning : CbVariant.Neutral)">@user.Role</CbBadge>
-                                    <span class="cb-admin-run-meta">Joined @FormatLocal(user.CreatedUtc)</span>
-                                </div>
-                                <CbButton Variant="@(isAdmin ? CbVariant.Neutral : CbVariant.Primary)"
-                                          Size="CbSize.Sm"
-                                          Disabled="@_isBusy"
-                                          OnClick="@(() => ChangeUserRoleAsync(user, nextRole))">
-                                    @(isAdmin ? "Demote to User" : "Promote to Admin")
-                                </CbButton>
-                            </div>
-                        }
-                    </div>
-                }
-            </CbCardBody>
-        </CbCard>
-    </div>
-
-    <div class="cb-admin-section">
-        @{
-            var visibleRuns = _dashboard.RecentRuns;
-        }
-        <CbCard>
-            <CbCardHeader Title="Recent Scraper Runs">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Info">@visibleRuns.Count shown</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                @if (visibleRuns.Count == 0)
-                {
-                    <p class="cb-admin-muted">No scraper runs recorded yet. Trigger a sync above or wait for the next scheduled wave.</p>
-                }
-                else
-                {
-                    <div class="cb-admin-runs">
-                        @foreach (var run in visibleRuns)
-                        {
-                            <details class="cb-admin-run-item">
-                                <summary class="cb-admin-run-summary">
-                                    <span class="cb-admin-run-badges">
-                                        <CbBadge Variant="@GetRunVariant(run.Status)">@run.Status</CbBadge>
-                                        <CbBadge Variant="CbVariant.Neutral">@run.Sport</CbBadge>
-                                        <span class="cb-admin-run-trigger">@run.TriggerType</span>
-                                        @if (run.UsedProxy)
-                                        {
-                                            <span class="cb-admin-pill">Proxy</span>
-                                        }
-                                    </span>
-                                    <span class="cb-admin-run-meta">
-                                        @FormatLocal(run.StartedUtc)
-                                        @if (run.DurationSeconds.HasValue)
-                                        {
-                                            <span>• @($"{run.DurationSeconds.Value:0.0}s")</span>
-                                        }
-                                        @if (run.RecordsUpserted > 0)
-                                        {
-                                            <span>• @run.RecordsUpserted.ToString("N0") rows</span>
-                                        }
-                                    </span>
-                                </summary>
-                                <div class="cb-admin-run-body">
-                                    <div class="cb-admin-run-jobs"><strong>Jobs:</strong> <code>@run.Jobs</code> • <strong>Files:</strong> @run.FilesIngested</div>
-                                    @if (!string.IsNullOrWhiteSpace(run.ErrorMessage))
-                                    {
-                                        <div class="cb-admin-run-error">@run.ErrorMessage</div>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(run.LogTail))
-                                    {
-                                        <pre class="cb-admin-log">@run.LogTail</pre>
-                                    }
-                                </div>
-                            </details>
-                        }
-                    </div>
-                }
-            </CbCardBody>
-        </CbCard>
-    </div>
-}
+                default:
+                    <AdminOverviewTab Dashboard="@_dashboard"
+                                      Usage="@_usage"
+                                      Integrity="@_integrity"
+                                      FeatureGroups="@_featureGroups"
+                                      UsageWindowDays="@_usageWindowDays"
+                                      IsLoadingUsage="@_isLoadingUsage"
+                                      FormatLocal="@FormatLocal"
+                                      OnChangeUsageWindow="ChangeUsageWindowAsync"
+                                      OnNavigateTab="OnTabChangedAsync" />
+                    break;
+            }
+        </div>
+    }
+</div>
 
 @code {
+    private const string TabOverview = "overview";
+    private const string TabPages = "pages";
+    private const string TabIntegrity = "integrity";
+    private const string TabIngestion = "ingestion";
+    private const string TabJobs = "jobs";
+
+    private static readonly HashSet<string> ValidTabs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        TabOverview,
+        TabPages,
+        TabIntegrity,
+        TabIngestion,
+        TabJobs
+    };
+
+    [Parameter] public string? TabSlug { get; set; }
+
     [CascadingParameter]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
+    private string _activeTab = TabOverview;
     private AdminObservabilityDashboardDto? _dashboard;
     private UsageDashboardDto? _usage;
+    private AdminDataIntegrityDto? _integrity;
+    private AdminIngestionOverviewDto? _ingestion;
     private int _usageWindowDays = 30;
     private bool _isLoadingUsage;
+    private bool _isLoadingIntegrity;
+    private bool _isLoadingIngestion;
     private IReadOnlyList<UserAccountDto> _users = [];
     private IReadOnlyList<FeatureGroupAdminDto> _featureGroups = [];
     private int? _currentUserId;
@@ -519,9 +174,102 @@ else
     private string? _statusMessage;
     private string? _errorMessage;
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        SyncTabFromRoute();
+        await LoadAsync(clearMessages: true, refreshActiveDiagnostics: true);
+    }
 
-    private async Task LoadAsync(bool clearMessages = true)
+    protected override async Task OnParametersSetAsync()
+    {
+        var previous = _activeTab;
+        SyncTabFromRoute();
+        if (!string.Equals(previous, _activeTab, StringComparison.OrdinalIgnoreCase))
+        {
+            await EnsureTabDataLoadedAsync(_activeTab);
+        }
+    }
+
+    private void SyncTabFromRoute()
+    {
+        if (string.IsNullOrWhiteSpace(TabSlug))
+        {
+            _activeTab = TabOverview;
+            return;
+        }
+
+        var normalized = TabSlug.Trim().ToLowerInvariant();
+        _activeTab = ValidTabs.Contains(normalized) ? normalized : TabOverview;
+    }
+
+    private IReadOnlyList<CbTabItem> BuildTabItems()
+    {
+        var totalFeatures = _featureGroups.Sum(g => g.Features.Count);
+        var enabledFeatures = _featureGroups.Sum(g => g.Features.Count(f => f.EffectiveEnabled));
+        var pagesMeta = totalFeatures > 0 ? $"{enabledFeatures}/{totalFeatures}" : null;
+
+        string? integrityMeta = null;
+        if (_integrity is not null)
+        {
+            var issues = _integrity.WarnCount + _integrity.FailCount;
+            integrityMeta = issues > 0 ? $"{issues} {(issues == 1 ? "issue" : "issues")}" : "OK";
+        }
+
+        string? ingestionMeta = _ingestion is not null
+            ? $"{_ingestion.IngestedFiles.Count}"
+            : null;
+
+        string? jobsMeta = null;
+        if (_dashboard is not null)
+        {
+            if (_dashboard.NbaStatus.IsRunning || _dashboard.NhlStatus.IsRunning)
+            {
+                jobsMeta = "Running";
+            }
+            else
+            {
+                var recentFails = _dashboard.RecentRuns.Take(10).Count(r => string.Equals(r.Status, "Failed", StringComparison.OrdinalIgnoreCase));
+                if (recentFails > 0)
+                    jobsMeta = $"{recentFails} failed";
+            }
+        }
+
+        return
+        [
+            new CbTabItem(TabOverview, "Overview"),
+            new CbTabItem(TabPages, "Page Settings", pagesMeta),
+            new CbTabItem(TabIntegrity, "Data Integrity", integrityMeta),
+            new CbTabItem(TabIngestion, "Sourcing & Ingestion", ingestionMeta),
+            new CbTabItem(TabJobs, "Jobs", jobsMeta)
+        ];
+    }
+
+    private async Task OnTabChangedAsync(string nextTab)
+    {
+        var normalized = ValidTabs.Contains(nextTab) ? nextTab.ToLowerInvariant() : TabOverview;
+        if (!string.Equals(_activeTab, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            _activeTab = normalized;
+            var targetUrl = _activeTab == TabOverview ? "/admin" : $"/admin/{_activeTab}";
+            Navigation.NavigateTo(targetUrl, replace: true);
+        }
+
+        await EnsureTabDataLoadedAsync(_activeTab);
+    }
+
+    private async Task EnsureTabDataLoadedAsync(string tab)
+    {
+        if (tab == TabIntegrity && _integrity is null)
+        {
+            await LoadIntegrityAsync(force: false);
+        }
+        else if (tab == TabIngestion && _ingestion is null)
+        {
+            await LoadIngestionAsync(force: false);
+        }
+    }
+
+    private async Task LoadAsync(bool clearMessages = true, bool refreshActiveDiagnostics = false)
     {
         _isLoading = true;
         if (clearMessages)
@@ -546,6 +294,15 @@ else
                 },
                 onFailure: err => _errorMessage = err.Description);
         await LoadUsageAsync();
+
+        if (refreshActiveDiagnostics)
+        {
+            if (_activeTab == TabIntegrity || _integrity is not null)
+                await LoadIntegrityAsync(force: true);
+            if (_activeTab == TabIngestion || _ingestion is not null)
+                await LoadIngestionAsync(force: true);
+        }
+
         _isLoading = false;
     }
 
@@ -557,6 +314,32 @@ else
                 onSuccess: dto => _usage = dto,
                 onFailure: err => _errorMessage ??= err.Description);
         _isLoadingUsage = false;
+    }
+
+    private async Task LoadIntegrityAsync(bool force)
+    {
+        if (!force && _integrity is not null)
+            return;
+
+        _isLoadingIntegrity = true;
+        await Mediator.Send(new GetAdminDataIntegrityQuery())
+            .HandleAsync(
+                onSuccess: dto => _integrity = dto,
+                onFailure: err => _errorMessage ??= err.Description);
+        _isLoadingIntegrity = false;
+    }
+
+    private async Task LoadIngestionAsync(bool force)
+    {
+        if (!force && _ingestion is not null)
+            return;
+
+        _isLoadingIngestion = true;
+        await Mediator.Send(new GetAdminIngestionOverviewQuery())
+            .HandleAsync(
+                onSuccess: dto => _ingestion = dto,
+                onFailure: err => _errorMessage ??= err.Description);
+        _isLoadingIngestion = false;
     }
 
     private async Task ChangeUsageWindowAsync(int days)
@@ -580,40 +363,46 @@ else
         await LoadUsageAsync();
     }
 
-    private RenderFragment RenderUsageDimensionTable(string title, IReadOnlyList<UsageDimensionRow> rows, string countLabel) => __builder =>
-    {
-        <div class="cb-usage-dim-card">
-            <div class="cb-usage-dim-title">@title</div>
-            @if (rows.Count == 0)
-            {
-                <div class="cb-admin-muted">No events recorded yet in this window.</div>
-            }
-            else
-            {
-                <div class="cb-usage-dim-list">
-                    @foreach (var row in rows)
-                    {
-                        <div class="cb-usage-dim-row">
-                            <span class="cb-usage-dim-label" title="@row.Key">@row.Label</span>
-                            <span class="cb-usage-dim-nums">
-                                <strong>@row.Count.ToString("N0")</strong>
-                                <small>@countLabel · @row.UniqueVisitors.ToString("N0") uniq</small>
-                            </span>
-                        </div>
-                    }
-                </div>
-            }
-        </div>
-    };
-
-    private async Task ToggleFlagAsync(string key, bool isEnabled, string label)
+    private async Task HandleSyncSnapshotsAsync(SportKind sport)
     {
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        await Mediator.Send(new SetFeatureFlagCommand(key, isEnabled, _currentUsername))
+        await Mediator.Send(new SyncPredictionSnapshotsCommand(sport))
             .HandleAsync(
-                onSuccess: () => _statusMessage = $"{label} {(isEnabled ? "enabled" : "disabled")} for normal users.",
+                onSuccess: count => _statusMessage = $"{sport.DisplayName()} prediction snapshot sync complete: {count:N0} game(s) synchronized.",
+                onFailure: err => _errorMessage = err.Description);
+        _isBusy = false;
+        await LoadAsync(clearMessages: false, refreshActiveDiagnostics: true);
+    }
+
+    private async Task HandleIngestFromDiskAsync((SportKind Sport, bool Force) args)
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        _activeOperation = $"Ingesting {args.Sport.DisplayName()} files from disk ({(args.Force ? "force" : "incremental")})...";
+        _liveLogs.Clear();
+
+        await Mediator.Send(new IngestSportDataCommand(args.Sport, Force: args.Force))
+            .HandleAsync(
+                onSuccess: summary => _statusMessage =
+                    $"{args.Sport.DisplayName()} disk ingestion finished: {summary.FilesIngested} file(s) ingested, {summary.FilesSkipped} skipped, {summary.RecordsUpserted:N0} rows upserted in {summary.Duration.TotalSeconds:0.0}s.",
+                onFailure: err => _errorMessage = err.Description);
+
+        _isBusy = false;
+        _activeOperation = null;
+        await LoadAsync(clearMessages: false, refreshActiveDiagnostics: true);
+    }
+
+    private async Task HandleToggleFlagAsync((string Key, bool IsEnabled, string Label) args)
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        await Mediator.Send(new SetFeatureFlagCommand(args.Key, args.IsEnabled, _currentUsername))
+            .HandleAsync(
+                onSuccess: () => _statusMessage = $"{args.Label} {(args.IsEnabled ? "enabled" : "disabled")} for normal users.",
                 onFailure: err => _errorMessage = err.Description);
         _isBusy = false;
         await LoadAsync(clearMessages: false);
@@ -632,120 +421,18 @@ else
         await LoadAsync(clearMessages: false);
     }
 
-    private async Task ChangeUserRoleAsync(UserAccountDto user, string newRole)
+    private async Task HandleChangeUserRoleAsync((UserAccountDto User, string NewRole) args)
     {
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        await Mediator.Send(new UpdateUserRoleCommand(user.Id, newRole))
+        await Mediator.Send(new UpdateUserRoleCommand(args.User.Id, args.NewRole))
             .HandleAsync(
                 onSuccess: updated => _statusMessage = $"Updated {updated.Username} to {updated.Role}.",
                 onFailure: err => _errorMessage = err.Description);
         _isBusy = false;
         await LoadAsync(clearMessages: false);
     }
-
-    private RenderFragment RenderSportCard(ScraperScheduleStatusDto status, bool isNba) => __builder =>
-    {
-        var badgeVariant = status.IsRunning
-            ? CbVariant.Info
-            : status.IsAutoSchedulePaused
-                ? CbVariant.Warning
-                : !string.IsNullOrWhiteSpace(status.LastErrorMessage)
-                    ? CbVariant.Danger
-                    : CbVariant.Success;
-
-        var badgeText = status.IsRunning
-            ? "Running"
-            : status.IsAutoSchedulePaused
-                ? "Paused"
-                : !string.IsNullOrWhiteSpace(status.LastErrorMessage)
-                    ? "Last Run Failed"
-                    : "Healthy";
-
-        <CbCard>
-            <CbCardHeader Title="@($"{status.Sport} Pipeline")">
-                <Actions>
-                    <CbBadge Variant="@badgeVariant">@badgeText</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                <div class="cb-admin-kv">
-                    <div><span>Last Success</span><strong>@FormatLocal(status.LastSuccessUtc)</strong></div>
-                    <div><span>Worker Heartbeat</span><strong>@FormatLocal(status.LastHeartbeatUtc)</strong></div>
-                    <div>
-                        <span>Next Scheduled</span>
-                        <strong>@(status.NextRunUtc.HasValue ? $"{FormatLocal(status.NextRunUtc)} — {status.NextRunLabel}" : "None pending")</strong>
-                    </div>
-                </div>
-
-                @if (!string.IsNullOrWhiteSpace(status.LastErrorMessage))
-                {
-                    <div class="cb-admin-run-error">@status.LastErrorMessage</div>
-                }
-
-                <div class="cb-admin-actions">
-                    @if (isNba)
-                    {
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy"
-                                  OnClick="@(() => TriggerNbaAsync("PreGameInjuries", DynamicSchedulePlanner.NbaInjuryJobs, force: false))">
-                            Injuries Now
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy"
-                                  OnClick="@(() => TriggerNbaAsync("Highlights", DynamicSchedulePlanner.NbaHighlightJobs, force: false))">
-                            Highlights
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isBusy"
-                                  OnClick="@(() => TriggerNbaAsync("PostGameWave", DynamicSchedulePlanner.NbaPartialJobs, force: false))">
-                            Partial Wave
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@_isBusy"
-                                  OnClick="@(() => TriggerNbaAsync("Manual", null, force: true))">
-                            Full Sync
-                        </CbButton>
-                    }
-                    else
-                    {
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy"
-                                  OnClick="@(() => TriggerNhlAsync("PreGameInjuries", DynamicSchedulePlanner.NhlInjuryJobs, force: false))">
-                            Injuries Now
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy"
-                                  OnClick="@(() => TriggerNhlAsync("Highlights", DynamicSchedulePlanner.NhlHighlightJobs, force: false))">
-                            Highlights
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@_isBusy"
-                                  OnClick="@(() => TriggerNhlAsync("PostGameWave", DynamicSchedulePlanner.NhlPartialJobs, force: false))">
-                            Partial Wave
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@_isBusy"
-                                  OnClick="@(() => TriggerNhlAsync("Manual", null, force: true))">
-                            Full Sync
-                        </CbButton>
-                    }
-                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@_isBusy"
-                              OnClick="@(() => TogglePauseAsync(status.Sport, !status.IsAutoSchedulePaused))">
-                        @(status.IsAutoSchedulePaused ? "Resume Auto" : "Pause Auto")
-                    </CbButton>
-                </div>
-
-                @if (status.UpcomingWaves.Count > 0)
-                {
-                    <div class="cb-admin-waves">
-                        <div class="cb-admin-waves-title">Today's Dynamic Waves</div>
-                        @foreach (var wave in status.UpcomingWaves)
-                        {
-                            <div class="cb-admin-wave-row">
-                                <span class="cb-admin-wave-time">@FormatLocal(wave.ScheduledUtc)</span>
-                                <span class="cb-admin-wave-label">@wave.Label</span>
-                                <span class="cb-admin-pill">@(wave.UsesProxy ? "Pi Proxy" : "Direct")</span>
-                            </div>
-                        }
-                    </div>
-                }
-            </CbCardBody>
-        </CbCard>
-    };
 
     private void AppendLiveLog(string line)
     {
@@ -758,57 +445,55 @@ else
         });
     }
 
-    private async Task TriggerNbaAsync(string trigger, IReadOnlyList<string>? jobs, bool force)
+    private async Task HandleTriggerNbaAsync((string Trigger, IReadOnlyList<string>? Jobs, bool Force) args)
     {
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        _activeOperation = $"Running NBA {trigger}...";
+        _activeOperation = $"Running NBA {args.Trigger}...";
         _liveLogs.Clear();
-        StateHasChanged();
 
         await Mediator.Send(new RunScraperCommand(
-                SportKind.Nba, force, MaxGames: 10, Jobs: jobs,
-                DelaySeconds: 0.25, TriggerType: trigger, OnOutputLine: AppendLiveLog))
+                SportKind.Nba, args.Force, MaxGames: 10, Jobs: args.Jobs,
+                DelaySeconds: 0.25, TriggerType: args.Trigger, OnOutputLine: AppendLiveLog))
             .HandleAsync(
-                onSuccess: summary => _statusMessage = $"NBA {trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
+                onSuccess: summary => _statusMessage = $"NBA {args.Trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
                 onFailure: err => _errorMessage = err.Description);
 
         _isBusy = false;
         _activeOperation = null;
-        await LoadAsync(clearMessages: false);
+        await LoadAsync(clearMessages: false, refreshActiveDiagnostics: true);
     }
 
-    private async Task TriggerNhlAsync(string trigger, IReadOnlyList<string>? jobs, bool force)
+    private async Task HandleTriggerNhlAsync((string Trigger, IReadOnlyList<string>? Jobs, bool Force) args)
     {
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        _activeOperation = $"Running NHL {trigger}...";
+        _activeOperation = $"Running NHL {args.Trigger}...";
         _liveLogs.Clear();
-        StateHasChanged();
 
-        var isFullPull = trigger.Contains("Full", StringComparison.OrdinalIgnoreCase);
+        var isFullPull = args.Trigger.Contains("Full", StringComparison.OrdinalIgnoreCase);
         await Mediator.Send(new RunScraperCommand(
-                SportKind.Nhl, force, MaxGames: isFullPull ? 80 : 15, Jobs: jobs,
-                DelaySeconds: 0.6, TriggerType: trigger, OnOutputLine: AppendLiveLog))
+                SportKind.Nhl, args.Force, MaxGames: isFullPull ? 80 : 15, Jobs: args.Jobs,
+                DelaySeconds: 0.6, TriggerType: args.Trigger, OnOutputLine: AppendLiveLog))
             .HandleAsync(
-                onSuccess: summary => _statusMessage = $"NHL {trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
+                onSuccess: summary => _statusMessage = $"NHL {args.Trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
                 onFailure: err => _errorMessage = err.Description);
 
         _isBusy = false;
         _activeOperation = null;
-        await LoadAsync(clearMessages: false);
+        await LoadAsync(clearMessages: false, refreshActiveDiagnostics: true);
     }
 
-    private async Task TogglePauseAsync(string sport, bool pause)
+    private async Task HandleTogglePauseAsync((string Sport, bool Pause) args)
     {
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        await Mediator.Send(new SetAutoSchedulePausedCommand(sport, pause))
+        await Mediator.Send(new SetAutoSchedulePausedCommand(args.Sport, args.Pause))
             .HandleAsync(
-                onSuccess: () => _statusMessage = $"{sport} auto-scheduler {(pause ? "paused" : "resumed")}.",
+                onSuccess: () => _statusMessage = $"{args.Sport} auto-scheduler {(args.Pause ? "paused" : "resumed")}.",
                 onFailure: err => _errorMessage = err.Description);
         _isBusy = false;
         await LoadAsync(clearMessages: false);
@@ -823,21 +508,4 @@ else
             ? local.ToString("MMM d, HH:mm")
             : local.ToString("MMM d, h:mm tt");
     }
-
-    private static string FormatUptime(DateTime startedUtc)
-    {
-        var elapsed = DateTime.UtcNow - DateTime.SpecifyKind(startedUtc, DateTimeKind.Utc);
-        if (elapsed < TimeSpan.Zero) return "0m";
-        if (elapsed.TotalDays >= 1) return $"{(int)elapsed.TotalDays}d {elapsed.Hours}h {elapsed.Minutes}m";
-        if (elapsed.TotalHours >= 1) return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m";
-        return $"{Math.Max(0, elapsed.Minutes)}m {elapsed.Seconds}s";
-    }
-
-    private static CbVariant GetRunVariant(string status) => status switch
-    {
-        "Succeeded" => CbVariant.Success,
-        "Failed" => CbVariant.Danger,
-        "Running" => CbVariant.Info,
-        _ => CbVariant.Neutral
-    };
 }

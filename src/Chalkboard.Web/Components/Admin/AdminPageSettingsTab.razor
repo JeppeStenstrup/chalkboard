@@ -1,0 +1,144 @@
+@using Chalkboard.Core.Auth
+@using Chalkboard.Core.Features
+
+@{
+    var totalFeatures = FeatureGroups.Sum(g => g.Features.Count);
+    var enabledFeatures = FeatureGroups.Sum(g => g.Features.Count(f => f.EffectiveEnabled));
+}
+
+<div class="cb-admin-section">
+    <CbCard>
+        <CbCardHeader Title="Feature Flags &amp; Page Visibility">
+            <Actions>
+                <CbBadge Variant="CbVariant.Info">@enabledFeatures / @totalFeatures Live for Users</CbBadge>
+                <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnEnableAllFeatures.InvokeAsync())">
+                    Enable All
+                </CbButton>
+            </Actions>
+        </CbCardHeader>
+        <CbCardBody>
+            <p class="cb-admin-muted" style="margin-top:0;">
+                Toggle entire navigation groups (e.g. <strong>Study</strong> disables both Playbook Sandbox and Play Quizzes) or individual features for normal users. Admins always retain preview access.
+            </p>
+
+            <div class="cb-flag-groups">
+                @foreach (var group in FeatureGroups)
+                {
+                    <div class="cb-flag-group @(!group.IsEnabled ? "is-group-off" : "")">
+                        <div class="cb-flag-group-head">
+                            <div class="cb-flag-group-info">
+                                <div class="cb-flag-group-title">
+                                    <strong>@group.Label</strong>
+                                    <CbBadge Variant="@(group.IsEnabled ? CbVariant.Success : CbVariant.Warning)">
+                                        @(group.IsEnabled ? "Live" : "Hidden from Users")
+                                    </CbBadge>
+                                </div>
+                                <span class="cb-flag-desc">@group.Description</span>
+                            </div>
+                            <button type="button"
+                                    class="cb-flag-toggle @(group.IsEnabled ? "is-on" : "is-off")"
+                                    disabled="@IsBusy"
+                                    @onclick="@(() => OnToggleFlag.InvokeAsync((group.GroupKey, !group.IsEnabled, $"{group.Label} group")))">
+                                <span class="cb-flag-knob"></span>
+                                <span>@(group.IsEnabled ? "Group On" : "Group Off")</span>
+                            </button>
+                        </div>
+
+                        <div class="cb-flag-list">
+                            @foreach (var feat in group.Features)
+                            {
+                                <div class="cb-flag-row @(feat.MutedByGroup ? "is-muted" : "")">
+                                    <div class="cb-flag-row-info">
+                                        <div class="cb-flag-row-title">
+                                            <strong>@feat.Label</strong>
+                                            <code class="cb-flag-route">@feat.DefaultHref</code>
+                                            @if (feat.EffectiveEnabled)
+                                            {
+                                                <CbBadge Variant="CbVariant.Success">Live</CbBadge>
+                                            }
+                                            else if (feat.MutedByGroup)
+                                            {
+                                                <CbBadge Variant="CbVariant.Warning">Muted by Group</CbBadge>
+                                            }
+                                            else
+                                            {
+                                                <CbBadge Variant="CbVariant.Danger">Disabled</CbBadge>
+                                            }
+                                        </div>
+                                        <span class="cb-flag-desc">@feat.Description</span>
+                                        @if (feat.UpdatedUtc.HasValue && !string.IsNullOrWhiteSpace(feat.UpdatedByUsername))
+                                        {
+                                            <span class="cb-flag-audit">Updated @FormatLocal(feat.UpdatedUtc) by @feat.UpdatedByUsername</span>
+                                        }
+                                    </div>
+
+                                    <button type="button"
+                                            class="cb-flag-toggle @(feat.RawEnabled ? "is-on" : "is-off")"
+                                            disabled="@IsBusy"
+                                            @onclick="@(() => OnToggleFlag.InvokeAsync((feat.Key, !feat.RawEnabled, feat.Label)))">
+                                        <span class="cb-flag-knob"></span>
+                                        <span>@(feat.RawEnabled ? "On" : "Off")</span>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </CbCardBody>
+    </CbCard>
+</div>
+
+<div class="cb-admin-section">
+    <CbCard>
+        <CbCardHeader Title="User Management &amp; Roles">
+            <Actions>
+                <CbBadge Variant="CbVariant.Info">@Users.Count users</CbBadge>
+            </Actions>
+        </CbCardHeader>
+        <CbCardBody>
+            @if (Users.Count == 0)
+            {
+                <p class="cb-admin-muted">No registered users found.</p>
+            }
+            else
+            {
+                <div class="cb-admin-users">
+                    @foreach (var user in Users)
+                    {
+                        var isAdmin = string.Equals(user.Role, UserRoles.Admin, StringComparison.Ordinal);
+                        var nextRole = isAdmin ? UserRoles.User : UserRoles.Admin;
+                        <div class="cb-admin-user-row">
+                            <div class="cb-admin-user-info">
+                                <strong>@user.Username</strong>
+                                @if (user.Id == CurrentUserId)
+                                {
+                                    <span class="cb-admin-pill">you</span>
+                                }
+                                <CbBadge Variant="@(isAdmin ? CbVariant.Warning : CbVariant.Neutral)">@user.Role</CbBadge>
+                                <span class="cb-admin-run-meta">Joined @FormatLocal(user.CreatedUtc)</span>
+                            </div>
+                            <CbButton Variant="@(isAdmin ? CbVariant.Neutral : CbVariant.Primary)"
+                                      Size="CbSize.Sm"
+                                      Disabled="@IsBusy"
+                                      OnClick="@(() => OnChangeUserRole.InvokeAsync((user, nextRole)))">
+                                @(isAdmin ? "Demote to User" : "Promote to Admin")
+                            </CbButton>
+                        </div>
+                    }
+                </div>
+            }
+        </CbCardBody>
+    </CbCard>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<FeatureGroupAdminDto> FeatureGroups { get; set; } = [];
+    [Parameter] public IReadOnlyList<UserAccountDto> Users { get; set; } = [];
+    [Parameter] public int? CurrentUserId { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter, EditorRequired] public Func<DateTime?, string> FormatLocal { get; set; } = default!;
+    [Parameter] public EventCallback<(string Key, bool IsEnabled, string Label)> OnToggleFlag { get; set; }
+    [Parameter] public EventCallback OnEnableAllFeatures { get; set; }
+    [Parameter] public EventCallback<(UserAccountDto User, string NewRole)> OnChangeUserRole { get; set; }
+}

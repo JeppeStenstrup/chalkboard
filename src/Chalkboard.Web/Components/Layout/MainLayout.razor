@@ -227,14 +227,14 @@
                         var disabledLabel = FeatureFlags.GetDisabledLabelForPath(currentRel) ?? "This feature";
                         <div class="cb-admin-preview-banner">
                             <span><strong>Admin Preview</strong> — @disabledLabel is currently disabled for normal users.</span>
-                            <a href="/admin">Manage Feature Flags →</a>
+                            <a href="/admin/pages">Manage Feature Flags →</a>
                         </div>
                     }
                     else if (_isAdmin && SportState.IsNhl && !FeatureFlags.IsNhlEnabledForUsers())
                     {
                         <div class="cb-admin-preview-banner">
                             <span><strong>Admin Preview</strong> — NHL Hockey is currently disabled for normal users.</span>
-                            <a href="/admin">Manage Feature Flags →</a>
+                            <a href="/admin/pages">Manage Feature Flags →</a>
                         </div>
                     }
                     @Body

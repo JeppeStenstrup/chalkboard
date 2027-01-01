@@ -1,0 +1,130 @@
+@using Chalkboard.Core.Admin
+
+@if (IsLoading && Integrity is null)
+{
+    <div class="cb-admin-section">
+        <p class="cb-admin-muted">Running PostgreSQL integrity checks...</p>
+    </div>
+}
+else if (Integrity is not null)
+{
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="Live Integrity Checks">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Success">@Integrity.PassCount Pass</CbBadge>
+                    @if (Integrity.WarnCount > 0)
+                    {
+                        <CbBadge Variant="CbVariant.Warning">@Integrity.WarnCount Warn</CbBadge>
+                    }
+                    @if (Integrity.FailCount > 0)
+                    {
+                        <CbBadge Variant="CbVariant.Danger">@Integrity.FailCount Fail</CbBadge>
+                    }
+                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@(IsLoading || IsBusy)" OnClick="@(() => OnRefresh.InvokeAsync())">
+                        @(IsLoading ? "Checking..." : "Re-run Checks")
+                    </CbButton>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="cb-integrity-grid">
+                    @foreach (var check in Integrity.Checks)
+                    {
+                        <div class="cb-integrity-card @GetCheckCss(check.Status)">
+                            <div class="cb-integrity-head">
+                                <div class="cb-integrity-title-wrap">
+                                    <span class="cb-admin-pill">@check.Category</span>
+                                    <strong>@check.Label</strong>
+                                </div>
+                                <CbBadge Variant="@GetStatusVariant(check.Status)">@check.Status</CbBadge>
+                            </div>
+                            <div class="cb-integrity-summary">@check.Summary</div>
+                            <div class="cb-integrity-detail">@check.Detail</div>
+                        </div>
+                    }
+                </div>
+            </CbCardBody>
+        </CbCard>
+    </div>
+
+    var inv = Integrity.Inventory;
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="PostgreSQL Table Inventory">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Neutral">Checked @FormatLocal(Integrity.GeneratedUtc)</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="cb-inventory-groups">
+                    <div class="cb-inventory-group">
+                        <div class="cb-admin-waves-title">NBA Tables</div>
+                        <div class="cb-admin-counts">
+                            <div class="cb-admin-stat"><span>Teams</span><strong>@inv.NbaTeams.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Players</span><strong>@inv.NbaPlayers.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Scheduled</span><strong>@inv.NbaScheduledGames.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Games</span><strong>@inv.NbaGames.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Game Logs</span><strong>@inv.NbaPlayerGameLogs.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Shots</span><strong>@inv.NbaShots.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Play-by-Play</span><strong>@inv.NbaPlayByPlayEvents.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Team DNA</span><strong>@inv.NbaTeamDnaStats.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Injuries</span><strong>@inv.NbaInjuries.ToString("N0")</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="cb-inventory-group">
+                        <div class="cb-admin-waves-title">NHL Tables</div>
+                        <div class="cb-admin-counts">
+                            <div class="cb-admin-stat"><span>Teams</span><strong>@inv.NhlTeams.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Players</span><strong>@inv.NhlPlayers.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Games</span><strong>@inv.NhlGames.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Skater Logs</span><strong>@inv.NhlSkaterGameLogs.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Goalie Logs</span><strong>@inv.NhlGoalieGameLogs.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Shots</span><strong>@inv.NhlShots.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Play-by-Play</span><strong>@inv.NhlPlayByPlayEvents.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Goal Replays</span><strong>@inv.NhlGoalReplays.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Injuries</span><strong>@inv.NhlInjuries.ToString("N0")</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="cb-inventory-group">
+                        <div class="cb-admin-waves-title">Shared &amp; Analytics Tables</div>
+                        <div class="cb-admin-counts">
+                            <div class="cb-admin-stat"><span>Ingested Files</span><strong>@inv.IngestedFiles.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>DNA Snapshots</span><strong>@inv.TeamDnaSnapshots.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Predictions</span><strong>@inv.PredictionSnapshots.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Graded Preds</span><strong>@inv.GradedPredictionSnapshots.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Usage Events</span><strong>@inv.UsageEvents.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Usage Rollups</span><strong>@inv.UsageDailyRollups.ToString("N0")</strong></div>
+                            <div class="cb-admin-stat"><span>Scraper Runs</span><strong>@inv.ScraperRuns.ToString("N0")</strong></div>
+                        </div>
+                    </div>
+                </div>
+            </CbCardBody>
+        </CbCard>
+    </div>
+}
+
+@code {
+    [Parameter] public AdminDataIntegrityDto? Integrity { get; set; }
+    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter, EditorRequired] public Func<DateTime?, string> FormatLocal { get; set; } = default!;
+    [Parameter] public EventCallback OnRefresh { get; set; }
+
+    private static CbVariant GetStatusVariant(string status) => status switch
+    {
+        IntegrityCheckStatus.Pass => CbVariant.Success,
+        IntegrityCheckStatus.Warn => CbVariant.Warning,
+        IntegrityCheckStatus.Fail => CbVariant.Danger,
+        _ => CbVariant.Neutral
+    };
+
+    private static string GetCheckCss(string status) => status switch
+    {
+        IntegrityCheckStatus.Pass => "is-pass",
+        IntegrityCheckStatus.Warn => "is-warn",
+        IntegrityCheckStatus.Fail => "is-fail",
+        _ => string.Empty
+    };
+}

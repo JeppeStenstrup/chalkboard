@@ -1,0 +1,303 @@
+@using Chalkboard.Core.Admin
+@using Chalkboard.Core.Common
+@using Chalkboard.Core.Features
+
+@if (Dashboard is not null)
+{
+    var build = Dashboard.BuildInfo;
+    var totalFeatures = FeatureGroups.Sum(g => g.Features.Count);
+    var enabledFeatures = FeatureGroups.Sum(g => g.Features.Count(f => f.EffectiveEnabled));
+    var integrityIssues = Integrity is null ? 0 : Integrity.WarnCount + Integrity.FailCount;
+
+    <div class="cb-admin-health-strip">
+        <button type="button" class="cb-health-tile" @onclick="@(() => OnNavigateTab.InvokeAsync("jobs"))">
+            <span class="cb-health-label">NBA Pipeline</span>
+            <strong class="cb-health-val">@GetPipelineLabel(Dashboard.NbaStatus)</strong>
+            <small>Last sync @FormatLocal(Dashboard.NbaStatus.LastSuccessUtc)</small>
+        </button>
+        <button type="button" class="cb-health-tile" @onclick="@(() => OnNavigateTab.InvokeAsync("jobs"))">
+            <span class="cb-health-label">NHL Pipeline</span>
+            <strong class="cb-health-val">@GetPipelineLabel(Dashboard.NhlStatus)</strong>
+            <small>Last sync @FormatLocal(Dashboard.NhlStatus.LastSuccessUtc)</small>
+        </button>
+        <button type="button" class="cb-health-tile" @onclick="@(() => OnNavigateTab.InvokeAsync("integrity"))">
+            <span class="cb-health-label">Data Integrity</span>
+            <strong class="cb-health-val">
+                @(Integrity is null
+                    ? "Inspect →"
+                    : integrityIssues == 0
+                        ? $"{Integrity.PassCount}/{Integrity.Checks.Count} Passed"
+                        : $"{integrityIssues} {(integrityIssues == 1 ? "Issue" : "Issues")}")
+            </strong>
+            <small>@(Integrity is null ? "Open Data Integrity checks" : $"{Integrity.FailCount} fail · {Integrity.WarnCount} warn")</small>
+        </button>
+        <button type="button" class="cb-health-tile" @onclick="@(() => OnNavigateTab.InvokeAsync("pages"))">
+            <span class="cb-health-label">Page Visibility</span>
+            <strong class="cb-health-val">@enabledFeatures / @totalFeatures Live</strong>
+            <small>Manage pages &amp; user roles</small>
+        </button>
+    </div>
+
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="Release &amp; Runtime Info">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Primary">@build.DisplayVersion</CbBadge>
+                    @if (!string.IsNullOrWhiteSpace(build.ReleaseStage))
+                    {
+                        <CbBadge Variant="CbVariant.Warning">@build.ReleaseStage</CbBadge>
+                    }
+                    <CbBadge Variant="CbVariant.Info">@build.EnvironmentName</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="cb-admin-build-grid">
+                    <div class="cb-admin-stat">
+                        <span>Release Version</span>
+                        <strong>@build.DisplayVersion</strong>
+                        <small class="cb-admin-code">@(string.IsNullOrWhiteSpace(build.ReleaseStage) ? build.Version : $"{build.Version} ({build.ReleaseStage})")</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Commit</span>
+                        @if (build.CommitUrl is { } commitUrl)
+                        {
+                            <strong class="cb-admin-code">
+                                <a class="cb-admin-commit-link"
+                                   href="@commitUrl"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   title="@($"View commit {build.CommitSha} on GitHub")">
+                                    @build.ShortCommitSha
+                                </a>
+                            </strong>
+                        }
+                        else
+                        {
+                            <strong class="cb-admin-code" title="@build.CommitSha">@build.ShortCommitSha</strong>
+                        }
+                        <small class="cb-admin-code">@build.GitBranch</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Built At</span>
+                        <strong title="@(build.BuildTimestampUtc?.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "Unknown")">@FormatLocal(build.BuildTimestampUtc)</strong>
+                        <small class="cb-admin-code">@build.InformationalVersion</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Process Uptime</span>
+                        <strong>@FormatUptime(build.ProcessStartedUtc)</strong>
+                        <small>Started @FormatLocal(build.ProcessStartedUtc)</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Runtime</span>
+                        <strong>@build.FrameworkDescription</strong>
+                        <small>@build.OsArchitecture</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Host / Container</span>
+                        <strong class="cb-admin-code">@build.MachineName</strong>
+                        <small>@build.EnvironmentName</small>
+                    </div>
+                </div>
+            </CbCardBody>
+        </CbCard>
+    </div>
+
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="Usage &amp; Growth (First-Party)">
+                <Actions>
+                    <div class="cb-usage-window-pills" role="group" aria-label="Usage time window">
+                        @foreach (var days in new[] { 7, 30, 90 })
+                        {
+                            <button type="button"
+                                    class="cb-usage-pill @(UsageWindowDays == days ? "is-active" : "")"
+                                    disabled="@IsLoadingUsage"
+                                    @onclick="@(() => OnChangeUsageWindow.InvokeAsync(days))">
+                                @(days)d
+                            </button>
+                        }
+                    </div>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                @if (Usage is null)
+                {
+                    <p class="cb-admin-muted">Loading first-party usage telemetry...</p>
+                }
+                else
+                {
+                    var totalSportViews = Usage.NbaViews + Usage.NhlViews;
+                    var nbaPct = totalSportViews > 0 ? Math.Round(100.0 * Usage.NbaViews / totalSportViews, 1) : 0.0;
+                    var nhlPct = totalSportViews > 0 ? Math.Round(100.0 - nbaPct, 1) : 0.0;
+
+                    <div class="cb-usage-kpi-grid">
+                        <div class="cb-admin-stat">
+                            <span>Unique Visitors</span>
+                            <strong>@Usage.UniqueVisitors.ToString("N0")</strong>
+                            <small>Last @Usage.WindowDays days (daily salted)</small>
+                        </div>
+                        <div class="cb-admin-stat">
+                            <span>Returning Rate</span>
+                            <strong>@($"{Usage.ReturningPct:0.0}%")</strong>
+                            <small>@Usage.ReturningVisitors.ToString("N0") returning visitors</small>
+                        </div>
+                        <div class="cb-admin-stat">
+                            <span>Page Views</span>
+                            <strong>@Usage.TotalPageViews.ToString("N0")</strong>
+                            <small>Human traffic (bots excluded)</small>
+                        </div>
+                        <div class="cb-admin-stat">
+                            <span>Game Views</span>
+                            <strong>@Usage.GameViews.ToString("N0")</strong>
+                            <small>/game/{"{id}"} visits</small>
+                        </div>
+                        <div class="cb-admin-stat">
+                            <span>Shares &amp; Exports</span>
+                            <strong>@Usage.ShareAndExportActions.ToString("N0")</strong>
+                            <small>@($"{Usage.ShareConversionPct:0.0}%") of game views</small>
+                        </div>
+                        <div class="cb-admin-stat">
+                            <span>Social Unfurls</span>
+                            <strong>@Usage.SocialUnfurls.ToString("N0")</strong>
+                            <small>Discord, X, Reddit, Bluesky</small>
+                        </div>
+                    </div>
+
+                    @if (totalSportViews > 0)
+                    {
+                        <div class="cb-usage-sport-bar-wrap">
+                            <div class="cb-usage-sport-bar-head">
+                                <span>NBA: <strong>@($"{nbaPct:0.0}%")</strong> (@Usage.NbaViews.ToString("N0"))</span>
+                                <span>NHL: <strong>@($"{nhlPct:0.0}%")</strong> (@Usage.NhlViews.ToString("N0"))</span>
+                            </div>
+                            <div class="cb-usage-sport-bar">
+                                <div class="cb-usage-sport-nba" style="width: @($"{nbaPct:0.#}%")"></div>
+                                <div class="cb-usage-sport-nhl" style="width: @($"{nhlPct:0.#}%")"></div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (Usage.DailySeries.Count > 0)
+                    {
+                        var maxViews = Math.Max(1, Usage.DailySeries.Max(d => Math.Max(d.PageViews, d.UniqueVisitors)));
+                        const double chartW = 720.0;
+                        const double chartH = 140.0;
+                        const double padX = 8.0;
+                        const double padY = 12.0;
+                        var n = Usage.DailySeries.Count;
+                        var slotW = (chartW - padX * 2) / Math.Max(1, n);
+                        var barW = Math.Max(3.0, slotW * 0.62);
+
+                        <div class="cb-usage-chart-wrap">
+                            <div class="cb-usage-chart-head">
+                                <span>Daily Traffic (Last @Usage.WindowDays Days)</span>
+                                <span class="cb-usage-legend">
+                                    <span class="cb-usage-dot is-views"></span> Page Views
+                                    <span class="cb-usage-dot is-visitors"></span> Unique Visitors
+                                </span>
+                            </div>
+                            <svg class="cb-usage-svg" viewBox="0 0 720 156" role="img" aria-label="Daily page views and unique visitors chart">
+                                @for (int i = 0; i < n; i++)
+                                {
+                                    var pt = Usage.DailySeries[i];
+                                    var x = padX + i * slotW + (slotW - barW) / 2.0;
+                                    var pvH = (pt.PageViews / (double)maxViews) * (chartH - padY * 2);
+                                    var uvH = (pt.UniqueVisitors / (double)maxViews) * (chartH - padY * 2);
+                                    var pvY = chartH - padY - pvH;
+                                    var uvY = chartH - padY - uvH;
+                                    <g>
+                                        <title>@($"{pt.DayUtc}: {pt.UniqueVisitors} visitors, {pt.PageViews} views, {pt.GameViews} games, {pt.SocialUnfurls} unfurls")</title>
+                                        <rect x="@x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              y="@pvY.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              width="@barW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              height="@Math.Max(1.0, pvH).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              rx="2"
+                                              class="cb-usage-bar-views" />
+                                        <rect x="@x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              y="@uvY.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              width="@barW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              height="@Math.Max(1.0, uvH).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                              rx="2"
+                                              class="cb-usage-bar-visitors" />
+                                    </g>
+                                }
+                                <text x="8" y="152" class="cb-usage-axis">@Usage.DailySeries[0].DayUtc</text>
+                                <text x="712" y="152" text-anchor="end" class="cb-usage-axis">@Usage.DailySeries[^1].DayUtc</text>
+                            </svg>
+                        </div>
+                    }
+
+                    <div class="cb-usage-tables-grid">
+                        @RenderUsageDimensionTable("Top Referrers", Usage.TopReferrers, "Views")
+                        @RenderUsageDimensionTable("Top Pages", Usage.TopRoutes, "Views")
+                        @RenderUsageDimensionTable("Top Games Viewed", Usage.TopGames, "Views")
+                        @RenderUsageDimensionTable("Product Events", Usage.EventBreakdown, "Count")
+                    </div>
+
+                    <div class="cb-usage-meta-foot">
+                        <span>Raw events stored: <strong>@Usage.RawEventCount.ToString("N0")</strong></span>
+                        <span>Oldest raw: <strong>@FormatLocal(Usage.OldestRawEventUtc)</strong></span>
+                        <span>Last rollup: <strong>@FormatLocal(Usage.LastRollupUtc)</strong></span>
+                        <span>Admin traffic excluded automatically</span>
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+    </div>
+}
+
+@code {
+    [Parameter] public AdminObservabilityDashboardDto? Dashboard { get; set; }
+    [Parameter] public UsageDashboardDto? Usage { get; set; }
+    [Parameter] public AdminDataIntegrityDto? Integrity { get; set; }
+    [Parameter] public IReadOnlyList<FeatureGroupAdminDto> FeatureGroups { get; set; } = [];
+    [Parameter] public int UsageWindowDays { get; set; } = 30;
+    [Parameter] public bool IsLoadingUsage { get; set; }
+    [Parameter, EditorRequired] public Func<DateTime?, string> FormatLocal { get; set; } = default!;
+    [Parameter] public EventCallback<int> OnChangeUsageWindow { get; set; }
+    [Parameter] public EventCallback<string> OnNavigateTab { get; set; }
+
+    private RenderFragment RenderUsageDimensionTable(string title, IReadOnlyList<UsageDimensionRow> rows, string countLabel) => __builder =>
+    {
+        <div class="cb-usage-dim-card">
+            <div class="cb-usage-dim-title">@title</div>
+            @if (rows.Count == 0)
+            {
+                <div class="cb-admin-muted">No events recorded yet in this window.</div>
+            }
+            else
+            {
+                <div class="cb-usage-dim-list">
+                    @foreach (var row in rows)
+                    {
+                        <div class="cb-usage-dim-row">
+                            <span class="cb-usage-dim-label" title="@row.Key">@row.Label</span>
+                            <span class="cb-usage-dim-nums">
+                                <strong>@row.Count.ToString("N0")</strong>
+                                <small>@countLabel · @row.UniqueVisitors.ToString("N0") uniq</small>
+                            </span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    };
+
+    private static string GetPipelineLabel(ScraperScheduleStatusDto status) =>
+        status.IsRunning
+            ? "Running"
+            : status.IsAutoSchedulePaused
+                ? "Paused"
+                : !string.IsNullOrWhiteSpace(status.LastErrorMessage)
+                    ? "Last Run Failed"
+                    : "Healthy";
+
+    private static string FormatUptime(DateTime startedUtc)
+    {
+        var elapsed = DateTime.UtcNow - DateTime.SpecifyKind(startedUtc, DateTimeKind.Utc);
+        if (elapsed < TimeSpan.Zero) return "0m";
+        if (elapsed.TotalDays >= 1) return $"{(int)elapsed.TotalDays}d {elapsed.Hours}h {elapsed.Minutes}m";
+        if (elapsed.TotalHours >= 1) return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m";
+        return $"{Math.Max(0, elapsed.Minutes)}m {elapsed.Seconds}s";
+    }
+}

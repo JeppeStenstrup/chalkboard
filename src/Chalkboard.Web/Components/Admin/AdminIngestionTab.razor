@@ -1,0 +1,245 @@
+@using Chalkboard.Core.Admin
+@using Chalkboard.Core.Common
+
+@if (IsLoading && Ingestion is null)
+{
+    <div class="cb-admin-section">
+        <p class="cb-admin-muted">Loading data sourcing and ingestion diagnostics...</p>
+    </div>
+}
+else if (Ingestion is not null)
+{
+    var cfg = Ingestion.Config;
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="Ingestion &amp; Proxy Configuration">
+                <Actions>
+                    <CbButton Href="/sources" Variant="CbVariant.Neutral" Size="CbSize.Sm">
+                        Open Public Data Sources →
+                    </CbButton>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="cb-admin-build-grid">
+                    <div class="cb-admin-stat">
+                        <span>NBA Data Directory</span>
+                        <strong class="cb-admin-code" title="@cfg.NbaDataDir">@cfg.NbaDataDir</strong>
+                        <small>@(cfg.NbaDataDirExists ? "Directory exists on disk" : "Directory not found")</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>NHL Data Directory</span>
+                        <strong class="cb-admin-code" title="@cfg.NhlDataDir">@cfg.NhlDataDir</strong>
+                        <small>@(cfg.NhlDataDirExists ? "Directory exists on disk" : "Directory not found")</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Scraper Directory</span>
+                        <strong class="cb-admin-code" title="@(cfg.ScraperDir ?? "Auto-detected")">@(string.IsNullOrWhiteSpace(cfg.ScraperDir) ? "Auto-detected" : cfg.ScraperDir)</strong>
+                        <small>Python scraper working dir</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>NBA Proxy Routing</span>
+                        <strong>@(cfg.NbaProxyConfigured ? "Configured" : "Direct")</strong>
+                        <small>Credentials hidden</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Auto Scheduler &amp; NHL</span>
+                        <strong>@(cfg.EnableAutoScheduler ? "Scheduler On" : "Scheduler Off")</strong>
+                        <small>NHL Pipeline: @(cfg.EnableNhl ? "Enabled" : "Disabled")</small>
+                    </div>
+                    <div class="cb-admin-stat">
+                        <span>Startup &amp; API Auth</span>
+                        <strong>@(cfg.IngestApiKeyConfigured ? "API Key Set" : "API Key Not Set")</strong>
+                        <small>Ingest on startup: @(cfg.IngestOnStartup ? "Enabled" : "Disabled")</small>
+                    </div>
+                </div>
+            </CbCardBody>
+        </CbCard>
+    </div>
+
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="Manual Disk Ingestion">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Neutral">Reads local JSON manifests</CbBadge>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <p class="cb-admin-muted" style="margin-top:0;">
+                    Re-ingest existing scraper JSON payloads from disk into PostgreSQL without invoking the Python scrapers. Incremental mode skips unchanged SHA-256 hashes; Force re-processes every file.
+                </p>
+                <div class="cb-ingest-manual-grid">
+                    <div class="cb-ingest-sport-box">
+                        <div class="cb-ingest-sport-head">
+                            <strong>NBA Manifest Ingestion</strong>
+                            <CbBadge Variant="@(cfg.NbaDataDirExists ? CbVariant.Success : CbVariant.Warning)">
+                                @(cfg.NbaDataDirExists ? "Ready" : "Dir Missing")
+                            </CbBadge>
+                        </div>
+                        <div class="cb-admin-actions">
+                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
+                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nba, false)))">
+                                Ingest Changed Files
+                            </CbButton>
+                            <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@IsBusy"
+                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nba, true)))">
+                                Force Re-Ingest All
+                            </CbButton>
+                        </div>
+                    </div>
+
+                    <div class="cb-ingest-sport-box">
+                        <div class="cb-ingest-sport-head">
+                            <strong>NHL Manifest Ingestion</strong>
+                            <CbBadge Variant="@(cfg.NhlDataDirExists ? CbVariant.Success : CbVariant.Warning)">
+                                @(cfg.NhlDataDirExists ? "Ready" : "Dir Missing")
+                            </CbBadge>
+                        </div>
+                        <div class="cb-admin-actions">
+                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
+                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nhl, false)))">
+                                Ingest Changed Files
+                            </CbButton>
+                            <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@IsBusy"
+                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nhl, true)))">
+                                Force Re-Ingest All
+                            </CbButton>
+                        </div>
+                    </div>
+                </div>
+            </CbCardBody>
+        </CbCard>
+    </div>
+
+    var filteredSources = Ingestion.Sources
+        .Where(s => _sourceSportFilter == "ALL"
+            || (_sourceSportFilter == "NBA" && s.Sport == SportKind.Nba)
+            || (_sourceSportFilter == "NHL" && s.Sport == SportKind.Nhl))
+        .ToList();
+
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="Upstream Sources &amp; Dataset Freshness">
+                <Actions>
+                    <div class="cb-usage-window-pills" role="group" aria-label="Filter sources by sport">
+                        @foreach (var opt in new[] { "ALL", "NBA", "NHL" })
+                        {
+                            <button type="button"
+                                    class="cb-usage-pill @(_sourceSportFilter == opt ? "is-active" : "")"
+                                    @onclick="@(() => _sourceSportFilter = opt)">
+                                @(opt == "ALL" ? "All" : opt)
+                            </button>
+                        }
+                    </div>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                <div class="cb-source-health-list">
+                    @foreach (var src in filteredSources)
+                    {
+                        <div class="cb-source-health-row">
+                            <div class="cb-source-health-main">
+                                <div class="cb-source-health-title">
+                                    <CbBadge Variant="CbVariant.Neutral">@(src.Sport == SportKind.Nhl ? "NHL" : "NBA")</CbBadge>
+                                    <strong>@src.DatasetLabel</strong>
+                                    <CbBadge Variant="@(src.HasData ? CbVariant.Success : CbVariant.Warning)">
+                                        @(src.HasData ? "Synced" : "No Data")
+                                    </CbBadge>
+                                </div>
+                                <div class="cb-source-health-meta">
+                                    @if (!string.IsNullOrWhiteSpace(src.ProviderUrl))
+                                    {
+                                        <a class="cb-admin-commit-link" href="@src.ProviderUrl" target="_blank" rel="noopener noreferrer">@src.Provider</a>
+                                    }
+                                    else
+                                    {
+                                        <span>@src.Provider</span>
+                                    }
+                                    <span>• @src.RefreshCadence</span>
+                                    <span>• Keys: <code>@string.Join(", ", src.DatasetKeys)</code></span>
+                                </div>
+                            </div>
+                            <div class="cb-source-health-stats">
+                                <span><strong>@src.TrackedFileCount</strong> files</span>
+                                <span><strong>@src.TotalRecords.ToString("N0")</strong> rows</span>
+                                <span class="cb-admin-run-meta">@FormatLocal(src.LastIngestedUtc)</span>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </CbCardBody>
+        </CbCard>
+    </div>
+
+    var filteredFiles = Ingestion.IngestedFiles
+        .Where(f => _fileSportFilter == "ALL" || string.Equals(f.Sport, _fileSportFilter, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    <div class="cb-admin-section">
+        <CbCard>
+            <CbCardHeader Title="Ingested Files Ledger">
+                <Actions>
+                    <CbBadge Variant="CbVariant.Info">@filteredFiles.Count files</CbBadge>
+                    <div class="cb-usage-window-pills" role="group" aria-label="Filter ingested files by sport">
+                        @foreach (var opt in new[] { "ALL", "NBA", "NHL" })
+                        {
+                            <button type="button"
+                                    class="cb-usage-pill @(_fileSportFilter == opt ? "is-active" : "")"
+                                    @onclick="@(() => _fileSportFilter = opt)">
+                                @(opt == "ALL" ? "All" : opt)
+                            </button>
+                        }
+                    </div>
+                </Actions>
+            </CbCardHeader>
+            <CbCardBody>
+                @if (filteredFiles.Count == 0)
+                {
+                    <p class="cb-admin-muted">No ingested files recorded for this filter.</p>
+                }
+                else
+                {
+                    <div class="cb-ingest-table-wrap">
+                        <table class="cb-ingest-table">
+                            <thead>
+                                <tr>
+                                    <th>Sport</th>
+                                    <th>Dataset</th>
+                                    <th>Season</th>
+                                    <th>Relative Path</th>
+                                    <th class="cb-num">Records</th>
+                                    <th>SHA-256</th>
+                                    <th>Ingested</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var file in filteredFiles)
+                                {
+                                    <tr>
+                                        <td><CbBadge Variant="CbVariant.Neutral">@file.Sport</CbBadge></td>
+                                        <td><code>@file.Dataset</code></td>
+                                        <td>@file.Season</td>
+                                        <td class="cb-admin-code" title="@file.RelativePath">@file.RelativePath</td>
+                                        <td class="cb-num">@file.RecordCount.ToString("N0")</td>
+                                        <td><code class="cb-admin-code">@file.ShortSha256</code></td>
+                                        <td class="cb-admin-run-meta">@FormatLocal(file.IngestedUtc)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </CbCardBody>
+        </CbCard>
+    </div>
+}
+
+@code {
+    [Parameter] public AdminIngestionOverviewDto? Ingestion { get; set; }
+    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter, EditorRequired] public Func<DateTime?, string> FormatLocal { get; set; } = default!;
+    [Parameter] public EventCallback<(SportKind Sport, bool Force)> OnIngestFromDisk { get; set; }
+
+    private string _sourceSportFilter = "ALL";
+    private string _fileSportFilter = "ALL";
+}
