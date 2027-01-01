@@ -78,7 +78,7 @@ public static class FeatureCatalog
 
     public static IReadOnlyList<FeatureDefinition> Features { get; } =
     [
-        new(FeatureKeys.SportNhl, FeatureKeys.GroupSports, "NHL Hockey", "Enable NHL switcher, stats, DNA, shot charts, fun stats, and 10 FPS replays for normal users.", "/", 1, DefaultEnabled: false),
+        new(FeatureKeys.SportNhl, FeatureKeys.GroupSports, "NHL Hockey", "Enable NHL switcher, stats, DNA, shot charts, fun stats, and 10 FPS replays for normal users.", "/", 1, DefaultEnabled: true),
 
         new(FeatureKeys.DailyGames, FeatureKeys.GroupDaily, "Games", "Daily slate, season archive, and game recaps.", "/", 1),
         new(FeatureKeys.DailyGamePrep, FeatureKeys.GroupDaily, "Game Prep", "Pre-game scouting, injuries, and matchup prep.", "/game-prep", 2),

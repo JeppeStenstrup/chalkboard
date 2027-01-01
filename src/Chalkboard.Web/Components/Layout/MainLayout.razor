@@ -435,14 +435,10 @@
             targetKey: $"{previous.DisplayName()}->{sport.DisplayName()}",
             targetLabel: $"{previous.DisplayName()} to {sport.DisplayName()}");
 
-        // If switching to NHL while on an NBA-only page, redirect cleanly to Today.
-        if (sport == SportKind.Nhl)
+        // Always land on Games (/) so sport-specific routes (e.g. /game/{id}?sport=nhl, /teams/{slug}, /play-types, /playbook) never fail or snap back.
+        if (!string.IsNullOrEmpty(Navigation.ToBaseRelativePath(Navigation.Uri)))
         {
-            var rel = Navigation.ToBaseRelativePath(Navigation.Uri).ToLowerInvariant();
-            if (rel.StartsWith("playbook") || rel.StartsWith("quizzes"))
-            {
-                Navigation.NavigateTo("/");
-            }
+            Navigation.NavigateTo("/");
         }
     }
 

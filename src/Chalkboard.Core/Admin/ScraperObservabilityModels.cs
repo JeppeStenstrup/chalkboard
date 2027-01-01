@@ -115,7 +115,7 @@ public static class DynamicSchedulePlanner
             return waves;
         }
 
-        // 1. Pre-game injury refresh (90 min before first tip-off / puck-drop)
+        // 1. Early pre-game injury refresh (90 min before first tip-off / puck-drop)
         var firstStart = relevantStarts[0];
         var preGameUtc = firstStart.AddMinutes(-90);
         if (preGameUtc > nowUtc.AddMinutes(-10))
@@ -129,12 +129,45 @@ public static class DynamicSchedulePlanner
                 UsesProxy: false));
         }
 
-        // 2. Coalesced post-game partial waves (estimate ready = start + 2h45m, cluster within 40 min)
-        var estimatedReady = relevantStarts.Select(s => s.AddMinutes(165)).ToList();
+        // 1b. Pre-game final freeze waves (45 min before each game cluster so late scratches and frozen predictions lock cleanly)
+        var freezeClusters = new List<(DateTime FreezeUtc, int Count)>();
+        foreach (var freezeAt in relevantStarts.Select(s => s.AddMinutes(-45)))
+        {
+            if (freezeClusters.Count == 0 || (freezeAt - freezeClusters[^1].FreezeUtc) > TimeSpan.FromMinutes(30))
+            {
+                freezeClusters.Add((freezeAt, 1));
+            }
+            else
+            {
+                var last = freezeClusters[^1];
+                freezeClusters[^1] = (last.FreezeUtc, last.Count + 1);
+            }
+        }
+
+        var freezeIdx = 1;
+        foreach (var (freezeUtc, count) in freezeClusters)
+        {
+            if (freezeUtc > nowUtc.AddMinutes(-10))
+            {
+                waves.Add(new PlannedScrapeWaveDto(
+                    ScheduledUtc: freezeUtc < nowUtc ? nowUtc : freezeUtc,
+                    TriggerType: "PreGameFreeze",
+                    Label: $"Pre-Game Freeze {freezeIdx} ({count} {(count == 1 ? "game" : "games")})",
+                    Jobs: isNba ? NbaInjuryJobs : NhlInjuryJobs,
+                    GameCount: count,
+                    UsesProxy: false));
+            }
+            freezeIdx++;
+        }
+
+        // 2. Fast post-game partial waves (target 5-15 min after final buzzer: start + 135m NBA / 140m NHL, cluster within 15 min)
+        // plus a +20 min follow-up sweep for overtime / late-finishing games.
+        var baseDurationMin = isNba ? 135 : 140;
+        var estimatedReady = relevantStarts.Select(s => s.AddMinutes(baseDurationMin)).ToList();
         var clusters = new List<(DateTime ReadyUtc, int Count)>();
         foreach (var ready in estimatedReady)
         {
-            if (clusters.Count == 0 || (ready - clusters[^1].ReadyUtc) > TimeSpan.FromMinutes(40))
+            if (clusters.Count == 0 || (ready - clusters[^1].ReadyUtc) > TimeSpan.FromMinutes(15))
             {
                 clusters.Add((ready, 1));
             }
@@ -148,12 +181,24 @@ public static class DynamicSchedulePlanner
         var waveIdx = 1;
         foreach (var (readyUtc, count) in clusters)
         {
-            if (readyUtc > nowUtc.AddMinutes(-15))
+            if (readyUtc > nowUtc.AddMinutes(-10))
             {
                 waves.Add(new PlannedScrapeWaveDto(
                     ScheduledUtc: readyUtc < nowUtc ? nowUtc : readyUtc,
                     TriggerType: "PostGameWave",
                     Label: $"Post-Game Wave {waveIdx} ({count} {(count == 1 ? "game" : "games")})",
+                    Jobs: isNba ? NbaPartialJobs : NhlPartialJobs,
+                    GameCount: count,
+                    UsesProxy: false));
+            }
+
+            var otSweepUtc = readyUtc.AddMinutes(20);
+            if (otSweepUtc > nowUtc.AddMinutes(-10))
+            {
+                waves.Add(new PlannedScrapeWaveDto(
+                    ScheduledUtc: otSweepUtc < nowUtc ? nowUtc : otSweepUtc,
+                    TriggerType: "PostGameWave",
+                    Label: $"Post-Game OT Sweep {waveIdx} ({count} {(count == 1 ? "game" : "games")})",
                     Jobs: isNba ? NbaPartialJobs : NhlPartialJobs,
                     GameCount: count,
                     UsesProxy: false));

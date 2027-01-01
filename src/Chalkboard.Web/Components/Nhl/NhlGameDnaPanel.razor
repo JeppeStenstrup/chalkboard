@@ -1,6 +1,31 @@
 @using Chalkboard.Core.Nhl
 
 <section class="nhl-gdna-panel" aria-label="NHL Game DNA Storyboard">
+    @{
+        var pl = GameDna.ProcessLuck;
+        var awayG = pl.Away;
+        var homeG = pl.Home;
+        var bestGoalie = Math.Abs(awayG.GoalieGsax) >= Math.Abs(homeG.GoalieGsax) ? awayG : homeG;
+    }
+    <div class="nhl-exec-strip">
+        <div class="nhl-exec-cell">
+            <span class="nhl-exec-label">Process vs. Luck</span>
+            <strong>@pl.VerdictBadge</strong>
+        </div>
+        <div class="nhl-exec-cell">
+            <span class="nhl-exec-label">Expected Goals (xG)</span>
+            <strong>@awayG.TeamAbbreviation @awayG.ExpectedGoals.ToString("0.00") — @homeG.ExpectedGoals.ToString("0.00") @homeG.TeamAbbreviation</strong>
+        </div>
+        <div class="nhl-exec-cell">
+            <span class="nhl-exec-label">Goalie Impact (GSAx)</span>
+            <strong>@bestGoalie.TeamAbbreviation @(bestGoalie.GoalieGsax >= 0 ? "+" : "")@bestGoalie.GoalieGsax.ToString("0.00") GSAx</strong>
+        </div>
+        <div class="nhl-exec-cell">
+            <span class="nhl-exec-label">Shots on Goal</span>
+            <strong>@awayG.TeamAbbreviation @awayG.ShotsOnGoal — @homeG.ShotsOnGoal @homeG.TeamAbbreviation</strong>
+        </div>
+    </div>
+
     <NhlScoreFlowRiverCard River="@GameDna.ScoreFlow"
                            AwayTeam="@GameDna.AwayTeam"
                            HomeTeam="@GameDna.HomeTeam"
