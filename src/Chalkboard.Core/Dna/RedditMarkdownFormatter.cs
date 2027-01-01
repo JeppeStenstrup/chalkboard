@@ -31,7 +31,10 @@ public static class RedditMarkdownFormatter
             sb.AppendLine($"- **Frozen Pre-Game Pick:** {fav} ({favPct.ToString("0.0", CultureInfo.InvariantCulture)}%, by {margin.ToString("0.0", CultureInfo.InvariantCulture)} {autopsy.PreGamePrediction.MarginUnit})");
             if (data.ModelAccuracy is { GradedCount: > 0 } acc)
             {
-                sb.AppendLine($"- **Season Model Track Record:** {acc.AccuracyPct.ToString("0.0", CultureInfo.InvariantCulture)}% ({acc.CorrectCount}/{acc.GradedCount} graded games)");
+                var partialNote = acc.IsPartialCurrentSeason && !string.IsNullOrWhiteSpace(acc.TrackingSinceDate)
+                    ? $" — since {acc.TrackingSinceDate}, partial season"
+                    : string.Empty;
+                sb.AppendLine($"- **Season Model Track Record:** {acc.AccuracyPct.ToString("0.0", CultureInfo.InvariantCulture)}% ({acc.CorrectCount}/{acc.GradedCount} graded games{partialNote})");
             }
             sb.AppendLine();
 
@@ -65,7 +68,10 @@ public static class RedditMarkdownFormatter
             sb.AppendLine($"- **Weakside Projection:** **{pred.FavoredTeamAbbreviation}** ({Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct).ToString("0.0", CultureInfo.InvariantCulture)}%, by {Math.Abs(pred.ProjectedHomeMargin).ToString("0.0", CultureInfo.InvariantCulture)} {pred.MarginUnit}) · Volatility: {pred.VolatilityLabel}");
             if (data.ModelAccuracy is { GradedCount: > 0 } acc)
             {
-                sb.AppendLine($"- **Season Model Track Record:** {acc.AccuracyPct.ToString("0.0", CultureInfo.InvariantCulture)}% ({acc.CorrectCount}/{acc.GradedCount} graded games)");
+                var partialNote = acc.IsPartialCurrentSeason && !string.IsNullOrWhiteSpace(acc.TrackingSinceDate)
+                    ? $" — since {acc.TrackingSinceDate}, partial season"
+                    : string.Empty;
+                sb.AppendLine($"- **Season Model Track Record:** {acc.AccuracyPct.ToString("0.0", CultureInfo.InvariantCulture)}% ({acc.CorrectCount}/{acc.GradedCount} graded games{partialNote})");
             }
             sb.AppendLine();
 
