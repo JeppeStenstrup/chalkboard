@@ -863,37 +863,3 @@
     flex-wrap: wrap;
     gap: 0.45rem;
 }
-
-/* v1.0 Launch Readiness Checklist */
-.cb-admin-shell ::deep .cb-readiness-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 0.7rem;
-}
-
-.cb-admin-shell ::deep .cb-readiness-item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    padding: 0.7rem 0.85rem;
-    border-radius: 10px;
-    border: 1px solid var(--ec-border-subtle, #e2e8f0);
-    background: var(--ec-bg-canvas, #f8fafc);
-}
-
-.cb-admin-shell ::deep .cb-readiness-item.is-pass {
-    border-color: rgba(16, 185, 129, 0.35);
-}
-
-.cb-admin-shell ::deep .cb-readiness-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.45rem;
-    font-size: 0.84rem;
-}
-
-.cb-admin-shell ::deep .cb-readiness-detail {
-    font-size: 0.76rem;
-    color: var(--ec-text-muted, #64748b);
-}

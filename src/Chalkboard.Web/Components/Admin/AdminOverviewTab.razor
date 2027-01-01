@@ -244,43 +244,11 @@
             </CbCardBody>
         </CbCard>
     </div>
-
-    @if (Readiness is not null)
-    {
-        <div class="cb-admin-section">
-            <CbCard>
-                <CbCardHeader Title="v1.0 Launch Readiness Checklist">
-                    <Actions>
-                        <CbBadge Variant="@(Readiness.ReadyForV1 ? CbVariant.Success : CbVariant.Warning)">
-                            @Readiness.PassedCount / @Readiness.TotalCount Ready
-                        </CbBadge>
-                    </Actions>
-                </CbCardHeader>
-                <CbCardBody>
-                    <div class="cb-readiness-grid">
-                        @foreach (var check in Readiness.Checks)
-                        {
-                            <div class="cb-readiness-item @(check.Passed ? "is-pass" : "is-warn")">
-                                <div class="cb-readiness-head">
-                                    <strong>@check.Label</strong>
-                                    <CbBadge Variant="@(check.Passed ? CbVariant.Success : CbVariant.Warning)">
-                                        @(check.Passed ? "Ready" : "Pending")
-                                    </CbBadge>
-                                </div>
-                                <span class="cb-readiness-detail">@check.Detail</span>
-                            </div>
-                        }
-                    </div>
-                </CbCardBody>
-            </CbCard>
-        </div>
-    }
 }
 
 @code {
     [Parameter] public AdminObservabilityDashboardDto? Dashboard { get; set; }
     [Parameter] public UsageDashboardDto? Usage { get; set; }
-    [Parameter] public LaunchReadinessDto? Readiness { get; set; }
     [Parameter] public AdminDataIntegrityDto? Integrity { get; set; }
     [Parameter] public IReadOnlyList<FeatureGroupAdminDto> FeatureGroups { get; set; } = [];
     [Parameter] public int UsageWindowDays { get; set; } = 30;

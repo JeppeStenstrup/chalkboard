@@ -125,7 +125,6 @@
                 default:
                     <AdminOverviewTab Dashboard="@_dashboard"
                                       Usage="@_usage"
-                                      Readiness="@_readiness"
                                       Integrity="@_integrity"
                                       FeatureGroups="@_featureGroups"
                                       UsageWindowDays="@_usageWindowDays"
@@ -165,7 +164,6 @@
     private string _activeTab = TabOverview;
     private AdminObservabilityDashboardDto? _dashboard;
     private UsageDashboardDto? _usage;
-    private LaunchReadinessDto? _readiness;
     private AdminDataIntegrityDto? _integrity;
     private AdminIngestionOverviewDto? _ingestion;
     private int _usageWindowDays = 30;
@@ -304,10 +302,6 @@
                 },
                 onFailure: err => _errorMessage = err.Description);
         await LoadUsageAsync();
-        await Mediator.Send(new GetAdminLaunchReadinessQuery())
-            .HandleAsync(
-                onSuccess: r => _readiness = r,
-                onFailure: _ => { });
 
         if (refreshActiveDiagnostics)
         {
@@ -362,10 +356,6 @@
             return;
         _usageWindowDays = days;
         await LoadUsageAsync();
-        await Mediator.Send(new GetAdminLaunchReadinessQuery())
-            .HandleAsync(
-                onSuccess: r => _readiness = r,
-                onFailure: _ => { });
     }
 
     private async Task TriggerUsageRollupAsync()
@@ -379,10 +369,6 @@
                 onFailure: err => _errorMessage = err.Description);
         _isBusy = false;
         await LoadUsageAsync();
-        await Mediator.Send(new GetAdminLaunchReadinessQuery())
-            .HandleAsync(
-                onSuccess: r => _readiness = r,
-                onFailure: _ => { });
     }
 
     private async Task HandleSyncSnapshotsAsync(SportKind sport)
