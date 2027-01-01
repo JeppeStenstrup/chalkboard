@@ -68,6 +68,15 @@
                         </div>
                     }
                 </div>
+
+                @if (ModelAccuracy is { GradedCount: > 0 } acc)
+                {
+                    var losses = acc.GradedCount - acc.CorrectCount;
+                    <div class="dna-ledger-foot">
+                        <span>Season model record: <strong>@acc.CorrectCount-@losses</strong> (@($"{acc.AccuracyPct:0.0}%") across @acc.GradedCount graded games)</span>
+                        <a class="cb-inline-link" href="/dna-evolution">Audit full ledger →</a>
+                    </div>
+                }
             </CbCardBody>
         </CbCard>
 
@@ -379,6 +388,7 @@
 
 @code {
     [Parameter] public MatchupDnaClashDto? Clash { get; set; }
+    [Parameter] public SeasonModelAccuracyDto? ModelAccuracy { get; set; }
 
     private string _dumbbellFilter = "gaps";
     private string _clashView = "both";
