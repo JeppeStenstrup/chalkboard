@@ -13,7 +13,7 @@ public static class ShareCardSvgRenderer
 {
     public const int Width = 1200;
     public const int Height = 630;
-    public const int RenderVersion = 10;
+    public const int RenderVersion = 11;
     private const string FontSans = "DejaVu Sans, sans-serif";
     private const string FontMono = "DejaVu Sans Mono, monospace";
 
@@ -178,24 +178,24 @@ public static class ShareCardSvgRenderer
         sb.Append($"""<text x="152" y="138" font-family="{FontSans}" font-size="24" font-weight="700" fill="#f8fafc">{Esc(Trunc(data.AwayFullName, 26))}</text>""");
         sb.Append($"""<text x="152" y="164" font-family="{FontMono}" font-size="14" fill="#94a3b8">{Esc(data.AwayRecord)} · AWAY</text>""");
 
+        var favWinPct = Math.Max(pred.HomeWinProbabilityPct, pred.AwayWinProbabilityPct);
         sb.Append($"""<text x="600" y="142" text-anchor="middle" font-family="{FontMono}" font-size="14" font-weight="700" fill="#94a3b8">WIN PROBABILITY</text>""");
-        sb.Append($"""<text x="600" y="168" text-anchor="middle" font-family="{FontSans}" font-size="15" font-weight="700" fill="#f8fafc">{Esc($"{pred.FavoredTeamAbbreviation} by {Math.Abs(pred.ProjectedHomeMargin):0.0} {pred.MarginUnit}")}</text>""");
+        sb.Append($"""<text x="600" y="168" text-anchor="middle" font-family="{FontSans}" font-size="16" font-weight="700" fill="#f8fafc">{Esc($"{pred.FavoredTeamAbbreviation} {favWinPct:0.0}%")}</text>""");
 
         sb.Append($"""<text x="1048" y="138" text-anchor="end" font-family="{FontSans}" font-size="24" font-weight="700" fill="#f8fafc">{Esc(Trunc(data.HomeFullName, 26))}</text>""");
         sb.Append($"""<text x="1048" y="164" text-anchor="end" font-family="{FontMono}" font-size="14" fill="#94a3b8">HOME · {Esc(data.HomeRecord)}</text>""");
         AppendTeamBadge(sb, 1068, 114, data.HomeTeam, homePalette);
 
-        // Win probability bar
+        // Win probability bar (single continuous pill)
         var awayPct = Math.Clamp(pred.AwayWinProbabilityPct, 5.0, 95.0);
-        var homePct = 100.0 - awayPct;
         var barW = 1068.0;
         var awayW = barW * (awayPct / 100.0);
-        var homeW = barW - awayW;
+        var splitX = (66.0 + awayW).ToString("0.0", CultureInfo.InvariantCulture);
         sb.Append($"""<text x="66" y="196" font-family="{FontMono}" font-size="13" font-weight="700" fill="{matchupColors.First}">{Esc(data.AwayTeam)} {pred.AwayWinProbabilityPct:0.0}%</text>""");
         sb.Append($"""<text x="1134" y="196" text-anchor="end" font-family="{FontMono}" font-size="13" font-weight="700" fill="{matchupColors.Second}">{Esc(data.HomeTeam)} {pred.HomeWinProbabilityPct:0.0}%</text>""");
         sb.Append("""<rect x="66" y="206" width="1068" height="16" rx="8" fill="#1e293b" />""");
-        sb.Append($"""<rect x="66" y="206" width="{awayW.ToString("0.0", CultureInfo.InvariantCulture)}" height="16" rx="8" fill="{matchupColors.First}" />""");
-        sb.Append($"""<rect x="{(66.0 + awayW).ToString("0.0", CultureInfo.InvariantCulture)}" y="206" width="{homeW.ToString("0.0", CultureInfo.InvariantCulture)}" height="16" rx="8" fill="{matchupColors.Second}" />""");
+        sb.Append($"""<path d="M 74,206 H {splitX} V 222 H 74 A 8,8 0 0 1 74,206 Z" fill="{matchupColors.First}" />""");
+        sb.Append($"""<path d="M {splitX},206 H 1126 A 8,8 0 0 1 1126,222 H {splitX} Z" fill="{matchupColors.Second}" />""");
 
         // Left panel: Style Clashes
         sb.Append("""<rect x="40" y="260" width="546" height="290" rx="12" fill="#111827" stroke="#1e293b" stroke-width="1.2" />""");
