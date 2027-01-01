@@ -80,13 +80,10 @@
             {
                 case TabPages:
                     <AdminPageSettingsTab FeatureGroups="@_featureGroups"
-                                          Users="@_users"
-                                          CurrentUserId="@_currentUserId"
                                           IsBusy="@_isBusy"
                                           FormatLocal="@FormatLocal"
                                           OnToggleFlag="HandleToggleFlagAsync"
-                                          OnEnableAllFeatures="EnableAllFeaturesAsync"
-                                          OnChangeUserRole="HandleChangeUserRoleAsync" />
+                                          OnEnableAllFeatures="EnableAllFeaturesAsync" />
                     break;
 
                 case TabIntegrity:
@@ -117,6 +114,14 @@
                                   OnSyncSnapshots="HandleSyncSnapshotsAsync" />
                     break;
 
+                case TabUsers:
+                    <AdminUsersTab Users="@_users"
+                                   CurrentUserId="@_currentUserId"
+                                   IsBusy="@_isBusy"
+                                   FormatLocal="@FormatLocal"
+                                   OnChangeUserRole="HandleChangeUserRoleAsync" />
+                    break;
+
                 default:
                     <AdminOverviewTab Dashboard="@_dashboard"
                                       Usage="@_usage"
@@ -139,6 +144,7 @@
     private const string TabIntegrity = "integrity";
     private const string TabIngestion = "ingestion";
     private const string TabJobs = "jobs";
+    private const string TabUsers = "users";
 
     private static readonly HashSet<string> ValidTabs = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -146,7 +152,8 @@
         TabPages,
         TabIntegrity,
         TabIngestion,
-        TabJobs
+        TabJobs,
+        TabUsers
     };
 
     [Parameter] public string? TabSlug { get; set; }
@@ -240,7 +247,8 @@
             new CbTabItem(TabPages, "Page Settings", pagesMeta),
             new CbTabItem(TabIntegrity, "Data Integrity", integrityMeta),
             new CbTabItem(TabIngestion, "Sourcing & Ingestion", ingestionMeta),
-            new CbTabItem(TabJobs, "Jobs", jobsMeta)
+            new CbTabItem(TabJobs, "Jobs", jobsMeta),
+            new CbTabItem(TabUsers, "User Management", _users.Count > 0 ? $"{_users.Count}" : null)
         ];
     }
 
