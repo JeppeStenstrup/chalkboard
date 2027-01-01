@@ -66,11 +66,14 @@
                           OnClick="@(() => _showShareModal = true)">
                     Share Card
                 </CbButton>
-                <CbButton Variant="@(_showRedditExport ? CbVariant.Primary : CbVariant.Neutral)"
-                          Size="CbSize.Sm"
-                          OnClick="@ToggleRedditExport">
-                    @(_showRedditExport ? "Hide Reddit MD" : "Reddit Markdown")
-                </CbButton>
+                @if (_isAdmin)
+                {
+                    <CbButton Variant="@(_showRedditExport ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@ToggleRedditExport">
+                        @(_showRedditExport ? "Hide Reddit MD" : "Reddit Markdown")
+                    </CbButton>
+                }
             }
             @if (!string.IsNullOrWhiteSpace(HeroHighlightUrl))
             {
@@ -93,7 +96,7 @@
     }
 </div>
 
-@if (_showRedditExport && _detail is not null)
+@if (_isAdmin && _showRedditExport && _detail is not null)
 {
     <div class="gdetail-reddit-drawer">
         <div class="gdetail-reddit-head">
@@ -1119,6 +1122,9 @@ else if (HasHeroData)
 
     private void ToggleRedditExport()
     {
+        if (!_isAdmin)
+            return;
+
         _showRedditExport = !_showRedditExport;
         if (_showRedditExport && !string.IsNullOrWhiteSpace(GameId))
         {
@@ -1296,6 +1302,7 @@ else if (HasHeroData)
         _nhlUpcomingPreview = null;
         _playTeamScope = "h2h";
         _selectedReplayIdx = 0;
+        _showRedditExport = false;
 
         int? currentUserId = null;
         if (AuthStateTask is not null)

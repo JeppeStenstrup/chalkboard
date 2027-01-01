@@ -115,15 +115,15 @@ public static class ShareCardEndpoints
         HttpContext ctx,
         string sport,
         string gameId,
-        FeatureFlagCache flags,
         UsageEventQueue queue,
         IMediator mediator,
         string? download,
         CancellationToken ct)
     {
-        var sportKind = ParseSport(sport);
-        if (sportKind == SportKind.Nhl && !ctx.User.IsInRole(UserRoles.Admin) && !flags.IsFeatureEnabled(FeatureKeys.SportNhl))
+        if (!ctx.User.IsInRole(UserRoles.Admin))
             return Results.NotFound();
+
+        var sportKind = ParseSport(sport);
 
         var res = await mediator.Send(new GetGameDetailQuery(gameId, sportKind, null), ct);
         if (!res.TryGetValue(out var vm) || vm.Detail is null)
