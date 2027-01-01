@@ -2,6 +2,7 @@
 @page "/games/{GameId}"
 @using System.Globalization
 @using Chalkboard.Application.Features.GameDetail
+@using Chalkboard.Core.Admin
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Court
@@ -21,9 +22,27 @@
 @inject FeatureFlagCache FeatureFlags
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
+@inject CircuitUsageContext UsageContext
+@inject NavigationManager Navigation
 @inject IngestionOptions IngestionOptions
 
 <PageTitle>@(HasHeroData ? AppIdentity.FormatPageTitle($"{HeroAwayTeam} @ {HeroHomeTeam}") : AppIdentity.FormatPageTitle("Matchup"))</PageTitle>
+
+@if (HasHeroData && !string.IsNullOrWhiteSpace(GameId))
+{
+    <HeadContent>
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content="@OgTitle" />
+        <meta property="og:description" content="@OgDescription" />
+        <meta property="og:image" content="@OgImageUrl" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="@OgTitle" />
+        <meta name="twitter:description" content="@OgDescription" />
+        <meta name="twitter:image" content="@OgImageUrl" />
+    </HeadContent>
+}
 
 <div class="gdetail-back-bar">
     <a class="gdetail-back-link" href="@ResolveBackUrl()">
@@ -40,6 +59,22 @@
                           Note="Box scores, play-by-play, injury statuses, and highlight links."
                           SectionId="@(_activeSport == SportKind.Nhl ? "nhl-games" : "nba-games")"
                           Placement="bottom-right" />
+            @if (_detail is not null && !string.IsNullOrWhiteSpace(GameId))
+            {
+                <CbButton Variant="CbVariant.Neutral"
+                          Size="CbSize.Sm"
+                          OnClick="@(() => _showShareModal = true)">
+                    Share Card
+                </CbButton>
+                @if (_isAdmin)
+                {
+                    <CbButton Variant="@(_showRedditExport ? CbVariant.Primary : CbVariant.Neutral)"
+                              Size="CbSize.Sm"
+                              OnClick="@ToggleRedditExport">
+                        @(_showRedditExport ? "Hide Reddit MD" : "Reddit Markdown")
+                    </CbButton>
+                }
+            }
             @if (!string.IsNullOrWhiteSpace(HeroHighlightUrl))
             {
                 <CbButton Href="@HeroHighlightUrl"
@@ -60,6 +95,25 @@
         </div>
     }
 </div>
+
+@if (_isAdmin && _showRedditExport && _detail is not null)
+{
+    <div class="gdetail-reddit-drawer">
+        <div class="gdetail-reddit-head">
+            <span><strong>Reddit Thread Breakdown</strong> — select all &amp; paste into r/nba, r/hockey, or team threads</span>
+            <a class="cb-inline-link" href="@RedditMarkdownDownloadUrl" download>Download .md ↗</a>
+        </div>
+        <textarea class="gdetail-reddit-textarea" readonly rows="10">@BuildRedditMarkdown()</textarea>
+    </div>
+}
+
+@if (_detail is not null && !string.IsNullOrWhiteSpace(GameId))
+{
+    <ShareCardPreviewModal @bind-Open="_showShareModal"
+                           Title="@($"{HeroAwayTeam} @ {HeroHomeTeam} Share Card")"
+                           Subtitle="Preview the 1200×630 card before downloading PNG or SVG."
+                           Options="@GameShareCardOptions" />
+}
 
 @if (_loading)
 {
@@ -176,7 +230,7 @@ else if (HasHeroData)
             {
                 @if (_detail?.Autopsy is not null)
                 {
-                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" />
+                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" ModelAccuracy="_detail.ModelAccuracy" />
                 }
 
                 @if (_nbaOverview?.GameDna is not null)
@@ -419,7 +473,7 @@ else if (HasHeroData)
             }
             else if (_activeTab == "predna" && _detail?.Clash is not null)
             {
-                <TeamDnaClashPanel Clash="_detail.Clash" />
+                <TeamDnaClashPanel Clash="_detail.Clash" ModelAccuracy="_detail.ModelAccuracy" />
             }
         </div>
     }
@@ -604,7 +658,7 @@ else if (HasHeroData)
             {
                 @if (_detail?.Clash is not null)
                 {
-                    <TeamDnaClashPanel Clash="_detail.Clash" />
+                    <TeamDnaClashPanel Clash="_detail.Clash" ModelAccuracy="_detail.ModelAccuracy" />
                 }
 
                 var activeBlueprint = _nbaUpcomingPreview?.Blueprint ?? _nbaBlueprint;
@@ -663,7 +717,7 @@ else if (HasHeroData)
             {
                 @if (_detail?.Autopsy is not null)
                 {
-                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" />
+                    <PostGameAutopsyPanel Autopsy="_detail.Autopsy" ModelAccuracy="_detail.ModelAccuracy" />
                 }
 
                 @if (_nhlOverview?.GameDna is not null)
@@ -841,7 +895,7 @@ else if (HasHeroData)
             }
             else if (_activeTab == "predna" && _detail?.Clash is not null)
             {
-                <TeamDnaClashPanel Clash="_detail.Clash" />
+                <TeamDnaClashPanel Clash="_detail.Clash" ModelAccuracy="_detail.ModelAccuracy" />
             }
         </div>
     }
@@ -963,7 +1017,7 @@ else if (HasHeroData)
             {
                 @if (_detail?.Clash is not null)
                 {
-                    <TeamDnaClashPanel Clash="_detail.Clash" />
+                    <TeamDnaClashPanel Clash="_detail.Clash" ModelAccuracy="_detail.ModelAccuracy" />
                 }
                 @if (_nhlUpcomingPreview?.Blueprint is not null)
                 {
@@ -1001,6 +1055,118 @@ else if (HasHeroData)
     private bool _isAdmin;
     private bool _loading = true;
     private string? _error;
+    private string? _lastTrackedGameId;
+    private bool _showRedditExport;
+    private bool _showShareModal;
+
+    private string SportSlug => _activeSport == SportKind.Nhl ? "nhl" : "nba";
+
+    private string RedditMarkdownDownloadUrl =>
+        $"/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}/reddit.md?download=true";
+
+    private IReadOnlyList<ShareCardPreviewModal.ShareCardPreviewOption> GameShareCardOptions
+    {
+        get
+        {
+            var baseUrl = $"/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}";
+            var v = ShareCardSvgRenderer.RenderVersion;
+            var list = new List<ShareCardPreviewModal.ShareCardPreviewOption>();
+            if (HeroIsCompleted && _detail?.Autopsy is not null)
+            {
+                list.Add(new(
+                    "autopsy",
+                    "Post-Game Autopsy",
+                    $"{baseUrl}/autopsy.png?v={v}",
+                    $"{baseUrl}/autopsy.png?download=true&v={v}",
+                    $"{baseUrl}/autopsy.svg?download=true&v={v}"));
+            }
+            list.Add(new(
+                "preview",
+                "Pre-Game Blueprint",
+                $"{baseUrl}/preview.png?v={v}",
+                $"{baseUrl}/preview.png?download=true&v={v}",
+                $"{baseUrl}/preview.svg?download=true&v={v}"));
+            return list;
+        }
+    }
+
+    private string OgImageUrl =>
+        $"{Navigation.BaseUri.TrimEnd('/')}/api/cards/{SportSlug}/game/{Uri.EscapeDataString(GameId)}/card.png";
+
+    private string OgTitle
+    {
+        get
+        {
+            if (HeroIsCompleted && HeroAwayScore.HasValue && HeroHomeScore.HasValue)
+            {
+                var verdict = _detail?.Autopsy is { } a
+                    ? (a.WasUpset ? " · Upset" : a.PredictionCorrect ? " · Expected" : "")
+                    : string.Empty;
+                return $"{HeroAwayTeam} {HeroAwayScore} - {HeroHomeScore} {HeroHomeTeam}{verdict} · {AppIdentity.Name} Autopsy";
+            }
+            return $"{HeroAwayTeam} @ {HeroHomeTeam} · Pre-Game Blueprint · {AppIdentity.Name}";
+        }
+    }
+
+    private string OgDescription
+    {
+        get
+        {
+            if (_detail?.Autopsy is { } a && !string.IsNullOrWhiteSpace(a.OutcomeHeadline))
+                return a.OutcomeHeadline;
+            if (_detail?.Clash.Prediction is { } p)
+                return $"{p.FavoredTeamAbbreviation} favored ({Math.Max(p.HomeWinProbabilityPct, p.AwayWinProbabilityPct):0.0}%) · Frozen DNA clash, shot charts & audited predictions.";
+            return $"{_activeSport.DisplayName()} visual matchup intelligence on {AppIdentity.Name} — no ads, no betting odds.";
+        }
+    }
+
+    private void ToggleRedditExport()
+    {
+        if (!_isAdmin)
+            return;
+
+        _showRedditExport = !_showRedditExport;
+        if (_showRedditExport && !string.IsNullOrWhiteSpace(GameId))
+        {
+            var matchup = !string.IsNullOrWhiteSpace(HeroAwayTeam) && !string.IsNullOrWhiteSpace(HeroHomeTeam)
+                ? $"{HeroAwayTeam} @ {HeroHomeTeam}"
+                : GameId;
+            UsageContext.TrackEvent(
+                UsageEventTypes.RedditCopy,
+                _activeSport,
+                routeTemplate: "/game/{id}",
+                targetKey: GameId,
+                targetLabel: matchup);
+        }
+    }
+
+    private string BuildRedditMarkdown()
+    {
+        if (_detail is null)
+            return string.Empty;
+
+        var gameUrl = $"{Navigation.BaseUri.TrimEnd('/')}/game/{Uri.EscapeDataString(GameId)}{(_activeSport == SportKind.Nhl ? "?sport=nhl" : string.Empty)}";
+        var cardData = new GameShareCardData(
+            Sport: _activeSport,
+            GameId: _detail.GameId,
+            Season: _detail.Season,
+            GameDate: _detail.GameDate,
+            StatusText: _detail.StatusText,
+            IsCompleted: _detail.IsCompleted,
+            AwayTeam: _detail.AwayTeam,
+            AwayFullName: _detail.AwayFullName,
+            AwayRecord: _detail.AwayRecord,
+            AwayScore: _detail.AwayScore,
+            HomeTeam: _detail.HomeTeam,
+            HomeFullName: _detail.HomeFullName,
+            HomeRecord: _detail.HomeRecord,
+            HomeScore: _detail.HomeScore,
+            Clash: _detail.Clash,
+            Autopsy: _detail.Autopsy,
+            ModelAccuracy: _detail.ModelAccuracy,
+            SiteLabel: Navigation.BaseUri.TrimEnd('/'));
+        return RedditMarkdownFormatter.FormatGameBreakdown(cardData, gameUrl);
+    }
 
     private string? HeroHighlightUrl => _detail?.HighlightVideoUrl ?? _nbaOverview?.Game.HighlightVideoUrl;
     private string? HeroHighlightTitle => _detail?.HighlightVideoTitle ?? _nbaOverview?.Game.HighlightVideoTitle;
@@ -1136,6 +1302,7 @@ else if (HasHeroData)
         _nhlUpcomingPreview = null;
         _playTeamScope = "h2h";
         _selectedReplayIdx = 0;
+        _showRedditExport = false;
 
         int? currentUserId = null;
         if (AuthStateTask is not null)
@@ -1174,6 +1341,24 @@ else if (HasHeroData)
 
         _activeTab = HeroIsCompleted ? "recap" : "matchup";
         _loading = false;
+
+        if (HasHeroData && !string.IsNullOrWhiteSpace(GameId))
+        {
+            var trackKey = $"{_activeSport}:{GameId}";
+            if (!string.Equals(_lastTrackedGameId, trackKey, StringComparison.OrdinalIgnoreCase))
+            {
+                _lastTrackedGameId = trackKey;
+                var matchup = !string.IsNullOrWhiteSpace(HeroAwayTeam) && !string.IsNullOrWhiteSpace(HeroHomeTeam)
+                    ? $"{HeroAwayTeam} @ {HeroHomeTeam}"
+                    : GameId;
+                UsageContext.TrackEvent(
+                    UsageEventTypes.GameView,
+                    _activeSport,
+                    routeTemplate: "/game/{id}",
+                    targetKey: GameId,
+                    targetLabel: matchup);
+            }
+        }
     }
 
     private bool IsFocusNbaTeam(string abbr) =>

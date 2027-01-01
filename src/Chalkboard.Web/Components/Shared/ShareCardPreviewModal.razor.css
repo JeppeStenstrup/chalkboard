@@ -1,0 +1,60 @@
+.cb-share-modal-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding: 0.2rem;
+    border-radius: 10px;
+    background: var(--ec-bg-canvas, #f8fafc);
+    border: 1px solid var(--ec-border-subtle, #e2e8f0);
+    align-self: flex-start;
+}
+
+.cb-share-modal-tab {
+    border: none;
+    background: transparent;
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.35rem 0.75rem;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.cb-share-modal-tab:hover {
+    color: var(--ec-text-primary, #0f172a);
+}
+
+.cb-share-modal-tab.is-active {
+    background: var(--ec-accent, #2563eb);
+    color: #ffffff;
+}
+
+.cb-share-preview-frame {
+    width: 100%;
+    aspect-ratio: 1200 / 630;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--ec-border, #334155);
+    background: #0b1120;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cb-share-preview-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+.cb-share-preview-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+}

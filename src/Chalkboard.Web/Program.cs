@@ -81,9 +81,13 @@ builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpContextAccessor();
 
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<ShareCardPngRasterizer>();
 builder.Services.AddScoped<CbToastService>();
 builder.Services.AddScoped<SportState>();
 builder.Services.AddScoped<ThemeState>();
+builder.Services.AddScoped<CircuitUsageContext>();
+builder.Services.AddHostedService<UsageEventWriterService>();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
@@ -102,6 +106,7 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<UsageTrackingMiddleware>();
 
 app.MapDefaultEndpoints();
 
@@ -146,7 +151,9 @@ app.MapGet("/api/admin/status", async (HttpContext ctx, IngestionOptions opts, I
 });
 app.MapAuthEndpoints();
 app.MapChangelogEndpoints();
+app.MapGuestPreferencesEndpoints();
 app.MapStatsExportEndpoints();
+app.MapShareCardEndpoints();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

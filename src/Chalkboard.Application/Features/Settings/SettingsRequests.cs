@@ -16,7 +16,7 @@ public sealed record SettingsPageVm(
     SettingsOptionsVm Options,
     UserSettingsDto? Settings);
 
-public sealed record GetSettingsPageQuery(int? UserId, bool IncludeNhl) : IQuery<Result<SettingsPageVm>>;
+public sealed record GetSettingsPageQuery(int? UserId, bool IncludeNhl, GuestPreferencesDto? GuestPreferences = null) : IQuery<Result<SettingsPageVm>>;
 
 public sealed class GetSettingsPageQueryHandler(UserSettingsService settingsService)
     : IQueryHandler<GetSettingsPageQuery, Result<SettingsPageVm>>
@@ -33,7 +33,7 @@ public sealed class GetSettingsPageQueryHandler(UserSettingsService settingsServ
         var nhlPlayersTask = query.IncludeNhl
             ? settingsService.GetNhlPlayerOptionsAsync(cancellationToken)
             : Task.FromResult(Result.Success<IReadOnlyList<SettingsPlayerOption>>([]));
-        var settingsTask = settingsService.GetSettingsAsync(query.UserId, cancellationToken);
+        var settingsTask = settingsService.GetSettingsAsync(query.UserId, query.GuestPreferences, cancellationToken);
 
         await Task.WhenAll(teamsTask, playersTask, nhlTeamsTask, nhlPlayersTask, settingsTask);
 
@@ -132,7 +132,7 @@ public sealed class SaveActiveSportCommandHandler(UserSettingsService settingsSe
 
 public sealed record LayoutSessionVm(SportKind FavoriteSport, ThemeMode Theme);
 
-public sealed record InitializeLayoutSessionCommand(int? UserId) : ICommand<Result<LayoutSessionVm>>;
+public sealed record InitializeLayoutSessionCommand(int? UserId, GuestPreferencesDto? GuestPreferences = null) : ICommand<Result<LayoutSessionVm>>;
 
 public sealed class InitializeLayoutSessionCommandHandler(
     FeatureFlagCache featureFlags,
@@ -148,7 +148,7 @@ public sealed class InitializeLayoutSessionCommandHandler(
             await featureFlagService.EnsureSeededAndWarmCacheAsync(cancellationToken);
         }
 
-        var settingsRes = await settingsService.GetSettingsAsync(command.UserId, cancellationToken);
+        var settingsRes = await settingsService.GetSettingsAsync(command.UserId, command.GuestPreferences, cancellationToken);
         var favSport = settingsRes.TryGetValue(out var settings) ? settings.FavoriteSport : SportKind.Nba;
         var preferredTheme = settingsRes.TryGetValue(out var themeSettings) ? themeSettings.Theme : ThemeMode.Dark;
 

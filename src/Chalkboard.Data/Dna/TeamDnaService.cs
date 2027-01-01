@@ -37,7 +37,8 @@ public sealed record TonightSlateGameItemDto(
     int AwayConferenceRank = 0,
     int HomeConferenceRank = 0,
     string? HighlightVideoUrl = null,
-    string? HighlightVideoTitle = null);
+    string? HighlightVideoTitle = null,
+    SeasonModelAccuracyDto? ModelAccuracy = null);
 
 public sealed record TonightSlateDto(
     SportKind Sport,
@@ -78,7 +79,8 @@ public sealed record UnifiedGameDetailDto(
     int AwayConferenceRank = 0,
     int HomeConferenceRank = 0,
     string? HighlightVideoUrl = null,
-    string? HighlightVideoTitle = null);
+    string? HighlightVideoTitle = null,
+    SeasonModelAccuracyDto? ModelAccuracy = null);
 
 public sealed record TeamDnaEvolutionPointDto(
     string SnapshotDate,
@@ -155,6 +157,35 @@ public sealed class TeamDnaService(
         return sport == SportKind.Nhl
             ? await GetNhlTonightSlateAsync(dbContext, dateOverride, cancellationToken)
             : await GetNbaTonightSlateAsync(dbContext, dateOverride, cancellationToken);
+    }
+
+    /// <summary>
+    /// Background helper invoked after scraper waves to lock pre-game prediction snapshots
+    /// and grade newly completed games' autopsies for today and yesterday (US Eastern).
+    /// </summary>
+    public async Task<int> SyncDailyPredictionSnapshotsAsync(
+        SportKind sport,
+        CancellationToken cancellationToken = default)
+    {
+        var etZone = GameTimeFormatter.ResolveTimeZone("America/New_York");
+        var etToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, etZone));
+        var dates = new[]
+        {
+            etToday.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            etToday.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        };
+
+        var processed = 0;
+        foreach (var date in dates)
+        {
+            var res = await GetTonightSlateAsync(sport, date, cancellationToken);
+            if (res.TryGetValue(out var slate))
+            {
+                processed += slate.Games.Count;
+            }
+        }
+
+        return processed;
     }
 
     public async Task<Result<UnifiedGameDetailDto>> GetUnifiedGameAsync(
@@ -855,12 +886,13 @@ public sealed class TeamDnaService(
         PostGameAutopsyDto? autopsy = null;
         if (isCompleted && game?.AwayScore is not null && game.HomeScore is not null)
         {
-            autopsy = await BuildAndGradeNbaAutopsyAsync(dbContext, gameId, gameDate, awayAbbr, homeAbbr, game.AwayScore.Value, game.HomeScore.Value, clash, cancellationToken);
+            autopsy = await BuildAndGradeNbaAutopsyAsync(dbContext, gameId, gameDate, awayAbbr, homeAbbr, game.AwayScore.Value, game.HomeScore.Value, awayRaw, homeRaw, clash, cancellationToken);
         }
 
         var confRanks = ComputeNbaConferenceRanks(rawInputs.Values);
         confRanks.TryGetValue(awayAbbr, out var awayRank);
         confRanks.TryGetValue(homeAbbr, out var homeRank);
+        var modelAccuracy = await GetSeasonModelAccuracyAsync(dbContext, SportKind.Nba, season, cancellationToken);
 
         return Result.Success(new UnifiedGameDetailDto(
             GameId: gameId,
@@ -892,7 +924,8 @@ public sealed class TeamDnaService(
             AwayConferenceRank: awayRank,
             HomeConferenceRank: homeRank,
             HighlightVideoUrl: game?.HighlightVideoUrl,
-            HighlightVideoTitle: game?.HighlightVideoTitle));
+            HighlightVideoTitle: game?.HighlightVideoTitle,
+            ModelAccuracy: modelAccuracy));
     }
 
     private async Task<TonightSlateGameItemDto?> BuildNbaSlateItemAsync(
@@ -916,7 +949,7 @@ public sealed class TeamDnaService(
         PostGameAutopsyDto? autopsy = null;
         if (isCompleted && awayScore.HasValue && homeScore.HasValue)
         {
-            autopsy = await BuildAndGradeNbaAutopsyAsync(dbContext, gameId, gameDate, awayAbbr, homeAbbr, awayScore.Value, homeScore.Value, clash, cancellationToken);
+            autopsy = await BuildAndGradeNbaAutopsyAsync(dbContext, gameId, gameDate, awayAbbr, homeAbbr, awayScore.Value, homeScore.Value, awayRaw, homeRaw, clash, cancellationToken);
         }
 
         var confRanks = ComputeNbaConferenceRanks(rawInputs.Values);
@@ -1149,7 +1182,8 @@ public sealed class TeamDnaService(
     private async Task<PostGameAutopsyDto> BuildAndGradeNbaAutopsyAsync(
         ChalkboardDbContext dbContext,
         string gameId, string gameDate, string awayAbbr, string homeAbbr,
-        int awayScore, int homeScore, MatchupDnaClashDto fallbackClash,
+        int awayScore, int homeScore, NbaTeamDnaRawInput awayRaw, NbaTeamDnaRawInput homeRaw,
+        MatchupDnaClashDto fallbackClash,
         CancellationToken cancellationToken)
     {
         var snap = await dbContext.GamePredictionSnapshots
@@ -1201,6 +1235,19 @@ public sealed class TeamDnaService(
             AwayTov: awayLogs.Count > 0 ? awayLogs.Sum(x => x.Tov) : null,
             HomeTov: homeLogs.Count > 0 ? homeLogs.Sum(x => x.Tov) : null);
 
+        static string FormatExpectedTov(NbaTeamDnaRawInput team, NbaTeamDnaRawInput opp)
+        {
+            var ownTov = team.TovPct > 0 && team.Pace > 0 ? (team.TovPct / 100.0) * team.Pace : 0.0;
+            var oppForced = opp.OppTovPerGame > 0 ? opp.OppTovPerGame : 0.0;
+            if (ownTov > 0 && oppForced > 0)
+                return $"{(ownTov + oppForced) / 2.0:0.0}";
+            if (ownTov > 0)
+                return $"{ownTov:0.0}";
+            if (oppForced > 0)
+                return $"{oppForced:0.0}";
+            return "—";
+        }
+
         var comparisons = new List<TeamDnaAxisComparisonDto>();
         if (actual.AwayFg3Pct.HasValue && actual.HomeFg3Pct.HasValue)
         {
@@ -1211,13 +1258,24 @@ public sealed class TeamDnaService(
         }
         if (actual.AwayEfgPct.HasValue && actual.HomeEfgPct.HasValue)
         {
-            comparisons.Add(new("eFG%", "—", $"{actual.AwayEfgPct:0.0}%", "—", $"{actual.HomeEfgPct:0.0}%",
+            var awayExpEfg = awayRaw.EfgPct > 0 ? $"{awayRaw.EfgPct:0.0}%" : "—";
+            var homeExpEfg = homeRaw.EfgPct > 0 ? $"{homeRaw.EfgPct:0.0}%" : "—";
+            comparisons.Add(new("eFG%", awayExpEfg, $"{actual.AwayEfgPct:0.0}%", homeExpEfg, $"{actual.HomeEfgPct:0.0}%",
                 actual.HomeEfgPct >= actual.AwayEfgPct ? $"{homeAbbr} edge" : $"{awayAbbr} edge"));
         }
         if (actual.AwayTov.HasValue && actual.HomeTov.HasValue)
         {
-            comparisons.Add(new("Turnovers", "—", $"{actual.AwayTov:0}", "—", $"{actual.HomeTov:0}",
+            var awayExpTov = FormatExpectedTov(awayRaw, homeRaw);
+            var homeExpTov = FormatExpectedTov(homeRaw, awayRaw);
+            comparisons.Add(new("Turnovers", awayExpTov, $"{actual.AwayTov:0}", homeExpTov, $"{actual.HomeTov:0}",
                 actual.HomeTov <= actual.AwayTov ? $"{homeAbbr} cleaner" : $"{awayAbbr} cleaner"));
+        }
+        if (actual.AwayFg3aRatePct.HasValue && actual.HomeFg3aRatePct.HasValue)
+        {
+            var awayExp3a = fallbackClash.AwayDna.Axes.FirstOrDefault(a => a.Key == "three_vol")?.FormattedActive ?? "—";
+            var homeExp3a = fallbackClash.HomeDna.Axes.FirstOrDefault(a => a.Key == "three_vol")?.FormattedActive ?? "—";
+            comparisons.Add(new("3PA Rate", awayExp3a, $"{actual.AwayFg3aRatePct:0.0}%", homeExp3a, $"{actual.HomeFg3aRatePct:0.0}%",
+                actual.HomeFg3aRatePct >= actual.AwayFg3aRatePct ? $"{homeAbbr} volume" : $"{awayAbbr} volume"));
         }
 
         var autopsy = TeamDnaEngine.BuildAutopsy(
@@ -1375,6 +1433,7 @@ public sealed class TeamDnaService(
 
         var nhlAway = await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == awayAbbr, cancellationToken);
         var nhlHome = await dbContext.NhlTeams.AsNoTracking().FirstOrDefaultAsync(t => t.Abbreviation == homeAbbr, cancellationToken);
+        var modelAccuracy = await GetSeasonModelAccuracyAsync(dbContext, SportKind.Nhl, season, cancellationToken);
 
         return Result.Success(new UnifiedGameDetailDto(
             GameId: g.GameId,
@@ -1406,7 +1465,30 @@ public sealed class TeamDnaService(
             AwayConferenceRank: nhlAway?.ConferenceRank ?? 0,
             HomeConferenceRank: nhlHome?.ConferenceRank ?? 0,
             HighlightVideoUrl: g.HighlightVideoUrl,
-            HighlightVideoTitle: g.HighlightVideoTitle));
+            HighlightVideoTitle: g.HighlightVideoTitle,
+            ModelAccuracy: modelAccuracy));
+    }
+
+    private static async Task<SeasonModelAccuracyDto?> GetSeasonModelAccuracyAsync(
+        ChalkboardDbContext dbContext,
+        SportKind sport,
+        string season,
+        CancellationToken cancellationToken)
+    {
+        var sportKey = sport == SportKind.Nhl ? "NHL" : "NBA";
+        var rows = await dbContext.GamePredictionSnapshots
+            .AsNoTracking()
+            .Where(x => x.Sport == sportKey && x.Season == season && x.GradedUtc != null)
+            .Select(x => new { x.PredictionCorrect, x.WasUpset })
+            .ToListAsync(cancellationToken);
+
+        if (rows.Count == 0)
+            return null;
+
+        var correct = rows.Count(r => r.PredictionCorrect == true);
+        var upsets = rows.Count(r => r.WasUpset == true);
+        var pct = Math.Round(100.0 * correct / rows.Count, 1);
+        return new SeasonModelAccuracyDto(season, rows.Count, correct, upsets, pct);
     }
 
     private async Task<(Dictionary<string, NhlTeamDnaRawInput> Raw, Dictionary<string, TeamDnaProfileDto> Dna)> BuildNhlLeagueDnaAsync(
@@ -1620,6 +1702,15 @@ public sealed class TeamDnaService(
             HomeSavePct: homeSv);
 
         var comparisons = new List<TeamDnaAxisComparisonDto>();
+        if (g.AwayScore.HasValue && g.HomeScore.HasValue)
+        {
+            comparisons.Add(new("Goals",
+                fallbackClash.AwayDna.Axes.FirstOrDefault(a => a.Key == "goal_gen")?.FormattedActive ?? "—",
+                g.AwayScore.Value.ToString(),
+                fallbackClash.HomeDna.Axes.FirstOrDefault(a => a.Key == "goal_gen")?.FormattedActive ?? "—",
+                g.HomeScore.Value.ToString(),
+                g.HomeScore >= g.AwayScore ? $"{g.HomeTeamAbbreviation} edge" : $"{g.AwayTeamAbbreviation} edge"));
+        }
         if (awaySog.HasValue && homeSog.HasValue)
         {
             comparisons.Add(new("Shots on Goal",

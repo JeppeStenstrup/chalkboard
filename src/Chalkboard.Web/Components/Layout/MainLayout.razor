@@ -1,6 +1,7 @@
 ﻿@inherits LayoutComponentBase
 @implements IDisposable
 @using Chalkboard.Application.Features.Settings
+@using Chalkboard.Core.Admin
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Features
@@ -12,6 +13,7 @@
 @inject IMediator Mediator
 @inject SportState SportState
 @inject ThemeState ThemeState
+@inject CircuitUsageContext UsageContext
 @inject IngestionOptions IngestionOptions
 @inject FeatureFlagCache FeatureFlags
 @inject NavigationManager Navigation
@@ -60,7 +62,7 @@
         <div class="cb-sidebar-nav-scroll">
         @if (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupDaily, SportState.IsNba))
         {
-            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupDaily, "Daily")">
+            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupDaily, "Games")">
                 @RenderFeatureNavItem(FeatureKeys.DailyGames, "/", "Games", NavLinkMatch.All)
                 @RenderFeatureNavItem(FeatureKeys.DailyGamePrep, "/game-prep", "Game Prep")
             </CbNavSection>
@@ -68,9 +70,9 @@
 
         @if (_isAdmin || FeatureFlags.IsGroupVisibleToUsers(FeatureKeys.GroupAnalytics, SportState.IsNba))
         {
-            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupAnalytics, "Analytics")">
+            <CbNavSection Title="@GetGroupTitle(FeatureKeys.GroupAnalytics, "Intelligence")">
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsTeams, "/teams", "Teams", NavLinkMatch.All)
-                @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA Evolution & Ledger")
+                @RenderFeatureNavItem(FeatureKeys.AnalyticsDnaEvolution, "/dna-evolution", "DNA & Ledger")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsPlayers, "/teams/all", SportState.IsNhl ? "Skaters & Goalies" : "Players")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsShots, "/shots", SportState.IsNhl ? "Rink Shot Charts" : "Shot Charts")
                 @RenderFeatureNavItem(FeatureKeys.AnalyticsFunStats, "/fun-stats", "Fun Stats Lab")
@@ -90,15 +92,12 @@
             </CbNavSection>
         }
 
-        @if (_isAuthenticated)
-        {
-            <CbNavSection Title="Preferences">
-                <CbNavItem Href="/settings">Settings &amp; Favorites</CbNavItem>
-                <AuthorizeView Roles="@UserRoles.Admin">
-                    <CbNavItem Href="/admin">Admin &amp; Sync</CbNavItem>
-                </AuthorizeView>
-            </CbNavSection>
-        }
+        <CbNavSection Title="Preferences">
+            <CbNavItem Href="/settings">Settings &amp; Favorites</CbNavItem>
+            <AuthorizeView Roles="@UserRoles.Admin">
+                <CbNavItem Href="/admin">Admin &amp; Sync</CbNavItem>
+            </AuthorizeView>
+        </CbNavSection>
         </div>
 
         <div class="cb-sidebar-footer">
@@ -141,26 +140,13 @@
                        title="Data sources &amp; methodology">
                         Sources
                     </a>
-                    @if (_isAdmin)
-                    {
-                        @if (_buildInfo.CommitUrl is { } commitUrl)
-                        {
-                            <a class="cb-sidebar-commit"
-                               href="@commitUrl"
-                               target="_blank"
-                               rel="noopener noreferrer"
-                               title="@($"View commit {_buildInfo.CommitSha} on GitHub ({_buildInfo.GitBranch})")">
-                                @_buildInfo.ShortCommitSha
-                            </a>
-                        }
-                        else
-                        {
-                            <span class="cb-sidebar-commit"
-                                  title="@($"Local build ({_buildInfo.GitBranch})")">
-                                @_buildInfo.ShortCommitSha
-                            </span>
-                        }
-                    }
+                    <a class="cb-sidebar-commit"
+                       href="@($"{AppIdentity.RepositoryUrl}/discussions")"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       title="Share feedback or request a metric">
+                        Feedback
+                    </a>
                 </div>
                 @if (!_isAdmin)
                 {
@@ -168,7 +154,7 @@
                 }
             </div>
             <p class="cb-sidebar-disclaimer">
-                Independent project. Not affiliated with or endorsed by @(FeatureFlags.IsNhlEnabledForUsers() ? "the NBA or NHL" : "the NBA").
+                No ads · No betting odds · Audited predictions. Independent project, not affiliated with @(FeatureFlags.IsNhlEnabledForUsers() ? "the NBA or NHL" : "the NBA").
             </p>
         </div>
     </Sidebar>
@@ -181,6 +167,28 @@
 
     <TopbarRight>
         <div class="cb-topbar-actions">
+            @if (_isAuthenticated && _userId is > 0)
+            {
+                <button type="button"
+                        class="ec-btn ec-btn-neutral ec-btn-sm"
+                        title="@(ThemeState.IsDark ? "Switch to Light mode" : "Switch to Dark mode")"
+                        @onclick="ToggleAuthenticatedThemeAsync">
+                    @(ThemeState.IsDark ? "Light" : "Dark")
+                </button>
+            }
+            else
+            {
+                var nextTheme = ThemeState.IsDark ? ThemeMode.Light : ThemeMode.Dark;
+                <form method="post" action="/preferences/guest/quick" class="cb-auth-logout-form">
+                    <input type="hidden" name="theme" value="@nextTheme" />
+                    <input type="hidden" name="returnUrl" value="@CurrentRelativeUrl" />
+                    <button type="submit"
+                            class="ec-btn ec-btn-neutral ec-btn-sm"
+                            title="@(ThemeState.IsDark ? "Switch to Light mode" : "Switch to Dark mode")">
+                        @(ThemeState.IsDark ? "Light" : "Dark")
+                    </button>
+                </form>
+            }
             <AuthorizeView>
                 <Authorized>
                     <span class="cb-auth-user">@context.User.Identity?.Name</span>
@@ -219,14 +227,14 @@
                         var disabledLabel = FeatureFlags.GetDisabledLabelForPath(currentRel) ?? "This feature";
                         <div class="cb-admin-preview-banner">
                             <span><strong>Admin Preview</strong> — @disabledLabel is currently disabled for normal users.</span>
-                            <a href="/admin">Manage Feature Flags →</a>
+                            <a href="/admin/pages">Manage Feature Flags →</a>
                         </div>
                     }
                     else if (_isAdmin && SportState.IsNhl && !FeatureFlags.IsNhlEnabledForUsers())
                     {
                         <div class="cb-admin-preview-banner">
                             <span><strong>Admin Preview</strong> — NHL Hockey is currently disabled for normal users.</span>
-                            <a href="/admin">Manage Feature Flags →</a>
+                            <a href="/admin/pages">Manage Feature Flags →</a>
                         </div>
                     }
                     @Body
@@ -253,6 +261,21 @@
 
     [PersistentState]
     public string? SeenMonthlyRelease { get; set; }
+
+    [PersistentState]
+    public string? GuestPrefsCookieRaw { get; set; }
+
+    [PersistentState]
+    public string? UsageVisitorHash { get; set; }
+
+    [PersistentState]
+    public string? UsageReferrerHost { get; set; }
+
+    [PersistentState]
+    public bool UsageIsReturning { get; set; }
+
+    [PersistentState]
+    public string? UsageUaFamily { get; set; }
 
     private readonly AppBuildInfo _buildInfo = AppIdentity.GetBuildInfo();
     private bool _preferencesReady;
@@ -297,6 +320,15 @@
         if (HttpContext is not null)
         {
             SeenMonthlyRelease = HttpContext.Request.Cookies[ChangelogEndpoints.SeenReleaseCookieName] ?? string.Empty;
+            GuestPrefsCookieRaw = HttpContext.Request.Cookies[GuestPreferencesEndpoints.CookieName] ?? string.Empty;
+            if (HttpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemVisitorHash, out var vh) && vh is string visitorHash)
+                UsageVisitorHash = visitorHash;
+            if (HttpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemReferrerHost, out var rh) && rh is string refHost)
+                UsageReferrerHost = refHost;
+            if (HttpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemIsReturning, out var ir) && ir is bool isRet)
+                UsageIsReturning = isRet;
+            if (HttpContext.Items.TryGetValue(UsageTrackingMiddleware.ItemUaFamily, out var uaf) && uaf is string family)
+                UsageUaFamily = family;
         }
 
         if (AuthStateTask is not null)
@@ -307,7 +339,21 @@
             _isAdmin = authState.User.IsInRole(UserRoles.Admin);
         }
 
-        await Mediator.Send(new InitializeLayoutSessionCommand(_userId))
+        UsageContext.Initialize(
+            UsageVisitorHash,
+            UsageReferrerHost,
+            UsageIsReturning,
+            UsageUaFamily,
+            _isAdmin,
+            Navigation.ToBaseRelativePath(Navigation.Uri));
+
+        GuestPreferencesDto? guestPrefs = null;
+        if (_userId is null && GuestPreferencesCodec.TryDecode(GuestPrefsCookieRaw, out var decodedGuest))
+        {
+            guestPrefs = decodedGuest;
+        }
+
+        await Mediator.Send(new InitializeLayoutSessionCommand(_userId, guestPrefs))
             .HandleAsync(
                 onSuccess: vm =>
                 {
@@ -360,34 +406,50 @@
         }
     };
 
+    private async Task ToggleAuthenticatedThemeAsync()
+    {
+        if (_userId is not > 0)
+            return;
+
+        var next = ThemeState.IsDark ? ThemeMode.Light : ThemeMode.Dark;
+        ThemeState.SetTheme(next);
+        await Mediator.Send(new SaveUserThemeCommand(_userId.Value, next));
+    }
+
     private async Task SwitchSportAsync(SportKind sport)
     {
         if (SportState.ActiveSport == sport)
             return;
 
+        var previous = SportState.ActiveSport;
         if (_userId is > 0)
         {
             await Mediator.Send(new SaveActiveSportCommand(_userId.Value, sport));
         }
 
         SportState.SetSport(sport);
+        UsageContext.TrackEvent(
+            UsageEventTypes.SportSwitch,
+            sport,
+            routeTemplate: UsageClassifier.NormalizeRouteTemplate(Navigation.ToBaseRelativePath(Navigation.Uri)),
+            targetKey: $"{previous.DisplayName()}->{sport.DisplayName()}",
+            targetLabel: $"{previous.DisplayName()} to {sport.DisplayName()}");
 
-        // If switching to NHL while on an NBA-only page, redirect cleanly to Today.
-        if (sport == SportKind.Nhl)
+        // Always land on Games (/) so sport-specific routes (e.g. /game/{id}?sport=nhl, /teams/{slug}, /play-types, /playbook) never fail or snap back.
+        if (!string.IsNullOrEmpty(Navigation.ToBaseRelativePath(Navigation.Uri)))
         {
-            var rel = Navigation.ToBaseRelativePath(Navigation.Uri).ToLowerInvariant();
-            if (rel.StartsWith("playbook") || rel.StartsWith("quizzes"))
-            {
-                Navigation.NavigateTo("/");
-            }
+            Navigation.NavigateTo("/");
         }
     }
 
     private void HandleSportChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleFeatureFlagsChanged() => _ = InvokeAsync(StateHasChanged);
-    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UsageContext.TrackPageView(Navigation.ToBaseRelativePath(e.Location), SportState.ActiveSport);
         _ = InvokeAsync(StateHasChanged);
+    }
 
     public void Dispose()
     {

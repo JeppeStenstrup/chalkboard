@@ -533,3 +533,237 @@
         grid-template-columns: 1fr;
     }
 }
+
+.dna-ledger-foot {
+    margin-top: 0.9rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--ec-border-subtle, #e2e8f0);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.78rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.dna-ledger-foot strong {
+    color: var(--ec-text, #0f172a);
+}
+
+/* Prediction Math Breakdown */
+.dna-math-breakdown {
+    margin-top: 0.9rem;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: var(--ec-radius-md, 8px);
+    background: var(--ec-bg-canvas, #f8fafc);
+    overflow: hidden;
+}
+
+.dna-math-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.65rem 0.85rem;
+    cursor: pointer;
+    font-size: var(--ec-font-size-sm, 0.8125rem);
+    font-weight: var(--ec-font-weight-bold, 700);
+    color: var(--ec-text-primary, #0f172a);
+    list-style: none;
+}
+
+.dna-math-summary::-webkit-details-marker {
+    display: none;
+}
+
+.dna-math-summary::before {
+    content: "▸";
+    display: inline-block;
+    margin-right: 0.45rem;
+    color: var(--ec-primary, #4f46e5);
+    transition: transform 140ms ease;
+}
+
+.dna-math-breakdown[open] .dna-math-summary::before {
+    transform: rotate(90deg);
+}
+
+.dna-math-hint {
+    font-size: var(--ec-font-size-xs, 0.75rem);
+    font-weight: 500;
+    color: var(--ec-text-muted, #64748b);
+    margin-left: auto;
+}
+
+.dna-math-body {
+    padding: 0.75rem 0.9rem 0.9rem;
+    border-top: 1px solid var(--ec-border-subtle, #e2e8f0);
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.dna-math-intro {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--ec-text-secondary, #475569);
+}
+
+.dna-math-step-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.dna-math-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--ec-border-subtle, #e2e8f0);
+    border-radius: 8px;
+    background: var(--ec-bg-surface, #ffffff);
+}
+
+.dna-math-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+}
+
+.dna-math-table th,
+.dna-math-table td {
+    padding: 0.48rem 0.65rem;
+    text-align: left;
+    border-bottom: 1px solid var(--ec-border-subtle, #e2e8f0);
+    vertical-align: middle;
+}
+
+.dna-math-table thead th {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--ec-text-muted, #64748b);
+    background: var(--ec-bg-canvas, #f8fafc);
+    white-space: nowrap;
+}
+
+.dna-math-formula {
+    font-family: var(--ec-font-family-mono);
+    font-size: 0.72rem;
+    color: var(--ec-text-muted, #64748b);
+    white-space: nowrap;
+}
+
+.dna-math-inputs {
+    color: var(--ec-text-secondary, #475569);
+    min-width: 180px;
+}
+
+.dna-math-bar-col {
+    width: 135px;
+    text-align: center !important;
+}
+
+.dna-math-num-col {
+    text-align: right !important;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.dna-tug-track {
+    position: relative;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--ec-bg-subtle, #f1f5f9);
+    overflow: hidden;
+}
+
+.dna-tug-zero {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--ec-border-strong, #94a3b8);
+    z-index: 2;
+}
+
+.dna-tug-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+}
+
+.dna-tug-fill.is-home {
+    background: var(--team-home, var(--ec-primary, #4f46e5));
+}
+
+.dna-tug-fill.is-away {
+    background: var(--team-away, var(--ec-warning, #d97706));
+}
+
+.dna-math-subtotal td {
+    background: var(--ec-bg-canvas, #f8fafc);
+    color: var(--ec-text-secondary, #475569);
+}
+
+.dna-math-total td {
+    background: var(--ec-bg-subtle, #f1f5f9);
+    color: var(--ec-text-primary, #0f172a);
+    border-bottom: none;
+}
+
+.dna-math-total-note {
+    font-size: 0.74rem;
+    color: var(--ec-text-muted, #64748b);
+    margin-left: 0.35rem;
+}
+
+.dna-math-logistic-box {
+    padding: 0.7rem 0.85rem;
+    border-radius: 8px;
+    border: 1px solid var(--ec-border-subtle, #e2e8f0);
+    background: var(--ec-bg-surface, #ffffff);
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    font-size: 0.78rem;
+}
+
+.dna-math-eq {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+
+.dna-math-eq code {
+    font-family: var(--ec-font-family-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--ec-primary, #4f46e5);
+}
+
+.dna-math-eq-sub {
+    font-size: 0.72rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.dna-math-plug,
+.dna-math-result-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem;
+    color: var(--ec-text-secondary, #475569);
+}
+
+.dna-math-plug small {
+    font-size: 0.72rem;
+    color: var(--ec-text-muted, #64748b);
+}

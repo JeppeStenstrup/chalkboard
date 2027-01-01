@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using Chalkboard.Core.Admin;
+using Chalkboard.Core.Common;
 using Chalkboard.Data;
 using Chalkboard.Data.Admin;
+using Chalkboard.Data.Dna;
 using Chalkboard.Data.Ingestion;
 
 namespace Chalkboard.Worker;
@@ -18,7 +20,9 @@ public sealed class DynamicScraperWorker(
     ILogger<DynamicScraperWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan UsageRollupInterval = TimeSpan.FromHours(6);
     private readonly ConcurrentDictionary<string, DateTime> _executedWaves = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _lastUsageRollupUtc = DateTime.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -39,6 +43,8 @@ public sealed class DynamicScraperWorker(
                 {
                     await TickSportAsync("NHL", stoppingToken);
                 }
+
+                await MaybeRollupUsageAnalyticsAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -102,9 +108,15 @@ public sealed class DynamicScraperWorker(
         if (dueWave is null)
             return;
 
-        // Deduplicate wave execution within a 90-minute bucket so a wave never fires twice.
-        var waveKey = $"{sport}:{dueWave.TriggerType}:{dueWave.ScheduledUtc:yyyyMMddHH}";
-        if (_executedWaves.TryGetValue(waveKey, out var lastRan) && (now - lastRan) < TimeSpan.FromMinutes(90))
+        // Deduplicate wave execution: 15-minute buckets for rapid PostGameWave / PreGameFreeze sweeps,
+        // 90-minute hour buckets for PreGameInjuries / NightlyFull.
+        var isRapidWave = string.Equals(dueWave.TriggerType, "PostGameWave", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(dueWave.TriggerType, "PreGameFreeze", StringComparison.OrdinalIgnoreCase);
+        var waveKey = isRapidWave
+            ? $"{sport}:{dueWave.TriggerType}:{dueWave.ScheduledUtc:yyyyMMddHH}:{dueWave.ScheduledUtc.Minute / 15}"
+            : $"{sport}:{dueWave.TriggerType}:{dueWave.ScheduledUtc:yyyyMMddHH}";
+        var dedupWindow = isRapidWave ? TimeSpan.FromMinutes(20) : TimeSpan.FromMinutes(90);
+        if (_executedWaves.TryGetValue(waveKey, out var lastRan) && (now - lastRan) < dedupWindow)
             return;
 
         _executedWaves[waveKey] = now;
@@ -139,6 +151,7 @@ public sealed class DynamicScraperWorker(
                 logger.LogInformation(
                     "NBA wave '{Label}' succeeded in {Seconds:0.0}s ({Records} records upserted).",
                     dueWave.Label, summary.ScrapeDuration.TotalSeconds, summary.Ingestion.RecordsUpserted);
+                await SyncSnapshotsSafeAsync(scope.ServiceProvider, SportKind.Nba, ct);
             }
         }
         else
@@ -162,7 +175,47 @@ public sealed class DynamicScraperWorker(
                 logger.LogInformation(
                     "NHL wave '{Label}' succeeded in {Seconds:0.0}s ({Records} records upserted).",
                     dueWave.Label, summary.ScrapeDuration.TotalSeconds, summary.Ingestion.RecordsUpserted);
+                await SyncSnapshotsSafeAsync(scope.ServiceProvider, SportKind.Nhl, ct);
             }
+        }
+    }
+
+    private async Task SyncSnapshotsSafeAsync(IServiceProvider sp, SportKind sport, CancellationToken ct)
+    {
+        try
+        {
+            var dna = sp.GetRequiredService<TeamDnaService>();
+            var count = await dna.SyncDailyPredictionSnapshotsAsync(sport, ct);
+            logger.LogInformation("Synchronized {Sport} prediction snapshots and autopsies for {Count} game(s).", sport.DisplayName(), count);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Background {Sport} snapshot sync failed (non-fatal).", sport.DisplayName());
+        }
+    }
+
+    private async Task MaybeRollupUsageAnalyticsAsync(CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastUsageRollupUtc) < UsageRollupInterval)
+            return;
+
+        _lastUsageRollupUtc = now;
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var usage = scope.ServiceProvider.GetRequiredService<UsageAnalyticsService>();
+            var res = await usage.RollupAndPruneAsync(retentionDays: 30, cancellationToken: ct);
+            if (res.TryGetValue(out var summary) && (summary.DaysRolledUp > 0 || summary.RawEventsPruned > 0))
+            {
+                logger.LogInformation(
+                    "Usage analytics rollup complete: {Days} day(s) rolled up, {Pruned} old raw event(s) pruned.",
+                    summary.DaysRolledUp, summary.RawEventsPruned);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Usage analytics rollup failed (non-fatal).");
         }
     }
 
