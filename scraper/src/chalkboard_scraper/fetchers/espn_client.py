@@ -18,7 +18,9 @@ from ..storage import write_json_atomic
 
 logger = logging.getLogger(__name__)
 
-ESPN_NBA_BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
+ESPN_PRIMARY_HOST = "site.web.api.espn.com"
+ESPN_FALLBACK_HOST = "site.api.espn.com"
+ESPN_NBA_BASE = f"https://{ESPN_PRIMARY_HOST}/apis/site/v2/sports/basketball/nba"
 ESPN_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -126,6 +128,16 @@ _PROXY_CONNECT_ERRORS = (
 )
 
 
+def _alternate_espn_url(url: str) -> str | None:
+    primary_prefix = f"https://{ESPN_PRIMARY_HOST}/"
+    fallback_prefix = f"https://{ESPN_FALLBACK_HOST}/"
+    if url.startswith(primary_prefix):
+        return fallback_prefix + url[len(primary_prefix):]
+    if url.startswith(fallback_prefix):
+        return primary_prefix + url[len(fallback_prefix):]
+    return None
+
+
 def espn_get_json(
     url: str,
     timeout: int,
@@ -165,6 +177,20 @@ def espn_get_json(
             )
         return resp
 
+    def _try_direct(
+        target_url: str,
+    ) -> tuple[requests.Response | None, str | None, bool, requests.exceptions.RequestException | None]:
+        try:
+            resp = _SESSION.get(target_url, timeout=timeout)
+        except requests.exceptions.RequestException as exc:
+            return None, type(exc).__name__, False, exc
+
+        if resp.status_code in (403, 429):
+            return resp, f"HTTP {resp.status_code}", True, None
+        if resp.status_code >= 500:
+            return resp, f"HTTP {resp.status_code}", False, None
+        return resp, None, False, None
+
     def _fetch() -> dict[str, Any]:
         global _PROXY_FALLBACK_ACTIVE
         if _PROXY_FALLBACK_ACTIVE and proxy:
@@ -172,33 +198,54 @@ def espn_get_json(
             resp.raise_for_status()
             return resp.json()
 
-        direct_detail: str | None = None
-        resp: requests.Response | None = None
-        try:
-            resp = _SESSION.get(url, timeout=timeout)
-            if resp.status_code in (403, 429):
-                direct_detail = f"HTTP {resp.status_code}"
-        except requests.exceptions.RequestException as exc:
-            direct_detail = type(exc).__name__
-            if not proxy:
-                raise
+        resp, primary_detail, primary_blocked, last_exc = _try_direct(url)
+        if primary_detail is None:
+            assert resp is not None
+            resp.raise_for_status()
+            return resp.json()
 
-        if direct_detail is not None:
-            if not proxy:
-                status = resp.status_code if resp is not None else 403
+        direct_detail = primary_detail
+        blocked = primary_blocked
+
+        alt_url = _alternate_espn_url(url)
+        if alt_url is not None:
+            logger.warning(
+                "Direct ESPN request '%s' to primary host failed (%s); trying secondary ESPN host directly...",
+                label,
+                primary_detail,
+            )
+            alt_resp, alt_detail, alt_blocked, alt_exc = _try_direct(alt_url)
+            if alt_detail is None:
+                assert alt_resp is not None
+                alt_resp.raise_for_status()
+                return alt_resp.json()
+            resp = alt_resp
+            last_exc = alt_exc
+            direct_detail = f"{primary_detail}; fallback={alt_detail}"
+            blocked = primary_blocked or alt_blocked
+
+        if not proxy:
+            if blocked:
                 raise ScraperFatalError(
                     "DIRECT_BLOCKED_NO_PROXY",
-                    f"Direct ESPN request '{label}' returned HTTP {status} and no fallback proxy is configured.",
+                    f"Direct ESPN request '{label}' was blocked ({direct_detail}) and no fallback proxy is configured.",
                 )
-            logger.warning(
-                "Direct ESPN request '%s' failed (%s); falling back to configured proxy.",
-                label,
-                direct_detail,
-            )
-            _PROXY_FALLBACK_ACTIVE = True
-            resp = _call_via_proxy(direct_detail=direct_detail)
+            if last_exc is not None:
+                raise last_exc
+            assert resp is not None
+            resp.raise_for_status()
+            return resp.json()
 
-        assert resp is not None
+        if not blocked and last_exc is None and resp is not None and resp.status_code >= 500:
+            resp.raise_for_status()
+
+        logger.warning(
+            "Direct ESPN request '%s' failed (%s); falling back to configured proxy.",
+            label,
+            direct_detail,
+        )
+        _PROXY_FALLBACK_ACTIVE = True
+        resp = _call_via_proxy(direct_detail=direct_detail)
         resp.raise_for_status()
         return resp.json()
 
