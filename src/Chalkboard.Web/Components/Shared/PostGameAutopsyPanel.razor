@@ -73,12 +73,12 @@
 
                 @if (Autopsy.ExpectedVsActualStats.Count > 0)
                 {
-                    <h4 class="autopsy-subhead">Expected vs. Actual DNA Metrics</h4>
+                    <h4 class="autopsy-subhead">Season Avg vs. Game DNA Metrics</h4>
                     <div class="autopsy-cmp-table">
                         <div class="autopsy-cmp-head">
                             <span>Metric</span>
-                            <span>@Autopsy.AwayTeam Exp / Act</span>
-                            <span>@Autopsy.HomeTeam Exp / Act</span>
+                            <span>@Autopsy.AwayTeam Avg / Game</span>
+                            <span>@Autopsy.HomeTeam Avg / Game</span>
                             <span>Edge</span>
                         </div>
                         @foreach (var row in Autopsy.ExpectedVsActualStats)

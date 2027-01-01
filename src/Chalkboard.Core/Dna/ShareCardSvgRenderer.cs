@@ -13,7 +13,7 @@ public static class ShareCardSvgRenderer
 {
     public const int Width = 1200;
     public const int Height = 630;
-    public const int RenderVersion = 9;
+    public const int RenderVersion = 10;
     private const string FontSans = "DejaVu Sans, sans-serif";
     private const string FontMono = "DejaVu Sans Mono, monospace";
 
@@ -126,8 +126,8 @@ public static class ShareCardSvgRenderer
         // Right panel: Expected vs Actual DNA
         sb.Append("""<rect x="614" y="294" width="546" height="256" rx="12" fill="#111827" stroke="#1e293b" stroke-width="1.2" />""");
         sb.Append($"""<text x="646" y="324" font-family="{FontMono}" font-size="13" font-weight="700" fill="#94a3b8">STAT</text>""");
-        sb.Append($"""<text x="900" y="324" text-anchor="end" font-family="{FontMono}" font-size="12" font-weight="700" fill="{matchupColors.First}">{Esc(data.AwayTeam)} EXP / ACT</text>""");
-        sb.Append($"""<text x="1128" y="324" text-anchor="end" font-family="{FontMono}" font-size="12" font-weight="700" fill="{matchupColors.Second}">{Esc(data.HomeTeam)} EXP / ACT</text>""");
+        sb.Append($"""<text x="900" y="324" text-anchor="end" font-family="{FontMono}" font-size="12" font-weight="700" fill="{matchupColors.First}">{Esc(data.AwayTeam)} AVG / GAME</text>""");
+        sb.Append($"""<text x="1128" y="324" text-anchor="end" font-family="{FontMono}" font-size="12" font-weight="700" fill="{matchupColors.Second}">{Esc(data.HomeTeam)} AVG / GAME</text>""");
 
         var stats = autopsy?.ExpectedVsActualStats.Take(4).ToList() ?? [];
         if (stats.Count == 0)

@@ -48,7 +48,7 @@ public static class RedditMarkdownFormatter
 
             if (autopsy.ExpectedVsActualStats.Count > 0)
             {
-                sb.AppendLine($"| DNA Metric | {data.AwayTeam} Exp / Act | {data.HomeTeam} Exp / Act |");
+                sb.AppendLine($"| DNA Metric | {data.AwayTeam} Avg / Game | {data.HomeTeam} Avg / Game |");
                 sb.AppendLine("|:---|---:|---:|");
                 foreach (var row in autopsy.ExpectedVsActualStats.Take(5))
                 {
