@@ -420,3 +420,29 @@
     right: 0.75rem;
     top: 0.5rem;
 }
+
+.cb-nav-alert {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.2rem;
+    padding: 0 0.36rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    line-height: 1;
+    border: 1px solid transparent;
+}
+
+.cb-nav-alert.is-danger {
+    background: var(--ec-danger-subtle);
+    color: var(--ec-danger);
+    border-color: var(--ec-danger-border);
+}
+
+.cb-nav-alert.is-warning {
+    background: var(--ec-warning-subtle);
+    color: var(--ec-warning-text);
+    border-color: var(--ec-warning-border);
+}

@@ -9,7 +9,8 @@ namespace Chalkboard.Data.Admin;
 
 public sealed class ScraperObservabilityService(
     IDbContextFactory<ChalkboardDbContext> dbFactory,
-    IngestionOptions options)
+    IngestionOptions options,
+    AdminDiagnosticsService diagnostics)
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
@@ -98,6 +99,9 @@ public sealed class ScraperObservabilityService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await diagnostics.TryRefreshMaterializedViewSafeAsync(
+            $"ScraperRun:{sportCode}:{(succeeded ? "Succeeded" : "Failed")}",
+            cancellationToken);
     }
 
     public async Task UpdatePlannedWavesAsync(
@@ -249,18 +253,24 @@ public sealed class ScraperObservabilityService(
                 r.LogTail))
             .ToListAsync(cancellationToken);
 
-        var counts = new DatabaseHealthCountsDto(
-            NbaTeams: await dbContext.Teams.CountAsync(cancellationToken),
-            NbaGames: await dbContext.Games.CountAsync(cancellationToken),
-            NbaPlayerGameLogs: await dbContext.PlayerGameLogs.CountAsync(cancellationToken),
-            NbaShots: await dbContext.Shots.CountAsync(cancellationToken),
-            NbaTeamDnaStats: await dbContext.NbaTeamDnaStats.CountAsync(cancellationToken),
-            NhlTeams: await dbContext.NhlTeams.CountAsync(cancellationToken),
-            NhlGames: await dbContext.NhlGames.CountAsync(cancellationToken),
-            NhlPlayerGameLogs: await dbContext.NhlSkaterGameLogs.CountAsync(cancellationToken) + await dbContext.NhlGoalieGameLogs.CountAsync(cancellationToken),
-            NhlShots: await dbContext.NhlShots.CountAsync(cancellationToken),
-            NhlGoalReplays: await dbContext.NhlGoalReplays.CountAsync(cancellationToken),
-            PredictionSnapshots: await dbContext.GamePredictionSnapshots.CountAsync(cancellationToken));
+        var snap = await dbContext.AdminDiagnosticsView
+            .AsNoTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var counts = snap is not null
+            ? new DatabaseHealthCountsDto(
+                NbaTeams: snap.NbaTeams,
+                NbaGames: snap.NbaGames,
+                NbaPlayerGameLogs: snap.NbaPlayerGameLogs,
+                NbaShots: snap.NbaShots,
+                NbaTeamDnaStats: snap.NbaTeamDnaStats,
+                NhlTeams: snap.NhlTeams,
+                NhlGames: snap.NhlGames,
+                NhlPlayerGameLogs: snap.NhlSkaterGameLogs + snap.NhlGoalieGameLogs,
+                NhlShots: snap.NhlShots,
+                NhlGoalReplays: snap.NhlGoalReplays,
+                PredictionSnapshots: snap.PredictionSnapshots)
+            : new DatabaseHealthCountsDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
         var proxyConfigured = !string.IsNullOrWhiteSpace(options.NbaProxyUrl);
         var nbaStatus = await MapOrComputeStatusAsync("NBA", states.GetValueOrDefault("NBA"), proxyConfigured, cancellationToken);

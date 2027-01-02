@@ -52,7 +52,14 @@ else if (Integrity is not null)
         <CbCard>
             <CbCardHeader Title="PostgreSQL Table Inventory">
                 <Actions>
-                    <CbBadge Variant="CbVariant.Neutral">Checked @FormatLocal(Integrity.GeneratedUtc)</CbBadge>
+                    @if (Integrity.SnapshotComputedUtc.HasValue)
+                    {
+                        <CbBadge Variant="CbVariant.Neutral">Snapshot @FormatLocal(Integrity.SnapshotComputedUtc)</CbBadge>
+                    }
+                    else
+                    {
+                        <CbBadge Variant="CbVariant.Neutral">Checked @FormatLocal(Integrity.GeneratedUtc)</CbBadge>
+                    }
                 </Actions>
             </CbCardHeader>
             <CbCardBody>

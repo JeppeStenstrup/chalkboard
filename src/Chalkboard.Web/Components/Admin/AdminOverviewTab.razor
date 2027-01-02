@@ -8,28 +8,76 @@
     var totalFeatures = FeatureGroups.Sum(g => g.Features.Count);
     var enabledFeatures = FeatureGroups.Sum(g => g.Features.Count(f => f.EffectiveEnabled));
     var integrityIssues = Integrity is null ? 0 : Integrity.WarnCount + Integrity.FailCount;
+    var sourcingIssues = Alerts?.SourcingIssueCount ?? 0;
+
+    @if (Alerts is { TotalActionableCount: > 0 })
+    {
+        <div class="cb-admin-section">
+            <CbCallout Variant="@(Alerts.OverallSeverity == AdminAlertSeverity.Danger ? CbVariant.Danger : CbVariant.Warning)"
+                       Title="@($"Needs attention ({Alerts.TotalActionableCount})")">
+                <div class="cb-admin-attention-row">
+                    <span>Review the flagged sections below to resolve active errors or warnings.</span>
+                    <div class="cb-admin-attention-actions">
+                        @if (Alerts.JobsIssueCount > 0)
+                        {
+                            <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" OnClick="@(() => OnNavigateTab.InvokeAsync("jobs"))">
+                                Jobs (@Alerts.JobsIssueCount)
+                            </CbButton>
+                        }
+                        @if (Alerts.IntegrityIssueCount > 0)
+                        {
+                            <CbButton Variant="@(Alerts.IntegritySeverity == AdminAlertSeverity.Danger ? CbVariant.Danger : CbVariant.Warning)"
+                                      Size="CbSize.Sm"
+                                      OnClick="@(() => OnNavigateTab.InvokeAsync("integrity"))">
+                                Data Integrity (@Alerts.IntegrityIssueCount)
+                            </CbButton>
+                        }
+                        @if (Alerts.SourcingIssueCount > 0)
+                        {
+                            <CbButton Variant="@(Alerts.SourcingSeverity == AdminAlertSeverity.Danger ? CbVariant.Danger : CbVariant.Warning)"
+                                      Size="CbSize.Sm"
+                                      OnClick="@(() => OnNavigateTab.InvokeAsync("ingestion"))">
+                                Sourcing &amp; Ingestion (@Alerts.SourcingIssueCount)
+                            </CbButton>
+                        }
+                    </div>
+                </div>
+            </CbCallout>
+        </div>
+    }
 
     <div class="cb-admin-health-strip">
-        <button type="button" class="cb-health-tile" @onclick="@(() => OnNavigateTab.InvokeAsync("jobs"))">
+        <button type="button" class="cb-health-tile @GetPipelineTileCss(Dashboard.NbaStatus)" @onclick="@(() => OnNavigateTab.InvokeAsync("jobs"))">
             <span class="cb-health-label">NBA Pipeline</span>
             <strong class="cb-health-val">@GetPipelineLabel(Dashboard.NbaStatus)</strong>
             <small>Last sync @FormatLocal(Dashboard.NbaStatus.LastSuccessUtc)</small>
         </button>
-        <button type="button" class="cb-health-tile" @onclick="@(() => OnNavigateTab.InvokeAsync("jobs"))">
+        <button type="button" class="cb-health-tile @GetPipelineTileCss(Dashboard.NhlStatus)" @onclick="@(() => OnNavigateTab.InvokeAsync("jobs"))">
             <span class="cb-health-label">NHL Pipeline</span>
             <strong class="cb-health-val">@GetPipelineLabel(Dashboard.NhlStatus)</strong>
             <small>Last sync @FormatLocal(Dashboard.NhlStatus.LastSuccessUtc)</small>
         </button>
-        <button type="button" class="cb-health-tile" @onclick="@(() => OnNavigateTab.InvokeAsync("integrity"))">
+        <button type="button" class="cb-health-tile @GetSeverityTileCss(Alerts?.IntegritySeverity)" @onclick="@(() => OnNavigateTab.InvokeAsync("integrity"))">
             <span class="cb-health-label">Data Integrity</span>
             <strong class="cb-health-val">
                 @(Integrity is null
-                    ? "Inspect →"
+                    ? "Unavailable"
                     : integrityIssues == 0
                         ? $"{Integrity.PassCount}/{Integrity.Checks.Count} Passed"
                         : $"{integrityIssues} {(integrityIssues == 1 ? "Issue" : "Issues")}")
             </strong>
-            <small>@(Integrity is null ? "Open Data Integrity checks" : $"{Integrity.FailCount} fail · {Integrity.WarnCount} warn")</small>
+            <small>@(Integrity is null ? "Refresh to inspect" : $"{Integrity.FailCount} fail · {Integrity.WarnCount} warn")</small>
+        </button>
+        <button type="button" class="cb-health-tile @GetSeverityTileCss(Alerts?.SourcingSeverity)" @onclick="@(() => OnNavigateTab.InvokeAsync("ingestion"))">
+            <span class="cb-health-label">Sourcing &amp; Ingestion</span>
+            <strong class="cb-health-val">
+                @(Ingestion is null
+                    ? "Unavailable"
+                    : sourcingIssues == 0
+                        ? "All Synced"
+                        : $"{sourcingIssues} {(sourcingIssues == 1 ? "Issue" : "Issues")}")
+            </strong>
+            <small>@(Ingestion is null ? "Refresh to inspect" : $"{Ingestion.IngestedFiles.Count:N0} files · {Ingestion.Sources.Count(s => s.HasData)}/{Ingestion.Sources.Count} sources")</small>
         </button>
         <button type="button" class="cb-health-tile" @onclick="@(() => OnNavigateTab.InvokeAsync("pages"))">
             <span class="cb-health-label">Page Visibility</span>
@@ -250,6 +298,8 @@
     [Parameter] public AdminObservabilityDashboardDto? Dashboard { get; set; }
     [Parameter] public UsageDashboardDto? Usage { get; set; }
     [Parameter] public AdminDataIntegrityDto? Integrity { get; set; }
+    [Parameter] public AdminIngestionOverviewDto? Ingestion { get; set; }
+    [Parameter] public AdminAlertSummaryDto? Alerts { get; set; }
     [Parameter] public IReadOnlyList<FeatureGroupAdminDto> FeatureGroups { get; set; } = [];
     [Parameter] public int UsageWindowDays { get; set; } = 30;
     [Parameter] public bool IsLoadingUsage { get; set; }
@@ -291,6 +341,16 @@
                 : !string.IsNullOrWhiteSpace(status.LastErrorMessage)
                     ? "Last Run Failed"
                     : "Healthy";
+
+    private static string GetPipelineTileCss(ScraperScheduleStatusDto status) =>
+        !string.IsNullOrWhiteSpace(status.LastErrorMessage) ? "is-danger" : string.Empty;
+
+    private static string GetSeverityTileCss(string? severity) => severity switch
+    {
+        AdminAlertSeverity.Danger => "is-danger",
+        AdminAlertSeverity.Warning => "is-warning",
+        _ => string.Empty
+    };
 
     private static string FormatUptime(DateTime startedUtc)
     {

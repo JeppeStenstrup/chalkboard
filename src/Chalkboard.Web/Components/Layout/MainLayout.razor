@@ -1,5 +1,6 @@
 ﻿@inherits LayoutComponentBase
 @implements IDisposable
+@using Chalkboard.Application.Features.Admin
 @using Chalkboard.Application.Features.Settings
 @using Chalkboard.Core.Admin
 @using Chalkboard.Core.Auth
@@ -13,6 +14,7 @@
 @inject IMediator Mediator
 @inject SportState SportState
 @inject ThemeState ThemeState
+@inject AdminAlertState AdminAlertState
 @inject CircuitUsageContext UsageContext
 @inject IngestionOptions IngestionOptions
 @inject FeatureFlagCache FeatureFlags
@@ -95,7 +97,22 @@
         <CbNavSection Title="Preferences">
             <CbNavItem Href="/settings">Settings &amp; Favorites</CbNavItem>
             <AuthorizeView Roles="@UserRoles.Admin">
-                <CbNavItem Href="/admin">Admin &amp; Sync</CbNavItem>
+                @if (AdminAlertState.Current is { TotalActionableCount: > 0 } adminAlerts)
+                {
+                    <CbNavItem Href="/admin">
+                        <ChildContent>Admin &amp; Sync</ChildContent>
+                        <TrailingContent>
+                            <span class="cb-nav-alert @(adminAlerts.OverallSeverity == AdminAlertSeverity.Danger ? "is-danger" : "is-warning")"
+                                  title="@($"{adminAlerts.TotalActionableCount} admin item(s) need attention")">
+                                @adminAlerts.TotalActionableCount
+                            </span>
+                        </TrailingContent>
+                    </CbNavItem>
+                }
+                else
+                {
+                    <CbNavItem Href="/admin">Admin &amp; Sync</CbNavItem>
+                }
             </AuthorizeView>
         </CbNavSection>
         </div>
@@ -311,6 +328,7 @@
     {
         SportState.OnChanged += HandleSportChanged;
         ThemeState.OnChanged += HandleThemeChanged;
+        AdminAlertState.OnChanged += HandleAdminAlertsChanged;
         FeatureFlags.OnChanged += HandleFeatureFlagsChanged;
         Navigation.LocationChanged += HandleLocationChanged;
     }
@@ -372,6 +390,14 @@
                     ThemeState.InitializeForUser(ThemeMode.Dark);
                 });
         _preferencesReady = true;
+
+        if (_isAdmin)
+        {
+            await Mediator.Send(new GetAdminAlertSummaryQuery())
+                .HandleAsync(
+                    onSuccess: summary => AdminAlertState.Update(summary),
+                    onFailure: _ => { });
+        }
     }
 
     private string GetGroupTitle(string groupKey, string label) =>
@@ -444,6 +470,7 @@
 
     private void HandleSportChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleThemeChanged() => _ = InvokeAsync(StateHasChanged);
+    private void HandleAdminAlertsChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleFeatureFlagsChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
@@ -455,6 +482,7 @@
     {
         SportState.OnChanged -= HandleSportChanged;
         ThemeState.OnChanged -= HandleThemeChanged;
+        AdminAlertState.OnChanged -= HandleAdminAlertsChanged;
         FeatureFlags.OnChanged -= HandleFeatureFlagsChanged;
         Navigation.LocationChanged -= HandleLocationChanged;
     }

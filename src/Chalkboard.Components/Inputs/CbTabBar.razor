@@ -13,7 +13,7 @@
             <span>@item.Label</span>
             @if (!string.IsNullOrWhiteSpace(item.Meta))
             {
-                <span class="ec-tab-meta">@item.Meta</span>
+                <span class="ec-tab-meta @GetMetaVariantClass(item.MetaVariant)">@item.Meta</span>
             }
         </button>
     }

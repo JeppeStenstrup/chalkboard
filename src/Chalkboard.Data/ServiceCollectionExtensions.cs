@@ -143,5 +143,8 @@ public static class ServiceCollectionExtensions
 
         var featureFlags = scope.ServiceProvider.GetRequiredService<FeatureFlagService>();
         await featureFlags.EnsureSeededAndWarmCacheAsync(cancellationToken);
+
+        var diagnostics = scope.ServiceProvider.GetRequiredService<AdminDiagnosticsService>();
+        await diagnostics.TryRefreshMaterializedViewSafeAsync("Startup", cancellationToken);
     }
 }

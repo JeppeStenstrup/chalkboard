@@ -863,3 +863,34 @@
     flex-wrap: wrap;
     gap: 0.45rem;
 }
+
+/* Attention Callout & Highlighted Health Tiles */
+.cb-admin-shell ::deep .cb-admin-attention-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.cb-admin-shell ::deep .cb-admin-attention-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.cb-admin-shell ::deep .cb-health-tile.is-danger {
+    border-color: var(--ec-danger-border, #fca5a5);
+}
+
+.cb-admin-shell ::deep .cb-health-tile.is-danger .cb-health-val {
+    color: var(--ec-danger, #dc2626);
+}
+
+.cb-admin-shell ::deep .cb-health-tile.is-warning {
+    border-color: var(--ec-warning-border, #fcd34d);
+}
+
+.cb-admin-shell ::deep .cb-health-tile.is-warning .cb-health-val {
+    color: var(--ec-warning-text, #d97706);
+}

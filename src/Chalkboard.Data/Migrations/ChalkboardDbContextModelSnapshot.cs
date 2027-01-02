@@ -16,7 +16,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270102114026_AddDateFormatPreference";
+    public override string LastMigrationId => "20270102115704_AddAdminDiagnosticsMaterializedView";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,151 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.AdminDiagnosticsSnapshotView", b =>
+            {
+                b.Property<int>("CompletedNbaGames")
+                    .HasColumnType("integer");
+
+                b.Property<int>("CompletedNhlGames")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("ComputedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("DistinctNbaDnaTeams")
+                    .HasColumnType("integer");
+
+                b.Property<int>("GradedPredictionSnapshots")
+                    .HasColumnType("integer");
+
+                b.Property<int>("IngestedFiles")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime?>("LatestDnaSnapshotUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("LatestNbaIngestUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("LatestNbaInjuryUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("LatestNhlIngestUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("LatestNhlInjuryUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("LatestOverallIngestUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("NbaGames")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaGradedPredictions")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaInjuries")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaMissingLogs")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaMissingPbp")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaMissingShots")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaPlayByPlayEvents")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaPlayerGameLogs")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaPlayers")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaScheduledGames")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaShots")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaTeamDnaStats")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NbaTeams")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlGames")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlGamesWithReplays")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlGoalReplays")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlGoalieGameLogs")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlGradedPredictions")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlInjuries")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlMissingLogs")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlMissingPbp")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlMissingShots")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlPlayByPlayEvents")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlPlayers")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlShots")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlSkaterGameLogs")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NhlTeams")
+                    .HasColumnType("integer");
+
+                b.Property<int>("PastDueUngradedPredictions")
+                    .HasColumnType("integer");
+
+                b.Property<int>("PredictionSnapshots")
+                    .HasColumnType("integer");
+
+                b.Property<int>("ScraperRuns")
+                    .HasColumnType("integer");
+
+                b.Property<int>("SingletonKey")
+                    .HasColumnType("integer");
+
+                b.Property<int>("TeamDnaSnapshots")
+                    .HasColumnType("integer");
+
+                b.Property<int>("UsageDailyRollups")
+                    .HasColumnType("integer");
+
+                b.Property<int>("UsageEvents")
+                    .HasColumnType("integer");
+
+                b.ToTable((string)null);
+
+                b.ToView("admin_diagnostics_mv", (string)null);
+            });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.FeatureFlagEntity", b =>
             {

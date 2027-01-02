@@ -187,6 +187,11 @@ public sealed class DynamicScraperWorker(
             var dna = sp.GetRequiredService<TeamDnaService>();
             var count = await dna.SyncDailyPredictionSnapshotsAsync(sport, ct);
             logger.LogInformation("Synchronized {Sport} prediction snapshots and autopsies for {Count} game(s).", sport.DisplayName(), count);
+            if (count > 0)
+            {
+                var diagnostics = sp.GetRequiredService<AdminDiagnosticsService>();
+                await diagnostics.TryRefreshMaterializedViewSafeAsync($"SnapshotSync:{sport}", ct);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
