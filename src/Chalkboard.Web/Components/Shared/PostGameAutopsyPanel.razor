@@ -1,4 +1,7 @@
 @using Chalkboard.Core.Dna
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@inject ChalkboardPreferences Preferences
 
 @if (Autopsy is not null)
 {
@@ -21,7 +24,7 @@
                     @if (Autopsy.HadPreGameSnapshot && Autopsy.SnapshotCapturedUtc.HasValue)
                     {
                         <CbBadge Variant="CbVariant.Neutral">
-                            Frozen @Autopsy.SnapshotCapturedUtc.Value.ToString("MMM dd HH:mm") UTC
+                            Frozen @GameTimeFormatter.FormatLocalDateTime(Autopsy.SnapshotCapturedUtc, Preferences.TimeZoneId, Preferences.Use24HourClock, Preferences.DateFormat)
                         </CbBadge>
                     }
                 </Actions>

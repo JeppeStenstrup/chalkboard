@@ -1,5 +1,7 @@
 @using System.Globalization
 @using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@inject ChalkboardPreferences Preferences
 
 <div class="cb-pc-card">
     <div class="cb-pc-head">
@@ -49,7 +51,7 @@
                             <a href="@($"/game/{g.GameId}?sport=nba")"
                                class="cb-pc-dot @(g.Won ? "is-win" : "is-loss")"
                                style="left: @($"{Fmt(gLeft)}%");"
-                               title="@($"{g.GameDate} vs {g.OpponentAbbreviation} • {g.Pts} PTS ({(g.Won ? "W" : "L")}) • {g.Minutes:0}m")"></a>
+                               title="@($"{GameTimeFormatter.FormatDate(g.GameDate, Preferences.DateFormat)} vs {g.OpponentAbbreviation} • {g.Pts} PTS ({(g.Won ? "W" : "L")}) • {g.Minutes:0}m")"></a>
                         }
                     </div>
 

@@ -1,6 +1,9 @@
 @page "/changelog"
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
+@inject ChalkboardPreferences Preferences
 
 <PageTitle>@AppIdentity.FormatPageTitle("Changelog")</PageTitle>
 
@@ -65,7 +68,7 @@ else
                         {
                             <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">@release.Stage</CbBadge>
                         }
-                        <span class="cb-cl-date">@release.FormattedDate</span>
+                        <span class="cb-cl-date">@GameTimeFormatter.FormatDate(release.Date, Preferences.DateFormat)</span>
                     </Actions>
                 </CbCardHeader>
                 <CbCardBody>

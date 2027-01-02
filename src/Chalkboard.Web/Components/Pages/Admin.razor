@@ -507,13 +507,6 @@
         await LoadAsync(clearMessages: false);
     }
 
-    private string FormatLocal(DateTime? utc)
-    {
-        if (!utc.HasValue) return "—";
-        var tz = GameTimeFormatter.ResolveTimeZone(Preferences.TimeZoneId);
-        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), tz);
-        return Preferences.Use24HourClock
-            ? local.ToString("MMM d, HH:mm")
-            : local.ToString("MMM d, h:mm tt");
-    }
+    private string FormatLocal(DateTime? utc) =>
+        GameTimeFormatter.FormatLocalDateTime(utc, Preferences.TimeZoneId, Preferences.Use24HourClock, Preferences.DateFormat);
 }

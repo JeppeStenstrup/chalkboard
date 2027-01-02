@@ -14,7 +14,8 @@ public sealed record GuestPreferencesDto(
     TonightSlateLayout TonightSlateLayout = TonightSlateLayout.FavoriteSpotlight,
     ThemeMode Theme = ThemeMode.Dark,
     IReadOnlyList<int>? FavoritePlayerIds = null,
-    IReadOnlyList<int>? FavoriteNhlPlayerIds = null);
+    IReadOnlyList<int>? FavoriteNhlPlayerIds = null,
+    DateFormatPreference DateFormat = DateFormatPreference.Ymd);
 
 public static class GuestPreferencesCodec
 {
@@ -35,6 +36,7 @@ public static class GuestPreferencesCodec
             Ht = NormalizeAbbr(prefs.FavoriteNhlTeamAbbreviation),
             C24 = prefs.Use24HourClock,
             Tz = string.IsNullOrWhiteSpace(prefs.TimeZoneId) ? GameTimeFormatter.DefaultTimeZoneId : prefs.TimeZoneId.Trim(),
+            Df = prefs.DateFormat.ToCode(),
             L = prefs.TonightSlateLayout == TonightSlateLayout.ChronologicalList ? "chrono" : "fav",
             Th = prefs.Theme == ThemeMode.Light ? "light" : "dark",
             Np = (prefs.FavoritePlayerIds ?? []).Where(id => id > 0).Distinct().Take(MaxFavoritePlayers).ToArray(),
@@ -81,6 +83,7 @@ public static class GuestPreferencesCodec
             var tz = string.IsNullOrWhiteSpace(payload.Tz)
                 ? GameTimeFormatter.DefaultTimeZoneId
                 : payload.Tz.Trim();
+            var dateFormat = DateFormatPreferenceExtensions.ParseOrDefault(payload.Df);
 
             prefs = new GuestPreferencesDto(
                 FavoriteSport: sport,
@@ -91,7 +94,8 @@ public static class GuestPreferencesCodec
                 TonightSlateLayout: layout,
                 Theme: theme,
                 FavoritePlayerIds: (payload.Np ?? []).Where(id => id > 0).Distinct().Take(MaxFavoritePlayers).ToList(),
-                FavoriteNhlPlayerIds: (payload.Hp ?? []).Where(id => id > 0).Distinct().Take(MaxFavoritePlayers).ToList());
+                FavoriteNhlPlayerIds: (payload.Hp ?? []).Where(id => id > 0).Distinct().Take(MaxFavoritePlayers).ToList(),
+                DateFormat: dateFormat);
             return true;
         }
         catch
@@ -115,6 +119,7 @@ public static class GuestPreferencesCodec
         public string? Ht { get; set; }
         public bool C24 { get; set; }
         public string? Tz { get; set; }
+        public string? Df { get; set; }
         public string? L { get; set; }
         public string? Th { get; set; }
         public int[]? Np { get; set; }

@@ -85,6 +85,7 @@ public sealed class UserSettingsEntity
     public string FavoriteNhlPlayerIdsJson { get; set; } = "[]";
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";
+    public string DateFormat { get; set; } = "ymd";
     public string TonightSlateLayout { get; set; } = "FavoriteSpotlight";
     public string Theme { get; set; } = "dark";
     public DateTime UpdatedUtc { get; set; }
