@@ -6,12 +6,14 @@
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Features
+@using Chalkboard.Data
 @using Chalkboard.Data.Features
 @using Chalkboard.Data.Ingestion
 @using Chalkboard.Web.Http
 @using Chalkboard.Web.State
 @using Microsoft.AspNetCore.Http
 @inject IMediator Mediator
+@inject ChalkboardPreferences Preferences
 @inject SportState SportState
 @inject ThemeState ThemeState
 @inject AdminAlertState AdminAlertState
@@ -183,45 +185,124 @@
     </TopbarLeft>
 
     <TopbarRight>
-        <div class="cb-topbar-actions">
-            @if (_isAuthenticated && _userId is > 0)
+        <div class="cb-account-wrap">
+            <button type="button"
+                    class="cb-account-trigger @(_userMenuOpen ? "is-open" : "")"
+                    aria-haspopup="menu"
+                    aria-expanded="@_userMenuOpen"
+                    @onclick="ToggleUserMenu">
+                <CbIcon Name="user" Size="15" />
+                <span class="cb-account-trigger-label">@(_isAuthenticated && !string.IsNullOrWhiteSpace(_username) ? _username : "Guest")</span>
+                <CbIcon Name="chevron-down" Size="14" Class="cb-account-chevron" />
+            </button>
+
+            @if (_userMenuOpen)
             {
-                <button type="button"
-                        class="ec-btn ec-btn-neutral ec-btn-sm"
-                        title="@(ThemeState.IsDark ? "Switch to Light mode" : "Switch to Dark mode")"
-                        @onclick="ToggleAuthenticatedThemeAsync">
-                    @(ThemeState.IsDark ? "Light" : "Dark")
-                </button>
-            }
-            else
-            {
-                var nextTheme = ThemeState.IsDark ? ThemeMode.Light : ThemeMode.Dark;
-                <form method="post" action="/preferences/guest/quick" class="cb-auth-logout-form">
-                    <input type="hidden" name="theme" value="@nextTheme" />
-                    <input type="hidden" name="returnUrl" value="@CurrentRelativeUrl" />
-                    <button type="submit"
-                            class="ec-btn ec-btn-neutral ec-btn-sm"
-                            title="@(ThemeState.IsDark ? "Switch to Light mode" : "Switch to Dark mode")">
-                        @(ThemeState.IsDark ? "Light" : "Dark")
-                    </button>
-                </form>
-            }
-            <AuthorizeView>
-                <Authorized>
-                    <span class="cb-auth-user">@context.User.Identity?.Name</span>
-                    @if (context.User.IsInRole(UserRoles.Admin))
+                <div class="cb-account-backdrop" @onclick="CloseUserMenu"></div>
+                <div class="cb-account-menu" role="menu" aria-label="Account and quick settings">
+                    @if (_isAuthenticated && !string.IsNullOrWhiteSpace(_username))
                     {
-                        <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">Admin</CbBadge>
+                        <div class="cb-account-header">
+                            <span class="cb-account-header-name">@_username</span>
+                            @if (_isAdmin)
+                            {
+                                <CbBadge Variant="CbVariant.Warning" Size="CbSize.Sm">Admin</CbBadge>
+                            }
+                        </div>
                     }
-                    <form method="post" action="/auth/logout" class="cb-auth-logout-form">
-                        <button type="submit" class="ec-btn ec-btn-neutral ec-btn-sm">Sign Out</button>
-                    </form>
-                </Authorized>
-                <NotAuthorized>
-                    <CbButton Href="/login" Variant="CbVariant.Neutral" Size="CbSize.Sm">Sign In</CbButton>
-                    <CbButton Href="/register" Variant="CbVariant.Primary" Size="CbSize.Sm">Register</CbButton>
-                </NotAuthorized>
-            </AuthorizeView>
+
+                    <a class="cb-account-item" href="/settings" role="menuitem" @onclick="CloseUserMenu">
+                        <CbIcon Name="settings" Size="16" />
+                        <span class="cb-account-item-label">Settings &amp; Favorites</span>
+                        <CbIcon Name="chevron-right" Size="14" Class="cb-account-item-chevron" />
+                    </a>
+
+                    @if (_isAuthenticated && _userId is > 0)
+                    {
+                        <button type="button"
+                                class="cb-account-item"
+                                role="menuitemcheckbox"
+                                aria-checked="@ThemeState.IsDark"
+                                @onclick="ToggleAuthenticatedThemeAsync">
+                            <CbIcon Name="moon" Size="16" />
+                            <span class="cb-account-item-label">Dark mode</span>
+                            <span class="cb-menu-switch @(ThemeState.IsDark ? "is-on" : "")" aria-hidden="true">
+                                <span class="cb-menu-switch-knob"></span>
+                            </span>
+                        </button>
+
+                        <button type="button"
+                                class="cb-account-item"
+                                role="menuitemcheckbox"
+                                aria-checked="@Preferences.Use24HourClock"
+                                @onclick="ToggleAuthenticatedClockAsync">
+                            <CbIcon Name="clock" Size="16" />
+                            <span class="cb-account-item-label">24-hour clock</span>
+                            <span class="cb-menu-switch @(Preferences.Use24HourClock ? "is-on" : "")" aria-hidden="true">
+                                <span class="cb-menu-switch-knob"></span>
+                            </span>
+                        </button>
+                    }
+                    else
+                    {
+                        var nextTheme = ThemeState.IsDark ? ThemeMode.Light : ThemeMode.Dark;
+                        <form method="post" action="/preferences/guest/quick" class="cb-account-form">
+                            <input type="hidden" name="theme" value="@nextTheme" />
+                            <input type="hidden" name="returnUrl" value="@CurrentRelativeUrl" />
+                            <button type="submit"
+                                    class="cb-account-item"
+                                    role="menuitemcheckbox"
+                                    aria-checked="@ThemeState.IsDark">
+                                <CbIcon Name="moon" Size="16" />
+                                <span class="cb-account-item-label">Dark mode</span>
+                                <span class="cb-menu-switch @(ThemeState.IsDark ? "is-on" : "")" aria-hidden="true">
+                                    <span class="cb-menu-switch-knob"></span>
+                                </span>
+                            </button>
+                        </form>
+
+                        <form method="post" action="/preferences/guest/quick" class="cb-account-form">
+                            <input type="hidden" name="use24HourClock" value="@(!Preferences.Use24HourClock ? "true" : "false")" />
+                            <input type="hidden" name="returnUrl" value="@CurrentRelativeUrl" />
+                            <button type="submit"
+                                    class="cb-account-item"
+                                    role="menuitemcheckbox"
+                                    aria-checked="@Preferences.Use24HourClock">
+                                <CbIcon Name="clock" Size="16" />
+                                <span class="cb-account-item-label">24-hour clock</span>
+                                <span class="cb-menu-switch @(Preferences.Use24HourClock ? "is-on" : "")" aria-hidden="true">
+                                    <span class="cb-menu-switch-knob"></span>
+                                </span>
+                            </button>
+                        </form>
+                    }
+
+                    <div class="cb-account-divider"></div>
+
+                    @if (_isAuthenticated)
+                    {
+                        <form method="post" action="/auth/logout" class="cb-account-form">
+                            <button type="submit" class="cb-account-item is-danger-hover" role="menuitem">
+                                <CbIcon Name="logout" Size="16" />
+                                <span class="cb-account-item-label">Sign Out</span>
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <a class="cb-account-item" href="/login" role="menuitem" @onclick="CloseUserMenu">
+                            <CbIcon Name="user" Size="16" />
+                            <span class="cb-account-item-label">Sign In</span>
+                            <CbIcon Name="chevron-right" Size="14" Class="cb-account-item-chevron" />
+                        </a>
+                        <a class="cb-account-item" href="/register" role="menuitem" @onclick="CloseUserMenu">
+                            <CbIcon Name="plus" Size="16" />
+                            <span class="cb-account-item-label">Register</span>
+                            <CbIcon Name="chevron-right" Size="14" Class="cb-account-item-chevron" />
+                        </a>
+                    }
+                </div>
+            }
         </div>
     </TopbarRight>
 
@@ -231,7 +312,7 @@
             var currentRel = Navigation.ToBaseRelativePath(Navigation.Uri);
             var routeEnabled = FeatureFlags.IsPathEnabled(currentRel);
 
-            <div class="cb-main-content" @key="SportState.ActiveSport">
+            <div class="cb-main-content" @key="@($"{SportState.ActiveSport}:{_clockRenderVersion}")">
                 @if (!routeEnabled && !_isAdmin)
                 {
                     <PageTitle>@AppIdentity.FormatPageTitle("Not Found")</PageTitle>
@@ -299,6 +380,9 @@
     private bool _isAuthenticated;
     private bool _isAdmin;
     private int? _userId;
+    private string? _username;
+    private bool _userMenuOpen;
+    private int _clockRenderVersion;
 
     private string CurrentRelativeUrl
     {
@@ -354,6 +438,7 @@
             var authState = await AuthStateTask;
             _isAuthenticated = authState.User.Identity?.IsAuthenticated == true;
             _userId = AuthEndpoints.TryGetUserId(authState.User, out var parsedId) ? parsedId : null;
+            _username = authState.User.Identity?.Name;
             _isAdmin = authState.User.IsInRole(UserRoles.Admin);
         }
 
@@ -432,6 +517,10 @@
         }
     };
 
+    private void ToggleUserMenu() => _userMenuOpen = !_userMenuOpen;
+
+    private void CloseUserMenu() => _userMenuOpen = false;
+
     private async Task ToggleAuthenticatedThemeAsync()
     {
         if (_userId is not > 0)
@@ -440,6 +529,16 @@
         var next = ThemeState.IsDark ? ThemeMode.Light : ThemeMode.Dark;
         ThemeState.SetTheme(next);
         await Mediator.Send(new SaveUserThemeCommand(_userId.Value, next));
+    }
+
+    private async Task ToggleAuthenticatedClockAsync()
+    {
+        if (_userId is not > 0)
+            return;
+
+        var next = !Preferences.Use24HourClock;
+        await Mediator.Send(new SaveUserClockFormatCommand(_userId.Value, next));
+        _clockRenderVersion++;
     }
 
     private async Task SwitchSportAsync(SportKind sport)
@@ -474,6 +573,7 @@
     private void HandleFeatureFlagsChanged() => _ = InvokeAsync(StateHasChanged);
     private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
+        _userMenuOpen = false;
         UsageContext.TrackPageView(Navigation.ToBaseRelativePath(e.Location), SportState.ActiveSport);
         _ = InvokeAsync(StateHasChanged);
     }

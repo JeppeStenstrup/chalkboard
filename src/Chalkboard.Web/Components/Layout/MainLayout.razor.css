@@ -261,38 +261,173 @@
     color: var(--ec-text-muted, #64748b);
 }
 
-.cb-topbar-actions {
+.cb-account-wrap {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
 }
 
-.cb-auth-user {
+.cb-account-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.38rem 0.72rem;
+    border-radius: var(--ec-radius-md);
+    border: 1px solid var(--ec-border);
+    background: var(--ec-bg-surface);
+    color: var(--ec-text-primary);
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: border-color var(--ec-transition), background-color var(--ec-transition);
+}
+
+.cb-account-trigger:hover,
+.cb-account-trigger.is-open {
+    border-color: var(--ec-border-strong, var(--ec-primary));
+    background: var(--ec-surface-subtle);
+}
+
+.cb-account-trigger-label {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cb-account-trigger ::deep .cb-account-chevron {
+    color: var(--ec-text-muted);
+    transition: transform 140ms ease;
+}
+
+.cb-account-trigger.is-open ::deep .cb-account-chevron {
+    transform: rotate(180deg);
+}
+
+.cb-account-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 240;
+    background: transparent;
+}
+
+.cb-account-menu {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    min-width: 240px;
+    z-index: 250;
+    padding: 0.4rem;
+    border-radius: 12px;
+    background: var(--ec-bg-surface);
+    border: 1px solid var(--ec-border);
+    box-shadow: var(--ec-shadow-md, 0 12px 28px rgba(15, 23, 42, 0.16));
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.cb-account-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.65rem 0.5rem;
+    margin-bottom: 0.15rem;
+    border-bottom: 1px solid var(--ec-border-subtle, var(--ec-border));
+}
+
+.cb-account-header-name {
     font-size: 0.82rem;
     font-weight: 700;
-    color: var(--ec-text, #0f172a);
+    color: var(--ec-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.cb-auth-logout-form {
-    display: inline-flex;
+.cb-account-form {
+    display: flex;
     margin: 0;
+    width: 100%;
 }
 
-.cb-auth-signout {
-    border: 1px solid var(--ec-border, #cbd5e1);
+.cb-account-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.55rem 0.65rem;
+    border: none;
+    border-radius: 8px;
     background: transparent;
-    border-radius: 6px;
-    padding: 0.28rem 0.6rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--ec-text-muted, #475569);
+    color: var(--ec-text-primary);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 500;
+    text-decoration: none;
+    text-align: left;
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
 }
 
-.cb-auth-signout:hover {
-    color: var(--ec-text, #0f172a);
-    border-color: var(--ec-text-muted, #94a3b8);
+.cb-account-item:hover {
+    background: var(--ec-surface-subtle);
+}
+
+.cb-account-item.is-danger-hover:hover {
+    background: var(--ec-danger-subtle);
+    color: var(--ec-danger);
+}
+
+.cb-account-item-label {
+    flex: 1;
+    min-width: 0;
+}
+
+.cb-account-item ::deep .cb-account-item-chevron {
+    color: var(--ec-text-muted);
+    margin-left: auto;
+}
+
+.cb-account-divider {
+    height: 1px;
+    background: var(--ec-border-subtle, var(--ec-border));
+    margin: 0.3rem 0.4rem;
+}
+
+.cb-menu-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 34px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--ec-border-strong, #cbd5e1);
+    transition: background-color 140ms ease;
+    flex-shrink: 0;
+    margin-left: auto;
+}
+
+.cb-menu-switch.is-on {
+    background: var(--ec-primary);
+}
+
+.cb-menu-switch-knob {
+    position: absolute;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+    transition: transform 140ms ease;
+}
+
+.cb-menu-switch.is-on .cb-menu-switch-knob {
+    transform: translateX(14px);
 }
 
 .cb-sport-switch {

@@ -11,7 +11,7 @@ public partial class CbIcon
         "image", "layers", "check", "x", "trash", "send", "refresh", "external-link",
         "qr-code", "upload", "download", "edit", "sliders", "server", "menu", "sun", "moon",
         "logout", "plus", "alert", "info", "sparkles", "activity", "message-square", "hash",
-        "shield-off", "box", "zap"
+        "shield-off", "box", "zap", "user", "settings", "chevron-down", "chevron-right"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     [Parameter] public string? Name { get; set; }
