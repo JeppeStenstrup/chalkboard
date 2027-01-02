@@ -43,7 +43,11 @@ Railway Oriented Programming (ROP) with `Result`, `Result<T>`, and `Error` (`Cha
 
 ## Release & PR Workflow
 
-Keep feature/fix PRs strictly separate from release (version bump) PRs. Whenever the user asks to fix an issue or build a feature "as a patch" (or for the next release), execute this full flow automatically without asking:
+**Patch vs. silent PR rule:**
+- **Any user-facing changes?** -> Use the patch/RC release branch flow below (`patch/YYYY.0M.P` or `rc/YYYY.0M`) with a release-note fragment.
+- **Internal / admin-only changes (zero user-facing impact)?** -> Open a silent PR directly targeting `main` with the `skip-changelog` label (no version bump; merging to `main` still auto-deploys via `.github/workflows/deploy.yaml`).
+
+Keep feature/fix PRs strictly separate from release (version bump) PRs. Whenever a change is user-facing or the user asks to fix an issue or build a feature "as a patch" (or for the next release), execute this full flow automatically without asking:
 
 1. **Resolve the target release branch (`patch/YYYY.0M.P` or `rc/YYYY.0M`):**
    - Check `git branch -r` for an active `patch/YYYY.0M.P` (or `rc/YYYY.0M`) branch.

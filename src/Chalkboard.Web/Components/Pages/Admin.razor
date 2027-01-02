@@ -415,8 +415,9 @@
         _activeOperation = $"Running NBA {args.Trigger}...";
         _liveLogs.Clear();
 
+        var isBackfill = string.Equals(args.Trigger, "Backfill", StringComparison.OrdinalIgnoreCase);
         await Mediator.Send(new RunScraperCommand(
-                SportKind.Nba, args.Force, MaxGames: 10, Jobs: args.Jobs,
+                SportKind.Nba, args.Force, MaxGames: isBackfill ? -1 : 10, Jobs: args.Jobs,
                 DelaySeconds: 0.25, TriggerType: args.Trigger, OnOutputLine: AppendLiveLog))
             .HandleAsync(
                 onSuccess: summary => _statusMessage = $"NBA {args.Trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
@@ -435,10 +436,11 @@
         _activeOperation = $"Running NHL {args.Trigger}...";
         _liveLogs.Clear();
 
+        var isBackfill = string.Equals(args.Trigger, "Backfill", StringComparison.OrdinalIgnoreCase);
         var isFullPull = args.Trigger.Contains("Full", StringComparison.OrdinalIgnoreCase);
         await Mediator.Send(new RunScraperCommand(
-                SportKind.Nhl, args.Force, MaxGames: isFullPull ? 80 : 15, Jobs: args.Jobs,
-                DelaySeconds: 0.6, TriggerType: args.Trigger, OnOutputLine: AppendLiveLog))
+                SportKind.Nhl, args.Force, MaxGames: isBackfill ? -1 : (isFullPull ? 80 : 15), Jobs: args.Jobs,
+                DelaySeconds: isBackfill ? 0.35 : 0.6, TriggerType: args.Trigger, OnOutputLine: AppendLiveLog))
             .HandleAsync(
                 onSuccess: summary => _statusMessage = $"NHL {args.Trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
                 onFailure: err => _errorMessage = err.Description);
