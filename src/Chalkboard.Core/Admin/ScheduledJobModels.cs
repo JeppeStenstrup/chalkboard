@@ -9,6 +9,9 @@ public static class ScheduledJobKeys
     public const string DbHousekeeping = "db-housekeeping";
     public const string AnalyticsPrecompute = "analytics-precompute";
     public const string ShareCardPrewarm = "share-card-prewarm";
+    public const string NotableMoments = "notable-moments";
+    public const string ModelCalibration = "model-calibration";
+    public const string LiveGamePulse = "live-game-pulse";
 }
 
 public sealed record ScheduledJobDefinition(
@@ -111,7 +114,43 @@ public static class ScheduledJobCatalog
             CanRunManually: true,
             DefaultEnabled: true,
             SortOrder: 7,
-            IntervalMinutes: 1440)
+            IntervalMinutes: 1440),
+        new(
+            Key: ScheduledJobKeys.NotableMoments,
+            DisplayName: "Post-Game Notable Moments Detector",
+            Description: "Scans recent NBA & NHL games for 15-0+ scoring runs, DNA upsets, hat tricks, big milestones, and goalie shutouts.",
+            Scope: BackgroundJobScopes.System,
+            Lane: BackgroundJobLanes.Fast,
+            CadenceLabel: "Post-wave & every 4h",
+            JobType: BackgroundJobTypes.DetectNotableMoments,
+            CanRunManually: true,
+            DefaultEnabled: true,
+            SortOrder: 8,
+            IntervalMinutes: 240),
+        new(
+            Key: ScheduledJobKeys.ModelCalibration,
+            DisplayName: "Prediction Model Calibration Lab",
+            Description: "Computes rolling Brier score, log loss, probability calibration buckets, and home/away bias over graded predictions.",
+            Scope: BackgroundJobScopes.System,
+            Lane: BackgroundJobLanes.Heavy,
+            CadenceLabel: "Every 12h",
+            JobType: BackgroundJobTypes.ModelCalibration,
+            CanRunManually: true,
+            DefaultEnabled: true,
+            SortOrder: 9,
+            IntervalMinutes: 720),
+        new(
+            Key: ScheduledJobKeys.LiveGamePulse,
+            DisplayName: "Active-Window Live Game Pulse",
+            Description: "Single backend poller (75s during live games only) pushing real-time scores and Clutch Watch alerts to connected browsers via LISTEN/NOTIFY.",
+            Scope: BackgroundJobScopes.System,
+            Lane: BackgroundJobLanes.Fast,
+            CadenceLabel: "Active windows (75s)",
+            JobType: BackgroundJobTypes.LiveGamePulse,
+            CanRunManually: true,
+            DefaultEnabled: true,
+            SortOrder: 10,
+            IntervalMinutes: null)
     ];
 
     private static readonly Dictionary<string, ScheduledJobDefinition> ByKey =

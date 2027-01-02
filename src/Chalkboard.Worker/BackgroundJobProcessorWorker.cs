@@ -274,6 +274,9 @@ public sealed class BackgroundJobProcessorWorker(
                 BackgroundJobTypes.DbHousekeeping => await ExecuteDbHousekeepingAsync(sp, ReportProgress, jobCts.Token),
                 BackgroundJobTypes.AnalyticsPrecompute => await ExecuteAnalyticsPrecomputeAsync(sp, ReportProgress, jobCts.Token),
                 BackgroundJobTypes.ShareCardPrewarm => await ExecuteShareCardPrewarmAsync(sp, ReportProgress, jobCts.Token),
+                BackgroundJobTypes.DetectNotableMoments => await ExecuteNotableMomentsAsync(sp, ReportProgress, jobCts.Token),
+                BackgroundJobTypes.ModelCalibration => await ExecuteModelCalibrationAsync(sp, ReportProgress, jobCts.Token),
+                BackgroundJobTypes.LiveGamePulse => await ExecuteLiveGamePulseAsync(sp, ReportProgress, jobCts.Token),
                 _ => (false, (string?)null, $"Unsupported job type '{job.JobType}'.", (long?)null)
             };
 
@@ -568,6 +571,45 @@ public sealed class BackgroundJobProcessorWorker(
             : (false, null, res.TryGetError(out var e) ? e.Description : "Share card pre-warming failed.", null);
     }
 
+    private static async Task<(bool Succeeded, string? Summary, string? Error, long? ScraperRunId)> ExecuteNotableMomentsAsync(
+        IServiceProvider sp,
+        Action<string, int?, int?, string?> reportProgress,
+        CancellationToken ct)
+    {
+        reportProgress("Detecting Moments", null, null, "Scanning recent NBA & NHL games for upsets, runs, and milestones...");
+        var svc = sp.GetRequiredService<NotableMomentsService>();
+        var res = await svc.DetectAndPersistAsync(lookbackDays: 10, cancellationToken: ct);
+        return res.TryGetValue(out var summary)
+            ? (true, summary, null, null)
+            : (false, null, res.TryGetError(out var e) ? e.Description : "Notable moments detection failed.", null);
+    }
+
+    private static async Task<(bool Succeeded, string? Summary, string? Error, long? ScraperRunId)> ExecuteModelCalibrationAsync(
+        IServiceProvider sp,
+        Action<string, int?, int?, string?> reportProgress,
+        CancellationToken ct)
+    {
+        reportProgress("Calibrating", null, null, "Computing Brier score, log loss, and reliability curves...");
+        var svc = sp.GetRequiredService<ModelCalibrationService>();
+        var res = await svc.ComputeAndPersistAllAsync(ct);
+        return res.TryGetValue(out var summary)
+            ? (true, summary, null, null)
+            : (false, null, res.TryGetError(out var e) ? e.Description : "Model calibration failed.", null);
+    }
+
+    private static async Task<(bool Succeeded, string? Summary, string? Error, long? ScraperRunId)> ExecuteLiveGamePulseAsync(
+        IServiceProvider sp,
+        Action<string, int?, int?, string?> reportProgress,
+        CancellationToken ct)
+    {
+        reportProgress("Polling Live Pulse", null, null, "Fetching live NBA & NHL scoreboards and pushing updates...");
+        var svc = sp.GetRequiredService<LiveGamePulseService>();
+        var res = await svc.PollOnceAsync(forceEvenIfDormant: true, cancellationToken: ct);
+        return res.TryGetValue(out var summary)
+            ? (true, summary, null, null)
+            : (false, null, res.TryGetError(out var e) ? e.Description : "Live game pulse failed.", null);
+    }
+
     private static async Task MaybeEnqueuePostWaveFollowUpsAsync(
         IServiceProvider sp,
         bool isNba,
@@ -599,6 +641,32 @@ public sealed class BackgroundJobProcessorWorker(
                     lane: BackgroundJobLanes.Fast,
                     scope: BackgroundJobScopes.System,
                     label: "Share Card PNG Pre-Warming",
+                    payload: new { },
+                    requestedBy: "PostWave",
+                    deduplicateExactQueued: true,
+                    cancellationToken: ct);
+            }
+
+            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.NotableMoments, ct))
+            {
+                await jobService.EnqueueAsync(
+                    jobType: BackgroundJobTypes.DetectNotableMoments,
+                    lane: BackgroundJobLanes.Fast,
+                    scope: BackgroundJobScopes.System,
+                    label: "Post-Game Notable Moments Detector",
+                    payload: new { },
+                    requestedBy: "PostWave",
+                    deduplicateExactQueued: true,
+                    cancellationToken: ct);
+            }
+
+            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.ModelCalibration, ct))
+            {
+                await jobService.EnqueueAsync(
+                    jobType: BackgroundJobTypes.ModelCalibration,
+                    lane: BackgroundJobLanes.Heavy,
+                    scope: BackgroundJobScopes.System,
+                    label: "Prediction Model Calibration Lab",
                     payload: new { },
                     requestedBy: "PostWave",
                     deduplicateExactQueued: true,

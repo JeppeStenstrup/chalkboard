@@ -9,6 +9,7 @@ namespace Chalkboard.Application.Features.Dna;
 public sealed record DnaEvolutionPageVm(
     IReadOnlyList<TeamDnaShiftSummaryDto> Shifts,
     PredictionLedgerSummaryDto? Ledger,
+    ModelCalibrationReportDto? Calibration,
     string SelectedTeam,
     IReadOnlyList<TeamDnaEvolutionPointDto> Evolution);
 
@@ -16,6 +17,7 @@ public sealed record GetDnaEvolutionPageQuery(SportKind Sport) : IQuery<Result<D
 
 public sealed class GetDnaEvolutionPageQueryHandler(
     TeamDnaService dnaService,
+    ModelCalibrationService calibrationService,
     ChalkboardPreferences preferences) : IQueryHandler<GetDnaEvolutionPageQuery, Result<DnaEvolutionPageVm>>
 {
     public async ValueTask<Result<DnaEvolutionPageVm>> Handle(
@@ -24,10 +26,12 @@ public sealed class GetDnaEvolutionPageQueryHandler(
     {
         var shiftsTask = dnaService.GetBiggestDnaShiftsAsync(query.Sport, cancellationToken: cancellationToken);
         var ledgerTask = dnaService.GetPredictionLedgerAsync(query.Sport, cancellationToken: cancellationToken);
-        await Task.WhenAll(shiftsTask, ledgerTask);
+        var calTask = calibrationService.GetLatestReportAsync(query.Sport, cancellationToken);
+        await Task.WhenAll(shiftsTask, ledgerTask, calTask);
 
         var shifts = (await shiftsTask).TryGetValue(out var s) ? s : [];
         var ledger = (await ledgerTask).TryGetValue(out var l) ? l : null;
+        var calibration = (await calTask).TryGetValue(out var c) ? c : null;
 
         var selectedTeam = (query.Sport == SportKind.Nhl
             ? preferences.DefaultNhlTeamAbbreviation
@@ -46,7 +50,7 @@ public sealed class GetDnaEvolutionPageQueryHandler(
                 evolution = pts;
         }
 
-        return Result.Success(new DnaEvolutionPageVm(shifts, ledger, selectedTeam, evolution));
+        return Result.Success(new DnaEvolutionPageVm(shifts, ledger, calibration, selectedTeam, evolution));
     }
 }
 

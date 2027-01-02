@@ -11,6 +11,9 @@ public static class BackgroundJobTypes
     public const string DbHousekeeping = "DbHousekeeping";
     public const string AnalyticsPrecompute = "AnalyticsPrecompute";
     public const string ShareCardPrewarm = "ShareCardPrewarm";
+    public const string DetectNotableMoments = "DetectNotableMoments";
+    public const string ModelCalibration = "ModelCalibration";
+    public const string LiveGamePulse = "LiveGamePulse";
 }
 
 public static class BackgroundJobLanes

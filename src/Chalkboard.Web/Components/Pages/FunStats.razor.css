@@ -369,3 +369,66 @@
     color: var(--ec-text-muted, #64748b);
     line-height: 1.35;
 }
+
+
+/* --- M30: Recent Notable Moments Strip --- */
+.cb-moments-banner {
+    margin-bottom: 1rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--cb-radius-md, 10px);
+    border: 1px solid var(--cb-border);
+    background: var(--cb-surface);
+}
+
+.cb-moments-banner-head {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--cb-text-muted);
+    margin-bottom: 0.5rem;
+}
+
+.cb-moments-banner-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.6rem;
+}
+
+.cb-moment-pill-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--cb-border);
+    background: var(--cb-bg);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.15s ease;
+}
+
+.cb-moment-pill-card:hover {
+    border-color: var(--cb-primary);
+}
+
+.cb-moment-pill-badge {
+    align-self: flex-start;
+    font-size: 0.66rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(79, 70, 229, 0.12);
+    color: var(--cb-primary);
+}
+
+.cb-moment-pill-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.cb-moment-pill-meta {
+    font-size: 0.7rem;
+    color: var(--cb-text-muted);
+}

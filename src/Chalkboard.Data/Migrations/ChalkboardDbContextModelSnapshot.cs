@@ -16,7 +16,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270102151548_AddM29ScheduledJobsAndPrecomputedAnalytics";
+    public override string LastMigrationId => "20270102163328_AddM30WarRoomIntelligence";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -502,6 +502,134 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("RelativePath");
 
                 b.ToTable("IngestedFiles");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.LiveGameStateEntity", b =>
+            {
+                b.Property<string>("GameKey")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<int?>("AwayScore")
+                    .HasColumnType("integer");
+
+                b.Property<string>("AwayTeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)");
+
+                b.Property<string>("Clock")
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<string>("ClutchLabel")
+                    .HasMaxLength(48)
+                    .HasColumnType("character varying(48)");
+
+                b.Property<string>("GameDate")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("GameId")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<int>("GameStatus")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("HomeScore")
+                    .HasColumnType("integer");
+
+                b.Property<string>("HomeTeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)");
+
+                b.Property<bool>("IsClutch")
+                    .HasColumnType("boolean");
+
+                b.Property<int?>("Period")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Sport")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)");
+
+                b.Property<string>("StatusText")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTime>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("GameKey");
+
+                b.HasIndex("Sport", "GameDate");
+
+                b.HasIndex("Sport", "GameStatus");
+
+                b.ToTable("LiveGameStates");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.ModelCalibrationSnapshotEntity", b =>
+            {
+                b.Property<string>("Sport")
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)");
+
+                b.Property<double>("AccuracyPct")
+                    .HasColumnType("double precision");
+
+                b.Property<double>("AwayPickAccuracyPct")
+                    .HasColumnType("double precision");
+
+                b.Property<double>("BrierScore")
+                    .HasColumnType("double precision");
+
+                b.Property<string>("BucketsJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTime>("ComputedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("CorrectCount")
+                    .HasColumnType("integer");
+
+                b.Property<double>("HomeActualWinRatePct")
+                    .HasColumnType("double precision");
+
+                b.Property<double>("HomePickAccuracyPct")
+                    .HasColumnType("double precision");
+
+                b.Property<double>("HomePredictedRatePct")
+                    .HasColumnType("double precision");
+
+                b.Property<double>("LogLoss")
+                    .HasColumnType("double precision");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<int>("TotalGraded")
+                    .HasColumnType("integer");
+
+                b.Property<string>("TrendJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<double>("UpsetRatePct")
+                    .HasColumnType("double precision");
+
+                b.HasKey("Sport");
+
+                b.ToTable("ModelCalibrationSnapshots");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.NbaTeamDnaStatEntity", b =>
@@ -1758,6 +1886,93 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Season", "TeamAbbreviation", "GameDate");
 
                 b.ToTable("NhlTeamGameLogs");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.NotableMomentEntity", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<string>("Detail")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<DateTime>("DetectedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("GameDate")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("GameId")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("MetricBadge")
+                    .IsRequired()
+                    .HasMaxLength(48)
+                    .HasColumnType("character varying(48)");
+
+                b.Property<string>("MomentKey")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("OpponentAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)");
+
+                b.Property<string>("PlayerName")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Severity")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Sport")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)");
+
+                b.Property<string>("TeamAbbreviation")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("character varying(160)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MomentKey")
+                    .IsUnique();
+
+                b.HasIndex("Sport", "DetectedUtc");
+
+                b.HasIndex("Sport", "GameDate");
+
+                b.ToTable("NotableMoments");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.PlayByPlayEventEntity", b =>

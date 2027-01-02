@@ -1,9 +1,11 @@
 ﻿@page "/"
 @page "/today"
 @page "/games"
+@implements IDisposable
 @using System.Globalization
 @using Chalkboard.Application.Features.Home
 @using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Intelligence
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
@@ -13,6 +15,7 @@
 @inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject SportState SportState
+@inject LiveScoreboardState LiveScores
 @inject NavigationManager Navigation
 
 <PageTitle>@AppIdentity.FormatPageTitle($"Games ({SportState.ActiveSport.DisplayName()})")</PageTitle>
@@ -24,6 +27,14 @@
         {
             <CbBadge Variant="CbVariant.Primary">@GameTimeFormatter.FormatDate(_slate.SelectedDate, Preferences.DateFormat)</CbBadge>
             <CbBadge Variant="CbVariant.Neutral">@_slate.Games.Count games</CbBadge>
+            @if (LiveScores.GetLiveCount(SportState.ActiveSport) is var liveCnt && liveCnt > 0)
+            {
+                <CbBadge Variant="CbVariant.Danger">@liveCnt LIVE</CbBadge>
+            }
+            @if (LiveScores.GetClutchCount(SportState.ActiveSport) is var clutchCnt && clutchCnt > 0)
+            {
+                <CbBadge Variant="CbVariant.Warning">@clutchCnt CLUTCH</CbBadge>
+            }
             @if (!string.IsNullOrWhiteSpace(_slate.FavoriteTeamAbbreviation))
             {
                 <CbBadge Variant="CbVariant.Warning">Favorite: @_slate.FavoriteTeamAbbreviation</CbBadge>
@@ -152,18 +163,27 @@
         @if (favGame is not null)
         {
             var pred = favGame.Clash.Prediction;
+            var favLive = LiveScores.TryGetForGame(SportState.ActiveSport, _slate.SelectedDate, favGame.AwayTeam, favGame.HomeTeam);
+            var favIsLive = favLive?.GameStatus == 2 || favGame.IsLive;
+            var favIsFinal = favGame.IsCompleted || favLive?.GameStatus == 3;
+            var favAwayScore = favLive?.AwayScore ?? favGame.AwayScore;
+            var favHomeScore = favLive?.HomeScore ?? favGame.HomeScore;
             <section class="tonight-spotlight">
                 <div class="tonight-section-label">Your Team — @_slate.FavoriteTeamAbbreviation</div>
-                <a class="tonight-hero-card" href="@BuildGameUrl(favGame.GameId)">
+                <a class="tonight-hero-card @(favLive?.IsClutch == true ? "is-clutch-watch" : "")" href="@BuildGameUrl(favGame.GameId)">
                     <div class="tonight-hero-top">
                         <div class="tonight-hero-time">
-                            @if (favGame.IsCompleted)
+                            @if (favIsLive)
+                            {
+                                <CbBadge Variant="CbVariant.Danger">LIVE @(favLive is not null ? $"· {favLive.StatusText}" : "")</CbBadge>
+                                @if (favLive?.IsClutch == true)
+                                {
+                                    <CbBadge Variant="CbVariant.Warning">@(favLive.ClutchLabel ?? "CLUTCH")</CbBadge>
+                                }
+                            }
+                            else if (favIsFinal)
                             {
                                 <CbBadge Variant="CbVariant.Success">Final</CbBadge>
-                            }
-                            else if (favGame.IsLive)
-                            {
-                                <CbBadge Variant="CbVariant.Danger">LIVE</CbBadge>
                             }
                             else
                             {
@@ -182,7 +202,7 @@
                                     @(favGame.Autopsy.WasUpset ? "Upset" : favGame.Autopsy.PredictionCorrect ? "Expected" : "Toss-Up")
                                 </CbBadge>
                             }
-                            <span class="tonight-open-cta">@(favGame.IsCompleted ? "View Recap →" : "View Matchup →")</span>
+                            <span class="tonight-open-cta">@(favIsFinal ? "View Recap →" : "View Matchup →")</span>
                         </div>
                     </div>
 
@@ -197,9 +217,9 @@
                                 @if (favGame.AwayInjuryCount > 0) { <span class="tonight-flag inj">@favGame.AwayInjuryCount INJ</span> }
                             </div>
                             <div class="tonight-dna-tagline">@favGame.Clash.AwayDna.SummaryTagline</div>
-                            @if (favGame.AwayScore.HasValue)
+                            @if (favAwayScore.HasValue)
                             {
-                                <div class="tonight-hero-score">@favGame.AwayScore</div>
+                                <div class="tonight-hero-score">@favAwayScore</div>
                             }
                         </div>
 
@@ -225,9 +245,9 @@
                                 <TeamLogo Sport="@SportState.ActiveSport" Abbreviation="@favGame.HomeTeam" Size="32" />
                             </div>
                             <div class="tonight-dna-tagline">@favGame.Clash.HomeDna.SummaryTagline</div>
-                            @if (favGame.HomeScore.HasValue)
+                            @if (favHomeScore.HasValue)
                             {
-                                <div class="tonight-hero-score">@favGame.HomeScore</div>
+                                <div class="tonight-hero-score">@favHomeScore</div>
                             }
                         </div>
                     </div>
@@ -257,15 +277,28 @@
                 {
                     var pred = g.Clash.Prediction;
                     var topAlert = g.Clash.LookOutForAlerts.FirstOrDefault();
-                    <a class="tonight-game-row @(_isAuthenticated && g.InvolvesFavoriteTeam ? "is-favorite" : "")" href="@BuildGameUrl(g.GameId)">
+                    var live = LiveScores.TryGetForGame(SportState.ActiveSport, _slate.SelectedDate, g.AwayTeam, g.HomeTeam);
+                    var isLive = live?.GameStatus == 2 || g.IsLive;
+                    var isFinal = g.IsCompleted || live?.GameStatus == 3;
+                    var awayScore = live?.AwayScore ?? g.AwayScore;
+                    var homeScore = live?.HomeScore ?? g.HomeScore;
+                    <a class="tonight-game-row @(_isAuthenticated && g.InvolvesFavoriteTeam ? "is-favorite" : "") @(live?.IsClutch == true ? "is-clutch-watch" : "")" href="@BuildGameUrl(g.GameId)">
                         <div class="trow-time">
-                            @if (g.IsCompleted)
-                            {
-                                <span class="trow-status final">FINAL</span>
-                            }
-                            else if (g.IsLive)
+                            @if (isLive)
                             {
                                 <span class="trow-status live">LIVE</span>
+                                @if (live is not null && !string.IsNullOrWhiteSpace(live.StatusText))
+                                {
+                                    <span class="trow-live-clock">@live.StatusText</span>
+                                }
+                                @if (live?.IsClutch == true)
+                                {
+                                    <span class="trow-clutch-pill">@(live.ClutchLabel ?? "CLUTCH")</span>
+                                }
+                            }
+                            else if (isFinal)
+                            {
+                                <span class="trow-status final">FINAL</span>
                             }
                             else
                             {
@@ -284,7 +317,7 @@
                                     @if (g.AwayConferenceRank > 0) { <span class="tonight-seed">#@g.AwayConferenceRank</span> }
                                     <strong>@g.AwayTeam</strong>
                                     <small>@g.AwayRecord</small>
-                                    @if (g.AwayScore.HasValue) { <span class="trow-score">@g.AwayScore</span> }
+                                    @if (awayScore.HasValue) { <span class="trow-score">@awayScore</span> }
                                     @if (g.AwayIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
                                     @if (g.AwayInjuryCount > 0) { <span class="tonight-flag inj">@g.AwayInjuryCount INJ</span> }
                                 </span>
@@ -294,7 +327,7 @@
                                     @if (g.HomeConferenceRank > 0) { <span class="tonight-seed">#@g.HomeConferenceRank</span> }
                                     <strong>@g.HomeTeam</strong>
                                     <small>@g.HomeRecord</small>
-                                    @if (g.HomeScore.HasValue) { <span class="trow-score">@g.HomeScore</span> }
+                                    @if (homeScore.HasValue) { <span class="trow-score">@homeScore</span> }
                                     @if (g.HomeIsBackToBack) { <span class="tonight-flag b2b">B2B</span> }
                                     @if (g.HomeInjuryCount > 0) { <span class="tonight-flag inj">@g.HomeInjuryCount INJ</span> }
                                 </span>
@@ -333,6 +366,33 @@
                 }
             </div>
         </section>
+
+        @if (_moments.Count > 0)
+        {
+            <section class="moments-strip">
+                <div class="moments-strip-header">
+                    <div class="tonight-section-label">Notable Moments &amp; Storylines</div>
+                    <span class="moments-strip-sub">Automated post-game highlights across recent @(SportState.ActiveSport.DisplayName()) action</span>
+                </div>
+                <div class="moments-grid">
+                    @foreach (var m in _moments)
+                    {
+                        <a class="moment-card @(m.Severity == "Headline" ? "is-headline" : "")" href="@BuildGameUrl(m.GameId)">
+                            <div class="moment-card-top">
+                                <span class="moment-cat">@FormatMomentCategory(m.Category)</span>
+                                <span class="moment-badge">@m.MetricBadge</span>
+                            </div>
+                            <div class="moment-title">@m.Title</div>
+                            <div class="moment-detail">@m.Detail</div>
+                            <div class="moment-foot">
+                                <span>@m.TeamAbbreviation vs @m.OpponentAbbreviation</span>
+                                <span>@GameTimeFormatter.FormatShortDate(m.GameDate, Preferences.DateFormat)</span>
+                            </div>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
     }
 }
 else
@@ -572,6 +632,19 @@ else
     private IReadOnlyList<ArchiveGameRowDto> _concludedRows = [];
     private IReadOnlyList<ArchiveGameRowDto> _upcomingRows = [];
     private IReadOnlyList<string> _seasons = ["All"];
+    private IReadOnlyList<NotableMomentDto> _moments = [];
+
+    protected override void OnInitialized()
+    {
+        LiveScores.OnUpdated += HandleLiveScoresUpdated;
+    }
+
+    private void HandleLiveScoresUpdated() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        LiveScores.OnUpdated -= HandleLiveScoresUpdated;
+    }
 
     private string? FavoriteTeamAbbr => SportState.IsNhl
         ? Preferences.DefaultNhlTeamAbbreviation
@@ -633,16 +706,36 @@ else
     {
         _loading = true;
         _error = null;
-        await Mediator.Send(new GetHomeSlateQuery(SportState.ActiveSport, DateQuery))
-            .HandleAsync(
-                onSuccess: slate =>
-                {
-                    _slate = slate;
-                    _layout = _isAuthenticated ? slate.PreferredLayout : TonightSlateLayout.ChronologicalList;
-                },
-                onFailure: err => _error = err.Description);
+        var slateTask = Mediator.Send(new GetHomeSlateQuery(SportState.ActiveSport, DateQuery)).AsTask();
+        var momentsTask = Mediator.Send(new GetNotableMomentsQuery(SportState.ActiveSport, 6)).AsTask();
+        await Task.WhenAll(slateTask, momentsTask);
+
+        (await slateTask).Handle(
+            onSuccess: slate =>
+            {
+                _slate = slate;
+                _layout = _isAuthenticated ? slate.PreferredLayout : TonightSlateLayout.ChronologicalList;
+            },
+            onFailure: err => _error = err.Description);
+
+        (await momentsTask).Handle(
+            onSuccess: list => _moments = list,
+            onFailure: _ => _moments = []);
+
         _loading = false;
     }
+
+    private static string FormatMomentCategory(string category) => category switch
+    {
+        "Upset" => "DNA Upset",
+        "ScoringRun" => "Scoring Blitz",
+        "Explosion" => "Explosion",
+        "TripleDouble" => "Triple-Double",
+        "HatTrick" => "Hat Trick",
+        "Shutout" => "Shutout",
+        "GoalieWall" => "Goalie Wall",
+        _ => "Milestone"
+    };
 
     private async Task LoadArchiveAsync()
     {
