@@ -109,7 +109,7 @@ def fetch_nhl_game_logs(
     completed_games = _load_completed_games(config)
     unsynced = [g for g in completed_games if str(g.get("game_id") or "") not in synced_game_ids]
     cap = config.max_games if config.max_games is not None else DEFAULT_MAX_BOXSCORE_GAMES_PER_RUN
-    to_fetch = unsynced[:cap]
+    to_fetch = unsynced if cap < 0 else unsynced[:cap]
 
     logger.info(
         "Fetching NHL boxscore game logs for %d unsynced completed games (of %d unsynced, %d total completed)...",

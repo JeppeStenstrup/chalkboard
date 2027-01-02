@@ -78,8 +78,7 @@ public sealed class NhlScraperRunnerService(
             process.StartInfo.ArgumentList.Add(season);
             process.StartInfo.ArgumentList.Add("--output-dir");
             process.StartInfo.ArgumentList.Add(targetDir);
-            process.StartInfo.ArgumentList.Add("--max-games");
-            process.StartInfo.ArgumentList.Add(maxGames.ToString(CultureInfo.InvariantCulture));
+            process.StartInfo.ArgumentList.Add($"--max-games={maxGames.ToString(CultureInfo.InvariantCulture)}");
 
             if (jobs is { Count: > 0 })
             {

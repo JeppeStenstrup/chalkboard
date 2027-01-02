@@ -77,7 +77,7 @@ else if (Integrity is not null)
 
                                         case "nba-game-coverage":
                                             <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
-                                                      OnClick="@(() => OnTriggerNba.InvokeAsync(("Manual", null, true)))">
+                                                      OnClick="@(() => OnTriggerNba.InvokeAsync(("Backfill", ["schedule", "pbp", "player_stats", "shots"], false)))">
                                                 Backfill NBA Games
                                             </CbButton>
                                             <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
@@ -99,7 +99,7 @@ else if (Integrity is not null)
 
                                         case "nhl-game-coverage":
                                             <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
-                                                      OnClick="@(() => OnTriggerNhl.InvokeAsync(("Manual", null, true)))">
+                                                      OnClick="@(() => OnTriggerNhl.InvokeAsync(("Backfill", ["schedule", "pbp", "game_logs"], false)))">
                                                 Backfill NHL Games
                                             </CbButton>
                                             <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
