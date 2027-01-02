@@ -197,9 +197,32 @@ public sealed class ScraperObservabilityService(
         await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var sportCode = sport.ToUpperInvariant();
+        var now = DateTime.UtcNow;
         var state = await GetOrCreateStateAsync(dbContext, sportCode, cancellationToken);
         state.IsAutoSchedulePaused = paused;
-        state.UpdatedUtc = DateTime.UtcNow;
+        state.UpdatedUtc = now;
+
+        var jobKey = string.Equals(sportCode, "NHL", StringComparison.OrdinalIgnoreCase)
+            ? ScheduledJobKeys.NhlDynamicWaves
+            : ScheduledJobKeys.NbaDynamicWaves;
+        var jobCfg = await dbContext.ScheduledJobConfigs
+            .FirstOrDefaultAsync(x => x.Key == jobKey, cancellationToken);
+        if (jobCfg is null)
+        {
+            dbContext.ScheduledJobConfigs.Add(new ScheduledJobConfigEntity
+            {
+                Key = jobKey,
+                IsEnabled = !paused,
+                UpdatedUtc = now,
+                UpdatedBy = "Admin"
+            });
+        }
+        else
+        {
+            jobCfg.IsEnabled = !paused;
+            jobCfg.UpdatedUtc = now;
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         return Result.Success(paused);
     }

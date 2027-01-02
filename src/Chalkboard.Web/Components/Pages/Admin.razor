@@ -157,6 +157,7 @@
                         <AdminJobsTab Dashboard="@dash"
                                       Usage="@ready.Data.Usage"
                                       Operations="@ops"
+                                      ScheduledJobs="@ready.Data.ScheduledJobs"
                                       FormatLocal="@FormatLocal"
                                       OnTriggerNba="HandleTriggerNbaAsync"
                                       OnTriggerNhl="HandleTriggerNhlAsync"
@@ -165,7 +166,9 @@
                                       OnSyncSnapshots="HandleSyncSnapshotsAsync"
                                       OnClearStuckRuns="HandleClearStuckRunsAsync"
                                       OnClearPipelineError="HandleClearPipelineErrorAsync"
-                                      OnInspectJob="OpenActivityDrawer" />
+                                      OnInspectJob="OpenActivityDrawer"
+                                      OnToggleScheduledJob="HandleToggleScheduledJobAsync"
+                                      OnRunScheduledJobNow="HandleRunScheduledJobNowAsync" />
                         break;
 
                     case TabUsers:
@@ -641,6 +644,27 @@
                 onSuccess: () => Toast.ShowSuccess($"Dismissed last error for {sport} pipeline."),
                 onFailure: err => Toast.ShowError(err.Description));
         await LoadAsync(forceRefreshDiagnostics: false, silent: true);
+    }
+
+    private async Task HandleToggleScheduledJobAsync((string Key, bool IsEnabled, string Label) args)
+    {
+        await Mediator.Send(new SetScheduledJobEnabledCommand(args.Key, args.IsEnabled, ActorName))
+            .HandleAsync(
+                onSuccess: () => Toast.ShowSuccess($"{args.Label} {(args.IsEnabled ? "enabled" : "disabled")}."),
+                onFailure: err => Toast.ShowError(err.Description));
+        await LoadAsync(forceRefreshDiagnostics: false, silent: true);
+    }
+
+    private async Task HandleRunScheduledJobNowAsync(string key)
+    {
+        await Mediator.Send(new RunScheduledJobNowCommand(key, ActorName))
+            .HandleAsync(
+                onSuccess: job =>
+                {
+                    Toast.ShowInfo($"Queued {job.Label} (#{job.Id}).");
+                    _ = RefreshOperationsNowAsync();
+                },
+                onFailure: err => Toast.ShowError(err.Description));
     }
 
     private string FormatLocal(DateTime? utc) =>
