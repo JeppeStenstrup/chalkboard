@@ -43,171 +43,389 @@
         </div>
     }
 
-    <div class="cb-admin-grid">
-        @RenderSportCard(Dashboard.NbaStatus, isNba: true)
-        @RenderSportCard(Dashboard.NhlStatus, isNba: false)
-    </div>
+    var filteredRailJobs = ScheduledJobs
+        .Where(j => _railScopeFilter == "ALL"
+            || string.Equals(j.Scope, _railScopeFilter, StringComparison.OrdinalIgnoreCase))
+        .ToList();
 
-    <div class="cb-admin-section">
-        <CbCard>
-            <CbCardHeader Title="Scheduled Jobs &amp; Automation">
-                <Actions>
-                    <CbBadge Variant="CbVariant.Success">
-                        @ScheduledJobs.Count(j => j.IsEnabled)/@ScheduledJobs.Count Enabled
-                    </CbBadge>
-                    <CbBadge Variant="CbVariant.Info">Worker Managed</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                <div class="cb-job-rows">
-                    @foreach (var job in ScheduledJobs)
+    var selectedJob = filteredRailJobs.FirstOrDefault(j =>
+            string.Equals(j.Key, _selectedJobKey, StringComparison.OrdinalIgnoreCase))
+        ?? filteredRailJobs.FirstOrDefault()
+        ?? ScheduledJobs.FirstOrDefault();
+
+    <div class="cb-jobs-console">
+        <!-- Left Pane: Job & Pipeline Rail -->
+        <div class="cb-jobs-rail">
+            <CbCard>
+                <CbCardHeader Title="Jobs &amp; Pipelines">
+                    <Actions>
+                        <CbBadge Variant="CbVariant.Success">@ScheduledJobs.Count(j => j.IsEnabled)/@ScheduledJobs.Count On</CbBadge>
+                    </Actions>
+                </CbCardHeader>
+                <div class="cb-jobs-rail-filters">
+                    <div class="cb-usage-window-pills" role="group" aria-label="Filter jobs by scope">
+                        @foreach (var opt in new[] { ("ALL", "All"), ("NBA", "NBA"), ("NHL", "NHL"), ("System", "System") })
+                        {
+                            <button type="button"
+                                    class="cb-usage-pill @(_railScopeFilter == opt.Item1 ? "is-active" : "")"
+                                    @onclick="@(() => _railScopeFilter = opt.Item1)">
+                                @opt.Item2
+                            </button>
+                        }
+                    </div>
+                </div>
+                <div class="cb-jobs-rail-list" role="listbox" aria-label="Scheduled jobs and pipelines">
+                    @foreach (var job in filteredRailJobs)
                     {
                         var jobKey = job.Key;
                         var jobLabel = job.DisplayName;
                         var nextEnabled = !job.IsEnabled;
-                        var activeMatch = Operations.ActiveJobs.FirstOrDefault(a =>
-                            string.Equals(a.JobType, job.JobType, StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(a.Scope, job.Scope, StringComparison.OrdinalIgnoreCase));
+                        var isSelected = selectedJob is not null
+                            && string.Equals(job.Key, selectedJob.Key, StringComparison.OrdinalIgnoreCase);
+                        var activeMatch = FindActiveJob(job);
+                        var dotClass = GetRailDotClass(job, activeMatch);
 
-                        <div class="cb-job-row @(!job.IsEnabled ? "is-disabled-job" : "")">
-                            <div class="cb-job-info">
-                                <div class="cb-job-title-row">
-                                    <strong>@job.DisplayName</strong>
-                                    <span class="cb-admin-pill">@job.Scope</span>
-                                    <span class="cb-admin-pill">@job.Lane</span>
-                                    @{
-                                        var isInactiveLabel = !job.IsEnabled
-                                            || job.NextRunLabel is "Paused" or "Scheduler off" or "Worker offline";
-                                    }
-                                    <span class="cb-job-cadence-pill @(activeMatch is not null ? "is-active" : (isInactiveLabel ? "is-paused" : ""))"
-                                          title="@job.NextRunLabel">
-                                        <span>@job.CadenceLabel</span>
-                                        <span class="cb-job-cadence-sep">·</span>
-                                        <span class="cb-job-cadence-next">
-                                            @if (!job.IsEnabled || string.Equals(job.NextRunLabel, "Paused", StringComparison.OrdinalIgnoreCase))
-                                            {
-                                                <text>Paused</text>
-                                            }
-                                            else if (activeMatch is not null)
-                                            {
-                                                @(string.Equals(activeMatch.Status, BackgroundJobStatuses.Running, StringComparison.OrdinalIgnoreCase)
-                                                    ? (activeMatch.Phase ?? "Running")
-                                                    : $"Queued #{activeMatch.QueuePosition}")
-                                            }
-                                            else if (job.NextRunLabel is "Scheduler off" or "Worker offline")
-                                            {
-                                                @job.NextRunLabel
-                                            }
-                                            else if (job.NextRunUtc.HasValue)
-                                            {
-                                                if (job.NextRunUtc.Value <= DateTime.UtcNow.AddMinutes(1))
-                                                {
-                                                    <text>Due soon (&lt;1m)</text>
-                                                }
-                                                else
-                                                {
-                                                    <text>Next @FormatLocal(job.NextRunUtc) (@FormatTimeUntil(job.NextRunUtc.Value))</text>
-                                                }
-                                            }
-                                            else
-                                            {
-                                                <text>None pending</text>
-                                            }
-                                        </span>
-                                    </span>
-                                    @if (activeMatch is null && !string.IsNullOrWhiteSpace(job.LastRunStatus))
+                        <div class="cb-jobs-rail-item @(isSelected ? "is-selected" : "") @(!job.IsEnabled ? "is-disabled-job" : "")"
+                             role="option"
+                             aria-selected="@isSelected"
+                             @onclick="@(() => _selectedJobKey = jobKey)">
+                            <div class="cb-jobs-rail-row1">
+                                <div class="cb-jobs-rail-title">
+                                    @if (activeMatch is not null)
                                     {
-                                        <CbBadge Variant="@GetRunVariant(job.LastRunStatus)">@job.LastRunStatus</CbBadge>
-                                    }
-                                </div>
-                                <span class="cb-flag-desc">@job.Description</span>
-                                <div class="cb-job-meta">
-                                    @if (job.LastRunUtc.HasValue)
-                                    {
-                                        <span>Last run: <strong>@FormatLocal(job.LastRunUtc)</strong></span>
-                                        @if (job.LastRunDurationSeconds.HasValue)
-                                        {
-                                            <span>• @($"{job.LastRunDurationSeconds.Value:0.0}s")</span>
-                                        }
+                                        <span class="cb-live-dot" aria-hidden="true"></span>
                                     }
                                     else
                                     {
-                                        <span>Last run: <strong>Never</strong></span>
+                                        <span class="cb-rail-dot @dotClass" aria-hidden="true"></span>
                                     }
-                                    @if (!string.IsNullOrWhiteSpace(job.LastRunSummary))
-                                    {
-                                        <span>• @job.LastRunSummary</span>
-                                    }
-                                    else if (!string.IsNullOrWhiteSpace(job.LastRunError))
-                                    {
-                                        <span style="color:var(--ec-danger,#dc2626);">• @job.LastRunError</span>
-                                    }
+                                    <strong>@job.DisplayName</strong>
                                 </div>
-                            </div>
-                            <div class="cb-job-actions">
                                 <button type="button"
-                                        class="cb-flag-toggle @(job.IsEnabled ? "is-on" : "is-off")"
+                                        class="cb-flag-toggle cb-flag-toggle-compact @(job.IsEnabled ? "is-on" : "is-off")"
+                                        @onclick:stopPropagation="true"
                                         @onclick="@(() => OnToggleScheduledJob.InvokeAsync((jobKey, nextEnabled, jobLabel)))">
                                     <span class="cb-flag-knob"></span>
                                     <span>@(job.IsEnabled ? "On" : "Off")</span>
                                 </button>
-                                @if (activeMatch is not null)
-                                {
-                                    var activeId = activeMatch.Id;
-                                    <button type="button" class="cb-scope-live-chip is-running" @onclick="@(() => OnInspectJob.InvokeAsync(activeId))">
-                                        <span class="cb-live-dot" aria-hidden="true"></span>
-                                        <span>View</span>
-                                    </button>
-                                }
-                                else if (job.CanRunManually)
-                                {
-                                    <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm"
-                                              OnClick="@(() => OnRunScheduledJobNow.InvokeAsync(jobKey))">
-                                        Run Now
-                                    </CbButton>
-                                }
-                                @if (job.LastRunJobId.HasValue && activeMatch is null)
-                                {
-                                    var lastId = job.LastRunJobId.Value;
-                                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm"
-                                              OnClick="@(() => OnInspectJob.InvokeAsync(lastId))">
-                                        Logs
-                                    </CbButton>
-                                }
+                            </div>
+                            <div class="cb-jobs-rail-row2">
+                                <span class="cb-admin-pill">@job.Scope</span>
+                                <span class="cb-jobs-rail-sub">@FormatRailSubtitle(job, activeMatch)</span>
                             </div>
                         </div>
                     }
+                </div>
+            </CbCard>
+        </div>
 
-                    <div class="cb-job-row">
-                        <div class="cb-job-info">
-                            <div class="cb-job-title-row">
-                                <strong>Prediction Snapshot &amp; Autopsy Sync</strong>
-                                <span class="cb-admin-pill">NBA / NHL</span>
-                                <CbBadge Variant="CbVariant.Neutral">After each wave</CbBadge>
-                            </div>
-                            <span class="cb-flag-desc">
-                                Freezes pre-game projections and grades completed games into the audited Prediction Ledger.
-                            </span>
-                            <div class="cb-job-meta">
-                                <span>Total snapshots: <strong>@Dashboard.DbCounts.PredictionSnapshots.ToString("N0")</strong></span>
-                                @if (Usage is not null)
+        <!-- Right Pane: Live Inspector -->
+        <div class="cb-jobs-inspector">
+            @if (selectedJob is not null)
+            {
+                var selKey = selectedJob.Key;
+                var selLabel = selectedJob.DisplayName;
+                var selNextEnabled = !selectedJob.IsEnabled;
+                var activeMatch = FindActiveJob(selectedJob);
+                var isNbaWave = string.Equals(selectedJob.Key, ScheduledJobKeys.NbaDynamicWaves, StringComparison.OrdinalIgnoreCase);
+                var isNhlWave = string.Equals(selectedJob.Key, ScheduledJobKeys.NhlDynamicWaves, StringComparison.OrdinalIgnoreCase);
+                var isSportWave = isNbaWave || isNhlWave;
+                var sportStatus = isNbaWave ? Dashboard.NbaStatus : (isNhlWave ? Dashboard.NhlStatus : null);
+                var scopeActive = Operations.IsScopeActive(selectedJob.Scope);
+                var jobHistory = Operations.RecentFinishedJobs
+                    .Where(h =>
+                        string.Equals(h.JobType, selectedJob.JobType, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(h.Scope, selectedJob.Scope, StringComparison.OrdinalIgnoreCase))
+                    .Take(5)
+                    .ToList();
+
+                <CbCard>
+                    <CbCardHeader Title="@selectedJob.DisplayName">
+                        <Actions>
+                            <span class="cb-admin-pill">@selectedJob.Scope</span>
+                            <span class="cb-admin-pill">@selectedJob.Lane lane</span>
+                            <button type="button"
+                                    class="cb-flag-toggle @(selectedJob.IsEnabled ? "is-on" : "is-off")"
+                                    @onclick="@(() => OnToggleScheduledJob.InvokeAsync((selKey, selNextEnabled, selLabel)))">
+                                <span class="cb-flag-knob"></span>
+                                <span>@(selectedJob.IsEnabled ? "Enabled" : "Paused")</span>
+                            </button>
+                            @if (activeMatch is not null)
+                            {
+                                var activeId = activeMatch.Id;
+                                <button type="button" class="cb-scope-live-chip is-running" @onclick="@(() => OnInspectJob.InvokeAsync(activeId))">
+                                    <span class="cb-live-dot" aria-hidden="true"></span>
+                                    <span>@(activeMatch.Phase ?? activeMatch.Status) · View</span>
+                                </button>
+                            }
+                            else if (selectedJob.CanRunManually)
+                            {
+                                <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm"
+                                          Disabled="@(isSportWave && scopeActive)"
+                                          OnClick="@(() => OnRunScheduledJobNow.InvokeAsync(selKey))">
+                                    Run Now
+                                </CbButton>
+                            }
+                        </Actions>
+                    </CbCardHeader>
+
+                    <CbCardBody>
+                        <div class="cb-jobs-inspector-body">
+                            <p class="cb-admin-muted" style="margin:0;">@selectedJob.Description</p>
+
+                            <!-- Responsive 3-Tile Metadata Grid -->
+                            <div class="cb-jobs-meta-grid">
+                                <div class="cb-jobs-meta-tile">
+                                    <span class="cb-jobs-meta-label">Schedule &amp; Next Run</span>
+                                    <strong class="cb-jobs-meta-value">@selectedJob.CadenceLabel</strong>
+                                    <span class="cb-jobs-meta-sub">@FormatNextRunDetail(selectedJob, activeMatch)</span>
+                                </div>
+
+                                <div class="cb-jobs-meta-tile">
+                                    <span class="cb-jobs-meta-label">Last Run</span>
+                                    <div class="cb-jobs-meta-inline">
+                                        <strong>@(selectedJob.LastRunUtc.HasValue ? FormatLocal(selectedJob.LastRunUtc) : "Never")</strong>
+                                        @if (!string.IsNullOrWhiteSpace(selectedJob.LastRunStatus))
+                                        {
+                                            <CbBadge Variant="@GetRunVariant(selectedJob.LastRunStatus)">@selectedJob.LastRunStatus</CbBadge>
+                                        }
+                                    </div>
+                                    <span class="cb-jobs-meta-sub">
+                                        @(selectedJob.LastRunDurationSeconds.HasValue
+                                            ? $"Duration: {selectedJob.LastRunDurationSeconds.Value:0.0}s"
+                                            : "No completed run recorded")
+                                    </span>
+                                </div>
+
+                                @if (isSportWave && sportStatus is not null)
                                 {
-                                    <span>• Usage raw events: <strong>@Usage.RawEventCount.ToString("N0")</strong></span>
+                                    <div class="cb-jobs-meta-tile">
+                                        <span class="cb-jobs-meta-label">Worker &amp; Ledger</span>
+                                        <strong class="cb-jobs-meta-value">Heartbeat @FormatLocal(sportStatus.LastHeartbeatUtc)</strong>
+                                        <span class="cb-jobs-meta-sub">Last success: @FormatLocal(sportStatus.LastSuccessUtc) · @Dashboard.DbCounts.PredictionSnapshots.ToString("N0") snapshots</span>
+                                    </div>
+                                }
+                                else if (string.Equals(selectedJob.Key, ScheduledJobKeys.UsageRollup, StringComparison.OrdinalIgnoreCase) && Usage is not null)
+                                {
+                                    <div class="cb-jobs-meta-tile">
+                                        <span class="cb-jobs-meta-label">Telemetry Queue</span>
+                                        <strong class="cb-jobs-meta-value">@Usage.RawEventCount.ToString("N0") raw events</strong>
+                                        <span class="cb-jobs-meta-sub">Oldest raw: @FormatLocal(Usage.OldestRawEventUtc)</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="cb-jobs-meta-tile">
+                                        <span class="cb-jobs-meta-label">Routing &amp; Audit</span>
+                                        <strong class="cb-jobs-meta-value">@selectedJob.Lane worker lane</strong>
+                                        <span class="cb-jobs-meta-sub">
+                                            @(selectedJob.UpdatedUtc.HasValue
+                                                ? $"Updated {FormatLocal(selectedJob.UpdatedUtc)} by {selectedJob.UpdatedBy ?? "System"}"
+                                                : "Default configuration")
+                                        </span>
+                                    </div>
+                                }
+                            </div>
+
+                            <!-- Live Progress Panel when Active -->
+                            @if (activeMatch is not null)
+                            {
+                                var activeId = activeMatch.Id;
+                                var pct = activeMatch.ProgressPercent;
+                                <div class="cb-jobs-live-panel">
+                                    <div class="cb-jobs-section-head">
+                                        <span class="cb-admin-waves-title">Live Execution · Job #@activeMatch.Id</span>
+                                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => OnInspectJob.InvokeAsync(activeId))">
+                                            Open Activity Drawer
+                                        </CbButton>
+                                    </div>
+                                    <div class="cb-job-progress-bar">
+                                        @if (pct.HasValue)
+                                        {
+                                            <div class="cb-job-progress-fill" style="width: @(pct.Value)%"></div>
+                                        }
+                                        else
+                                        {
+                                            <div class="cb-job-progress-fill is-indeterminate"></div>
+                                        }
+                                    </div>
+                                    <div class="cb-job-progress-meta">
+                                        <span>@(string.IsNullOrWhiteSpace(activeMatch.ProgressDetail) ? (activeMatch.Phase ?? "Working...") : activeMatch.ProgressDetail)</span>
+                                        <span>@(pct.HasValue ? $"{pct.Value}%" : activeMatch.Status)</span>
+                                    </div>
+                                    @if (activeMatch.LogTail.Count > 0)
+                                    {
+                                        <pre class="cb-job-log-box">@string.Join("\n", activeMatch.LogTail)</pre>
+                                    }
+                                </div>
+                            }
+
+                            <!-- Pipeline Error Alert (NBA/NHL) -->
+                            @if (sportStatus is not null && !string.IsNullOrWhiteSpace(sportStatus.LastErrorMessage))
+                            {
+                                var errSport = sportStatus.Sport;
+                                <div class="cb-admin-run-error cb-admin-run-error-row">
+                                    <span>@sportStatus.LastErrorMessage</span>
+                                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm"
+                                              OnClick="@(() => OnClearPipelineError.InvokeAsync(errSport))">
+                                        Dismiss Error
+                                    </CbButton>
+                                </div>
+                            }
+
+                            <!-- Sport Quick Manual Triggers (NBA/NHL) -->
+                            @if (isSportWave)
+                            {
+                                <div class="cb-jobs-inspector-section">
+                                    <div class="cb-jobs-section-head">
+                                        <span class="cb-admin-waves-title">Quick Manual Triggers</span>
+                                        @if (scopeActive)
+                                        {
+                                            <span class="cb-admin-run-meta">@selectedJob.Scope lane busy</span>
+                                        }
+                                    </div>
+                                    <div class="cb-admin-actions" style="margin-top:0;">
+                                        @if (isNbaWave)
+                                        {
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnTriggerNba.InvokeAsync(("PreGameInjuries", DynamicSchedulePlanner.NbaInjuryJobs, false)))">
+                                                Injuries Now
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnTriggerNba.InvokeAsync(("Highlights", DynamicSchedulePlanner.NbaHighlightJobs, false)))">
+                                                Highlights
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnTriggerNba.InvokeAsync(("PostGameWave", DynamicSchedulePlanner.NbaPartialJobs, false)))">
+                                                Partial Wave
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnTriggerNba.InvokeAsync(("Manual", null, true)))">
+                                                Full Sync
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nba))">
+                                                Sync NBA Snapshots
+                                            </CbButton>
+                                        }
+                                        else
+                                        {
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnTriggerNhl.InvokeAsync(("PreGameInjuries", DynamicSchedulePlanner.NhlInjuryJobs, false)))">
+                                                Injuries Now
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnTriggerNhl.InvokeAsync(("Highlights", DynamicSchedulePlanner.NhlHighlightJobs, false)))">
+                                                Highlights
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnTriggerNhl.InvokeAsync(("PostGameWave", DynamicSchedulePlanner.NhlPartialJobs, false)))">
+                                                Partial Wave
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnTriggerNhl.InvokeAsync(("Manual", null, true)))">
+                                                Full Sync
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
+                                                      OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nhl))">
+                                                Sync NHL Snapshots
+                                            </CbButton>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            <!-- Today's Dynamic Waves Grid (NBA/NHL) -->
+                            @if (sportStatus is not null && sportStatus.UpcomingWaves.Count > 0)
+                            {
+                                <div class="cb-jobs-inspector-section">
+                                    <div class="cb-jobs-section-head">
+                                        <span class="cb-admin-waves-title">Today's Dynamic Waves (@sportStatus.UpcomingWaves.Count)</span>
+                                    </div>
+                                    <div class="cb-jobs-wave-grid">
+                                        @foreach (var wave in sportStatus.UpcomingWaves)
+                                        {
+                                            <div class="cb-jobs-wave-card">
+                                                <div class="cb-jobs-wave-top">
+                                                    <span class="cb-admin-wave-time">@FormatLocal(wave.ScheduledUtc)</span>
+                                                    <span class="cb-admin-pill">@(wave.UsesProxy ? "Pi Proxy" : "Direct")</span>
+                                                </div>
+                                                <div class="cb-jobs-wave-name">@wave.Label</div>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            <!-- Latest Output & Job-Specific Recent Runs -->
+                            <div class="cb-jobs-inspector-section">
+                                <div class="cb-jobs-section-head">
+                                    <span class="cb-admin-waves-title">Latest Output &amp; Recent Runs</span>
+                                    @if (selectedJob.LastRunJobId.HasValue)
+                                    {
+                                        var lastId = selectedJob.LastRunJobId.Value;
+                                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => OnInspectJob.InvokeAsync(lastId))">
+                                            Inspect in Drawer
+                                        </CbButton>
+                                    }
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(selectedJob.LastRunSummary))
+                                {
+                                    <div class="cb-jobs-output-summary">@selectedJob.LastRunSummary</div>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(selectedJob.LastRunError))
+                                {
+                                    <div class="cb-admin-run-error">@selectedJob.LastRunError</div>
+                                }
+                                else
+                                {
+                                    <p class="cb-admin-muted" style="margin:0;">No output recorded yet. Click <strong>Run Now</strong> to execute immediately.</p>
+                                }
+
+                                @if (jobHistory.Count > 0)
+                                {
+                                    <div class="cb-job-history-list">
+                                        @foreach (var item in jobHistory)
+                                        {
+                                            <details class="cb-job-history-item">
+                                                <summary class="cb-job-history-summary">
+                                                    <span class="cb-job-history-left">
+                                                        <CbBadge Variant="@GetRunVariant(item.Status)">@item.Status</CbBadge>
+                                                        <strong>#@item.Id · @item.Label</strong>
+                                                    </span>
+                                                    <span class="cb-admin-run-meta">
+                                                        @if (item.Duration.HasValue)
+                                                        {
+                                                            <span>@($"{item.Duration.Value.TotalSeconds:0.0}s") · </span>
+                                                        }
+                                                        @FormatLocal(item.FinishedUtc ?? item.RequestedUtc)
+                                                    </span>
+                                                </summary>
+                                                <div class="cb-job-history-body">
+                                                    @if (!string.IsNullOrWhiteSpace(item.ResultSummary))
+                                                    {
+                                                        <div class="cb-job-result-summary">@item.ResultSummary</div>
+                                                    }
+                                                    @if (!string.IsNullOrWhiteSpace(item.ErrorMessage))
+                                                    {
+                                                        <div class="cb-admin-run-error">@item.ErrorMessage</div>
+                                                    }
+                                                    @if (item.LogTail.Count > 0)
+                                                    {
+                                                        <pre class="cb-job-log-box">@string.Join("\n", item.LogTail)</pre>
+                                                    }
+                                                </div>
+                                            </details>
+                                        }
+                                    </div>
                                 }
                             </div>
                         </div>
-                        <div class="cb-job-actions">
-                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@Operations.IsScopeActive(BackgroundJobScopes.Nba)" OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nba))">
-                                Sync NBA Snapshots
-                            </CbButton>
-                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@Operations.IsScopeActive(BackgroundJobScopes.Nhl)" OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nhl))">
-                                Sync NHL Snapshots
-                            </CbButton>
-                        </div>
-                    </div>
-                </div>
-            </CbCardBody>
-        </CbCard>
+                    </CbCardBody>
+                </CbCard>
+            }
+        </div>
     </div>
 
     var stuckIds = Dashboard.ActiveStuckRuns.Select(r => r.Id).ToHashSet();
@@ -327,160 +545,72 @@
     [Parameter] public EventCallback<(string Key, bool IsEnabled, string Label)> OnToggleScheduledJob { get; set; }
     [Parameter] public EventCallback<string> OnRunScheduledJobNow { get; set; }
 
+    private string _selectedJobKey = ScheduledJobKeys.NbaDynamicWaves;
+    private string _railScopeFilter = "ALL";
     private string _runFilter = "ALL";
 
-    private RenderFragment RenderScopeActiveChip(AdminJobState state) => __builder =>
+    private BackgroundJobDto? FindActiveJob(ScheduledJobAdminRowDto job) =>
+        Operations.ActiveJobs.FirstOrDefault(a =>
+            string.Equals(a.JobType, job.JobType, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(a.Scope, job.Scope, StringComparison.OrdinalIgnoreCase));
+
+    private static string GetRailDotClass(ScheduledJobAdminRowDto job, BackgroundJobDto? active)
     {
-        switch (state)
+        if (active is not null) return "is-live";
+        if (!job.IsEnabled) return "is-idle";
+        if (string.Equals(job.LastRunStatus, BackgroundJobStatuses.Failed, StringComparison.OrdinalIgnoreCase)) return "is-err";
+        if (job.NextRunLabel is "Worker offline" or "Scheduler off") return "is-warn";
+        return "is-ok";
+    }
+
+    private string FormatRailSubtitle(ScheduledJobAdminRowDto job, BackgroundJobDto? active)
+    {
+        if (active is not null)
         {
-            case AdminJobState.Running r:
-                <button type="button" class="cb-scope-live-chip is-running" @onclick="@(() => OnInspectJob.InvokeAsync(r.JobId))">
-                    <span class="cb-live-dot" aria-hidden="true"></span>
-                    <span>@r.Label · @(r.ProgressPercent.HasValue ? $"{r.Phase} {r.ProgressPercent.Value}%" : r.Phase) · View</span>
-                </button>
-                break;
-
-            case AdminJobState.Queued q:
-                <button type="button" class="cb-scope-live-chip is-queued" @onclick="@(() => OnInspectJob.InvokeAsync(q.JobId))">
-                    <span>@q.Label · Queued #@q.QueuePosition · View</span>
-                </button>
-                break;
+            return string.Equals(active.Status, BackgroundJobStatuses.Running, StringComparison.OrdinalIgnoreCase)
+                ? (active.ProgressPercent.HasValue ? $"{active.Phase} {active.ProgressPercent.Value}%" : (active.Phase ?? "Running"))
+                : $"Queued #{active.QueuePosition}";
         }
-    };
 
-    private RenderFragment RenderSportCard(ScraperScheduleStatusDto status, bool isNba) => __builder =>
+        if (!job.IsEnabled || string.Equals(job.NextRunLabel, "Paused", StringComparison.OrdinalIgnoreCase))
+            return $"{job.CadenceLabel} · Paused";
+
+        if (job.NextRunLabel is "Scheduler off" or "Worker offline")
+            return $"{job.CadenceLabel} · {job.NextRunLabel}";
+
+        if (job.NextRunUtc.HasValue)
+        {
+            if (job.NextRunUtc.Value <= DateTime.UtcNow.AddMinutes(1))
+                return $"{job.CadenceLabel} · Due soon (<1m)";
+            return $"{job.CadenceLabel} · {FormatTimeUntil(job.NextRunUtc.Value)}";
+        }
+
+        return job.CadenceLabel;
+    }
+
+    private string FormatNextRunDetail(ScheduledJobAdminRowDto job, BackgroundJobDto? active)
     {
-        var scope = isNba ? BackgroundJobScopes.Nba : BackgroundJobScopes.Nhl;
-        var scopeState = Operations.ForScope(scope);
-        var scopeActive = scopeState is AdminJobState.Running or AdminJobState.Queued;
-        var isRunning = status.IsRunning || scopeState is AdminJobState.Running;
-        var hasError = !string.IsNullOrWhiteSpace(status.LastErrorMessage);
-        var badgeVariant = isRunning
-            ? CbVariant.Info
-            : scopeState is AdminJobState.Queued
-                ? CbVariant.Warning
-                : status.IsAutoSchedulePaused
-                    ? CbVariant.Warning
-                    : hasError
-                        ? CbVariant.Danger
-                        : CbVariant.Success;
-
-        var badgeText = isRunning
-            ? "Running"
-            : scopeState is AdminJobState.Queued
-                ? "Queued"
-                : status.IsAutoSchedulePaused
-                    ? "Paused"
-                    : hasError
-                        ? "Last Run Failed"
-                        : "Healthy";
-
-        <CbCard>
-            <CbCardHeader Title="@($"{status.Sport} Pipeline")">
-                <Actions>
-                    @if (hasError && status.IsAutoSchedulePaused)
-                    {
-                        <CbBadge Variant="CbVariant.Danger">Last Run Failed</CbBadge>
-                    }
-                    <CbBadge Variant="@badgeVariant">@badgeText</CbBadge>
-                </Actions>
-            </CbCardHeader>
-            <CbCardBody>
-                <div class="cb-admin-kv">
-                    <div><span>Last Success</span><strong>@FormatLocal(status.LastSuccessUtc)</strong></div>
-                    <div><span>Worker Heartbeat</span><strong>@FormatLocal(status.LastHeartbeatUtc)</strong></div>
-                    <div>
-                        <span>Next Scheduled</span>
-                        <strong>@(status.NextRunUtc.HasValue ? $"{FormatLocal(status.NextRunUtc)} — {status.NextRunLabel}" : "None pending")</strong>
-                    </div>
-                </div>
-
-                @if (scopeActive)
-                {
-                    <div class="cb-admin-actions" style="margin-bottom:0.5rem;">
-                        @RenderScopeActiveChip(scopeState)
-                    </div>
-                }
-
-                @if (hasError)
-                {
-                    <div class="cb-admin-run-error cb-admin-run-error-row">
-                        <span>@status.LastErrorMessage</span>
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm"
-                                  OnClick="@(() => OnClearPipelineError.InvokeAsync(status.Sport))">
-                            Dismiss Error
-                        </CbButton>
-                    </div>
-                }
-
-                <div class="cb-admin-actions">
-                    @if (isNba)
-                    {
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
-                                  OnClick="@(() => OnTriggerNba.InvokeAsync(("PreGameInjuries", DynamicSchedulePlanner.NbaInjuryJobs, false)))">
-                            Injuries Now
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
-                                  OnClick="@(() => OnTriggerNba.InvokeAsync(("Highlights", DynamicSchedulePlanner.NbaHighlightJobs, false)))">
-                            Highlights
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@scopeActive"
-                                  OnClick="@(() => OnTriggerNba.InvokeAsync(("PostGameWave", DynamicSchedulePlanner.NbaPartialJobs, false)))">
-                            Partial Wave
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@scopeActive"
-                                  OnClick="@(() => OnTriggerNba.InvokeAsync(("Manual", null, true)))">
-                            Full Sync
-                        </CbButton>
-                    }
-                    else
-                    {
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
-                                  OnClick="@(() => OnTriggerNhl.InvokeAsync(("PreGameInjuries", DynamicSchedulePlanner.NhlInjuryJobs, false)))">
-                            Injuries Now
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
-                                  OnClick="@(() => OnTriggerNhl.InvokeAsync(("Highlights", DynamicSchedulePlanner.NhlHighlightJobs, false)))">
-                            Highlights
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@scopeActive"
-                                  OnClick="@(() => OnTriggerNhl.InvokeAsync(("PostGameWave", DynamicSchedulePlanner.NhlPartialJobs, false)))">
-                            Partial Wave
-                        </CbButton>
-                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@scopeActive"
-                                  OnClick="@(() => OnTriggerNhl.InvokeAsync(("Manual", null, true)))">
-                            Full Sync
-                        </CbButton>
-                    }
-                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm"
-                              OnClick="@(() => OnTogglePause.InvokeAsync((status.Sport, !status.IsAutoSchedulePaused)))">
-                        @(status.IsAutoSchedulePaused ? "Resume Auto" : "Pause Auto")
-                    </CbButton>
-                </div>
-
-                @if (status.UpcomingWaves.Count > 0)
-                {
-                    <div class="cb-admin-waves">
-                        <div class="cb-admin-waves-title">Today's Dynamic Waves</div>
-                        @foreach (var wave in status.UpcomingWaves)
-                        {
-                            <div class="cb-admin-wave-row">
-                                <span class="cb-admin-wave-time">@FormatLocal(wave.ScheduledUtc)</span>
-                                <span class="cb-admin-wave-label">@wave.Label</span>
-                                <span class="cb-admin-pill">@(wave.UsesProxy ? "Pi Proxy" : "Direct")</span>
-                            </div>
-                        }
-                    </div>
-                }
-            </CbCardBody>
-        </CbCard>
-    };
+        if (active is not null)
+            return $"Currently {active.Phase ?? active.Status}";
+        if (!job.IsEnabled || string.Equals(job.NextRunLabel, "Paused", StringComparison.OrdinalIgnoreCase))
+            return "Paused (toggle on to resume)";
+        if (job.NextRunLabel is "Scheduler off" or "Worker offline")
+            return job.NextRunLabel;
+        if (job.NextRunUtc.HasValue)
+        {
+            if (job.NextRunUtc.Value <= DateTime.UtcNow.AddMinutes(1))
+                return "Due soon (<1m)";
+            return $"Next: {FormatLocal(job.NextRunUtc)} ({FormatTimeUntil(job.NextRunUtc.Value)})";
+        }
+        return "No upcoming run pending";
+    }
 
     private static CbVariant GetRunVariant(string status) => status switch
     {
         "Succeeded" => CbVariant.Success,
         "Failed" => CbVariant.Danger,
         "Running" => CbVariant.Info,
+        "Cancelled" => CbVariant.Warning,
         _ => CbVariant.Neutral
     };
 
