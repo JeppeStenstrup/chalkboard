@@ -270,6 +270,10 @@ public sealed class BackgroundJobProcessorWorker(
                 BackgroundJobTypes.SyncSnapshots => await ExecuteSyncSnapshotsAsync(sp, job, ReportProgress, jobCts.Token),
                 BackgroundJobTypes.UsageRollup => await ExecuteUsageRollupAsync(sp, job, ReportProgress, jobCts.Token),
                 BackgroundJobTypes.RefreshDiagnostics => await ExecuteRefreshDiagnosticsAsync(sp, ReportProgress, jobCts.Token),
+                BackgroundJobTypes.SelfHealIntegrity => await ExecuteSelfHealAsync(sp, ReportProgress, jobCts.Token),
+                BackgroundJobTypes.DbHousekeeping => await ExecuteDbHousekeepingAsync(sp, ReportProgress, jobCts.Token),
+                BackgroundJobTypes.AnalyticsPrecompute => await ExecuteAnalyticsPrecomputeAsync(sp, ReportProgress, jobCts.Token),
+                BackgroundJobTypes.ShareCardPrewarm => await ExecuteShareCardPrewarmAsync(sp, ReportProgress, jobCts.Token),
                 _ => (false, (string?)null, $"Unsupported job type '{job.JobType}'.", (long?)null)
             };
 
@@ -390,6 +394,7 @@ public sealed class BackgroundJobProcessorWorker(
 
             reportProgress("Syncing Snapshots", null, null, "Updating NHL prediction ledger...");
             await SyncSnapshotsSafeAsync(sp, SportKind.Nhl, ct);
+            await MaybeEnqueuePostWaveFollowUpsAsync(sp, isNba: false, recordsUpserted: summary.Ingestion.RecordsUpserted, ct);
 
             var text = $"Scrape {summary.ScrapeDuration.TotalSeconds:0.0}s · Ingest {summary.Ingestion.Duration.TotalSeconds:0.0}s · {summary.Ingestion.FilesIngested} files · {summary.Ingestion.RecordsUpserted:N0} rows";
             return (true, text, null, summary.RunId);
@@ -412,6 +417,7 @@ public sealed class BackgroundJobProcessorWorker(
 
             reportProgress("Syncing Snapshots", null, null, "Updating NBA prediction ledger...");
             await SyncSnapshotsSafeAsync(sp, SportKind.Nba, ct);
+            await MaybeEnqueuePostWaveFollowUpsAsync(sp, isNba: true, recordsUpserted: summary.Ingestion.RecordsUpserted, ct);
 
             var text = $"Scrape {summary.ScrapeDuration.TotalSeconds:0.0}s · Ingest {summary.Ingestion.Duration.TotalSeconds:0.0}s · {summary.Ingestion.FilesIngested} files · {summary.Ingestion.RecordsUpserted:N0} rows";
             return (true, text, null, summary.RunId);
@@ -451,6 +457,9 @@ public sealed class BackgroundJobProcessorWorker(
 
         if (!res.TryGetValue(out var summary))
             return (false, null, res.TryGetError(out var e) ? e.Description : "Disk ingestion failed.", null);
+
+        if (!isNhl && summary.RecordsUpserted > 0)
+            await MaybeEnqueuePostWaveFollowUpsAsync(sp, isNba: true, recordsUpserted: summary.RecordsUpserted, ct);
 
         var text = $"{summary.FilesIngested} file(s) ingested ({summary.FilesSkipped} skipped), {summary.RecordsUpserted:N0} rows in {summary.Duration.TotalSeconds:0.0}s";
         return (true, text, null, null);
@@ -505,6 +514,101 @@ public sealed class BackgroundJobProcessorWorker(
         var diagnostics = sp.GetRequiredService<AdminDiagnosticsService>();
         await diagnostics.RefreshMaterializedViewAsync(ct);
         return (true, "Materialized admin diagnostics view refreshed.", null, null);
+    }
+
+    private static async Task<(bool Succeeded, string? Summary, string? Error, long? ScraperRunId)> ExecuteSelfHealAsync(
+        IServiceProvider sp,
+        Action<string, int?, int?, string?> reportProgress,
+        CancellationToken ct)
+    {
+        reportProgress("Checking Integrity", null, null, "Scanning diagnostics for missing game data or ungraded snapshots...");
+        var svc = sp.GetRequiredService<SelfHealIntegrityService>();
+        var res = await svc.RunSweepAsync(ct);
+        return res.TryGetValue(out var summary)
+            ? (true, summary, null, null)
+            : (false, null, res.TryGetError(out var e) ? e.Description : "Self-heal sweep failed.", null);
+    }
+
+    private static async Task<(bool Succeeded, string? Summary, string? Error, long? ScraperRunId)> ExecuteDbHousekeepingAsync(
+        IServiceProvider sp,
+        Action<string, int?, int?, string?> reportProgress,
+        CancellationToken ct)
+    {
+        reportProgress("Housekeeping", null, null, "Pruning old logs, checking proxy, and writing compressed backup...");
+        var svc = sp.GetRequiredService<DbHousekeepingService>();
+        var res = await svc.RunHousekeepingAsync(ct);
+        return res.TryGetValue(out var summary)
+            ? (true, summary, null, null)
+            : (false, null, res.TryGetError(out var e) ? e.Description : "DB housekeeping failed.", null);
+    }
+
+    private static async Task<(bool Succeeded, string? Summary, string? Error, long? ScraperRunId)> ExecuteAnalyticsPrecomputeAsync(
+        IServiceProvider sp,
+        Action<string, int?, int?, string?> reportProgress,
+        CancellationToken ct)
+    {
+        reportProgress("Precomputing", null, null, "Materializing NBA spatial, quarter DNA, and assist-web snapshots...");
+        var svc = sp.GetRequiredService<AnalyticsPrecomputeService>();
+        var res = await svc.RunPrecomputeAsync(ct);
+        return res.TryGetValue(out var summary)
+            ? (true, summary, null, null)
+            : (false, null, res.TryGetError(out var e) ? e.Description : "Analytics precompute failed.", null);
+    }
+
+    private static async Task<(bool Succeeded, string? Summary, string? Error, long? ScraperRunId)> ExecuteShareCardPrewarmAsync(
+        IServiceProvider sp,
+        Action<string, int?, int?, string?> reportProgress,
+        CancellationToken ct)
+    {
+        reportProgress("Pre-Warming", null, null, "Pre-rendering key game and Fun Stats PNG share cards...");
+        var svc = sp.GetRequiredService<ShareCardPrewarmService>();
+        var res = await svc.RunPrewarmAsync(ct);
+        return res.TryGetValue(out var summary)
+            ? (true, summary, null, null)
+            : (false, null, res.TryGetError(out var e) ? e.Description : "Share card pre-warming failed.", null);
+    }
+
+    private static async Task MaybeEnqueuePostWaveFollowUpsAsync(
+        IServiceProvider sp,
+        bool isNba,
+        int recordsUpserted,
+        CancellationToken ct)
+    {
+        try
+        {
+            var jobConfigs = sp.GetRequiredService<ScheduledJobConfigService>();
+            var jobService = sp.GetRequiredService<BackgroundJobService>();
+
+            if (isNba && recordsUpserted > 0 && await jobConfigs.IsEnabledAsync(ScheduledJobKeys.AnalyticsPrecompute, ct))
+            {
+                await jobService.EnqueueAsync(
+                    jobType: BackgroundJobTypes.AnalyticsPrecompute,
+                    lane: BackgroundJobLanes.Heavy,
+                    scope: BackgroundJobScopes.System,
+                    label: "Pre-Computed Analytics Rollup",
+                    payload: new { },
+                    requestedBy: "PostIngest",
+                    deduplicateExactQueued: true,
+                    cancellationToken: ct);
+            }
+
+            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.ShareCardPrewarm, ct))
+            {
+                await jobService.EnqueueAsync(
+                    jobType: BackgroundJobTypes.ShareCardPrewarm,
+                    lane: BackgroundJobLanes.Fast,
+                    scope: BackgroundJobScopes.System,
+                    label: "Share Card PNG Pre-Warming",
+                    payload: new { },
+                    requestedBy: "PostWave",
+                    deduplicateExactQueued: true,
+                    cancellationToken: ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Non-fatal follow-up enqueue.
+        }
     }
 
     private static async Task SyncSnapshotsSafeAsync(IServiceProvider sp, SportKind sport, CancellationToken ct)

@@ -19,13 +19,15 @@ public sealed record AdminDashboardPageVm(
     AdminAlertSummaryDto Alerts,
     IReadOnlyList<UserAccountDto> Users,
     IReadOnlyList<FeatureGroupAdminDto> FeatureGroups,
-    AdminOperationsSnapshotDto Operations);
+    AdminOperationsSnapshotDto Operations,
+    IReadOnlyList<ScheduledJobAdminRowDto> ScheduledJobs);
 
 public sealed record GetAdminDashboardPageQuery(int UsageWindowDays = 30) : IQuery<Result<AdminDashboardPageVm>>;
 
 public sealed class GetAdminDashboardPageQueryHandler(
     ScraperObservabilityService observability,
     BackgroundJobService backgroundJobs,
+    ScheduledJobConfigService scheduledJobs,
     UsageAnalyticsService usageAnalytics,
     AdminDiagnosticsService diagnostics,
     AuthService authService,
@@ -37,12 +39,13 @@ public sealed class GetAdminDashboardPageQueryHandler(
     {
         var dashTask = observability.GetAdminDashboardAsync(cancellationToken);
         var opsTask = backgroundJobs.GetOperationsSnapshotAsync(cancellationToken);
+        var scheduledTask = scheduledJobs.GetAllForAdminAsync(cancellationToken);
         var usageTask = usageAnalytics.GetDashboardAsync(query.UsageWindowDays, cancellationToken);
         var integrityTask = diagnostics.GetDataIntegrityAsync(cancellationToken);
         var ingestionTask = diagnostics.GetIngestionOverviewAsync(cancellationToken);
         var usersTask = authService.GetAllUsersAsync(cancellationToken);
         var flagsTask = featureFlagService.GetAdminGroupsAsync(cancellationToken);
-        await Task.WhenAll(dashTask, opsTask, usageTask, integrityTask, ingestionTask, usersTask, flagsTask);
+        await Task.WhenAll(dashTask, opsTask, scheduledTask, usageTask, integrityTask, ingestionTask, usersTask, flagsTask);
 
         var dashRes = await dashTask;
         if (dashRes.TryGetError(out var dashErr))
@@ -50,6 +53,7 @@ public sealed class GetAdminDashboardPageQueryHandler(
 
         var dashboard = dashRes.TryGetValue(out var d) ? d : null;
         var operations = (await opsTask).TryGetValue(out var op) ? op : AdminOperationsSnapshotDto.Empty;
+        var scheduled = (await scheduledTask).TryGetValue(out var sj) ? sj : [];
         var usage = (await usageTask).TryGetValue(out var us) ? us : null;
         var integrity = (await integrityTask).TryGetValue(out var ig) ? ig : null;
         var ingestion = (await ingestionTask).TryGetValue(out var ing) ? ing : null;
@@ -60,7 +64,7 @@ public sealed class GetAdminDashboardPageQueryHandler(
             ? diagnostics.BuildAlertSummary(integrity, ingestion, dashboard.NbaStatus, dashboard.NhlStatus)
             : AdminAlertSummaryDto.Empty;
 
-        return Result.Success(new AdminDashboardPageVm(dashboard, usage, integrity, ingestion, alerts, users, groups, operations));
+        return Result.Success(new AdminDashboardPageVm(dashboard, usage, integrity, ingestion, alerts, users, groups, operations, scheduled));
     }
 }
 
@@ -419,4 +423,54 @@ public sealed class CancelBackgroundJobCommandHandler(BackgroundJobService backg
         CancelBackgroundJobCommand command,
         CancellationToken cancellationToken) =>
         await backgroundJobs.RequestCancelAsync(command.JobId, cancellationToken);
+}
+
+public sealed record SetScheduledJobEnabledCommand(
+    string Key,
+    bool IsEnabled,
+    string? UpdatedBy) : ICommand<Result>;
+
+public sealed class SetScheduledJobEnabledCommandHandler(ScheduledJobConfigService scheduledJobs)
+    : ICommandHandler<SetScheduledJobEnabledCommand, Result>
+{
+    public async ValueTask<Result> Handle(
+        SetScheduledJobEnabledCommand command,
+        CancellationToken cancellationToken) =>
+        await scheduledJobs.SetEnabledAsync(command.Key, command.IsEnabled, command.UpdatedBy, cancellationToken);
+}
+
+public sealed record RunScheduledJobNowCommand(
+    string Key,
+    string RequestedBy = "Admin") : ICommand<Result<BackgroundJobDto>>;
+
+public sealed class RunScheduledJobNowCommandHandler(BackgroundJobService backgroundJobs)
+    : ICommandHandler<RunScheduledJobNowCommand, Result<BackgroundJobDto>>
+{
+    public async ValueTask<Result<BackgroundJobDto>> Handle(
+        RunScheduledJobNowCommand command,
+        CancellationToken cancellationToken)
+    {
+        if (!ScheduledJobCatalog.TryGet(command.Key, out var def) || def is null)
+            return Result.Failure<BackgroundJobDto>(Error.BadRequest("ScheduledJob.InvalidKey", $"Unknown scheduled job '{command.Key}'."));
+
+        object payload = def.Key switch
+        {
+            ScheduledJobKeys.NbaDynamicWaves => new ScrapeAndIngestJobPayload(
+                BackgroundJobScopes.Nba, "PostGameWave", DynamicSchedulePlanner.NbaPartialJobs, 10, false, 0.25),
+            ScheduledJobKeys.NhlDynamicWaves => new ScrapeAndIngestJobPayload(
+                BackgroundJobScopes.Nhl, "PostGameWave", DynamicSchedulePlanner.NhlPartialJobs, 15, false, 0.6),
+            ScheduledJobKeys.UsageRollup => new UsageRollupJobPayload(30),
+            _ => new { }
+        };
+
+        return await backgroundJobs.EnqueueAsync(
+            jobType: def.JobType,
+            lane: def.Lane,
+            scope: def.Scope,
+            label: def.DisplayName,
+            payload: payload,
+            requestedBy: command.RequestedBy,
+            deduplicateExactQueued: true,
+            cancellationToken: cancellationToken);
+    }
 }

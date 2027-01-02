@@ -1,5 +1,7 @@
+using System.Security.Cryptography;
 using System.Text;
 using Chalkboard.Core.Dna;
+using Chalkboard.Data.Ingestion;
 using Microsoft.Extensions.Caching.Memory;
 using SkiaSharp;
 using Svg.Skia;
@@ -11,9 +13,11 @@ namespace Chalkboard.Web.Http;
 /// Rasterizes 1200x630 SVG share cards into PNG bytes using Svg.Skia + SkiaSharp,
 /// explicitly mapping DejaVu Sans / DejaVu Sans Mono TTFs (regular + bold) so
 /// SkiaSharp.NativeAssets.Linux.NoDependencies renders crisp sans-serif typography
-/// even without fontconfig.
+/// even without fontconfig. Caches PNGs in both IMemoryCache and optional disk cache.
 /// </summary>
-public sealed class ShareCardPngRasterizer(IMemoryCache cache)
+public sealed class ShareCardPngRasterizer(
+    IMemoryCache cache,
+    IngestionOptions options)
 {
     private static readonly MemoryCacheEntryOptions CacheOptions = new()
     {
@@ -21,6 +25,7 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
         AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30)
     };
 
+    private static readonly TimeSpan DiskCacheTtl = TimeSpan.FromHours(24);
     private static readonly Lazy<LoadedFontTypefaceProvider?> FontProvider = new(LoadedFontTypefaceProvider.TryCreate);
     private static readonly SemaphoreSlim RenderGate = new(2, 2);
 
@@ -29,6 +34,13 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
         var versionedKey = $"v{ShareCardSvgRenderer.RenderVersion}:{cacheKey}";
         if (cache.TryGetValue<byte[]>(versionedKey, out var cached) && cached is not null)
             return cached;
+
+        var diskPath = ResolveDiskCachePath(versionedKey);
+        if (TryReadFromDisk(diskPath, out var diskBytes))
+        {
+            cache.Set(versionedKey, diskBytes, CacheOptions);
+            return diskBytes;
+        }
 
         var svgXml = svgFactory();
         RenderGate.Wait();
@@ -40,12 +52,67 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
 
             pngBytes = RasterizeSvgToPng(svgXml, 1200, 630);
             cache.Set(versionedKey, pngBytes, CacheOptions);
+            TryWriteToDisk(diskPath, pngBytes);
         }
         finally
         {
             RenderGate.Release();
         }
         return pngBytes;
+    }
+
+    private string? ResolveDiskCachePath(string versionedKey)
+    {
+        var dir = !string.IsNullOrWhiteSpace(options.ShareCardCacheDir)
+            ? options.ShareCardCacheDir
+            : (Directory.Exists("/data") ? "/data/cache/share-cards" : null);
+        if (string.IsNullOrWhiteSpace(dir))
+            return null;
+
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(versionedKey)));
+        return Path.Combine(dir, $"{hash}.png");
+    }
+
+    private static bool TryReadFromDisk(string? path, out byte[] bytes)
+    {
+        bytes = [];
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return false;
+
+        try
+        {
+            var info = new FileInfo(path);
+            if ((DateTime.UtcNow - info.LastWriteTimeUtc) > DiskCacheTtl || info.Length == 0)
+                return false;
+
+            bytes = File.ReadAllBytes(path);
+            return bytes.Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void TryWriteToDisk(string? path, byte[] bytes)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+                Directory.CreateDirectory(dir);
+
+            var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllBytes(tmp, bytes);
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+            // Best-effort disk persistence.
+        }
     }
 
     private static byte[] RasterizeSvgToPng(string svgXml, int width, int height)

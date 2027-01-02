@@ -18,9 +18,9 @@ public sealed class DynamicScraperWorker(
     ILogger<DynamicScraperWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan UsageRollupInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan EnqueueCooldown = TimeSpan.FromMinutes(5);
     private readonly ConcurrentDictionary<string, DateTime> _executedWaves = new(StringComparer.OrdinalIgnoreCase);
-    private DateTime _lastUsageRollupUtc = DateTime.MinValue;
+    private readonly ConcurrentDictionary<string, DateTime> _periodicEnqueueCooldowns = new(StringComparer.OrdinalIgnoreCase);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -53,7 +53,7 @@ public sealed class DynamicScraperWorker(
                     await TickSportAsync("NHL", stoppingToken);
                 }
 
-                await MaybeEnqueueUsageRollupAsync(stoppingToken);
+                await MaybeEnqueuePeriodicSystemJobsAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -108,6 +108,13 @@ public sealed class DynamicScraperWorker(
         await observability.UpdatePlannedWavesAsync(sport, waves, ct);
 
         if (!options.EnableAutoScheduler)
+            return;
+
+        var jobConfigs = scope.ServiceProvider.GetRequiredService<ScheduledJobConfigService>();
+        var waveConfigKey = string.Equals(sport, "NBA", StringComparison.OrdinalIgnoreCase)
+            ? ScheduledJobKeys.NbaDynamicWaves
+            : ScheduledJobKeys.NhlDynamicWaves;
+        if (!await jobConfigs.IsEnabledAsync(waveConfigKey, ct))
             return;
 
         if (await observability.IsAutoSchedulePausedAsync(sport, ct))
@@ -171,30 +178,64 @@ public sealed class DynamicScraperWorker(
         }
     }
 
-    private async Task MaybeEnqueueUsageRollupAsync(CancellationToken ct)
+    private async Task MaybeEnqueuePeriodicSystemJobsAsync(CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
-        if ((now - _lastUsageRollupUtc) < UsageRollupInterval)
+        if (!options.EnableAutoScheduler)
             return;
 
-        _lastUsageRollupUtc = now;
+        var now = DateTime.UtcNow;
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var jobConfigs = scope.ServiceProvider.GetRequiredService<ScheduledJobConfigService>();
+        var jobService = scope.ServiceProvider.GetRequiredService<BackgroundJobService>();
+
+        foreach (var def in ScheduledJobCatalog.All)
+        {
+            if (!def.IntervalMinutes.HasValue)
+                continue;
+
+            if (_periodicEnqueueCooldowns.TryGetValue(def.Key, out var lastAttempt) && (now - lastAttempt) < EnqueueCooldown)
+                continue;
+
+            if (!await jobConfigs.IsEnabledAsync(def.Key, ct))
+                continue;
+
+            var lastActivityUtc = await jobConfigs.GetLastJobActivityUtcAsync(def.JobType, ct);
+            var interval = TimeSpan.FromMinutes(def.IntervalMinutes.Value);
+            if (lastActivityUtc.HasValue && (now - DateTime.SpecifyKind(lastActivityUtc.Value, DateTimeKind.Utc)) < interval)
+                continue;
+
+            _periodicEnqueueCooldowns[def.Key] = now;
+            object payload = string.Equals(def.Key, ScheduledJobKeys.UsageRollup, StringComparison.OrdinalIgnoreCase)
+                ? new UsageRollupJobPayload(RetentionDays: 30)
+                : new { };
+
+            await TryEnqueuePeriodicAsync(jobService, def.JobType, def.Lane, def.DisplayName, payload, ct);
+        }
+    }
+
+    private async Task TryEnqueuePeriodicAsync(
+        BackgroundJobService jobService,
+        string jobType,
+        string lane,
+        string label,
+        object payload,
+        CancellationToken ct)
+    {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var jobService = scope.ServiceProvider.GetRequiredService<BackgroundJobService>();
             await jobService.EnqueueAsync(
-                jobType: BackgroundJobTypes.UsageRollup,
-                lane: BackgroundJobLanes.Fast,
+                jobType: jobType,
+                lane: lane,
                 scope: BackgroundJobScopes.System,
-                label: "Usage Analytics Rollup",
-                payload: new UsageRollupJobPayload(RetentionDays: 30),
+                label: label,
+                payload: payload,
                 requestedBy: "Scheduler",
                 deduplicateExactQueued: true,
                 cancellationToken: ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Failed to enqueue usage analytics rollup (non-fatal).");
+            logger.LogWarning(ex, "Failed to enqueue periodic job {JobType} (non-fatal).", jobType);
         }
     }
 
