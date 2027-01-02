@@ -2,7 +2,10 @@
 @using Chalkboard.Application.Features.Sources
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
+@using Chalkboard.Core.Nba
+@using Chalkboard.Data
 @inject IMediator Mediator
+@inject ChalkboardPreferences Preferences
 
 <PageTitle>@AppIdentity.FormatPageTitle("Data Sources & Methodology")</PageTitle>
 
@@ -272,7 +275,7 @@ else if (_vm is not null)
         _ => CbVariant.Neutral
     };
 
-    private static string FormatRelativeAge(DateTime utc)
+    private string FormatRelativeAge(DateTime utc)
     {
         var elapsed = DateTime.UtcNow - DateTime.SpecifyKind(utc, DateTimeKind.Utc);
         if (elapsed.TotalMinutes < 2)
@@ -284,6 +287,6 @@ else if (_vm is not null)
         if (elapsed.TotalDays < 7)
             return $"{(int)elapsed.TotalDays}d ago";
 
-        return utc.ToString("MMM d, yyyy");
+        return GameTimeFormatter.FormatLocalDate(utc, Preferences.TimeZoneId, Preferences.DateFormat);
     }
 }

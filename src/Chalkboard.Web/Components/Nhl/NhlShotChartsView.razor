@@ -1,5 +1,6 @@
 @using Chalkboard.Application.Features.Nhl.ShotCharts
 @using Chalkboard.Core.Court
+@using Chalkboard.Core.Nba
 @using Chalkboard.Core.Nhl
 @using Chalkboard.Data
 @using Chalkboard.Data.Entities
@@ -152,7 +153,7 @@ else
                             }
                             <div>
                                 <dt>Game</dt>
-                                <dd><a href="@($"/game/{_selectedShot.GameId}?sport=nhl&from=/shots")">@_selectedShot.GameDate ↗</a></dd>
+                                <dd><a href="@($"/game/{_selectedShot.GameId}?sport=nhl&from=/shots")">@GameTimeFormatter.FormatDate(_selectedShot.GameDate, Preferences.DateFormat) ↗</a></dd>
                             </div>
                         </dl>
                     }

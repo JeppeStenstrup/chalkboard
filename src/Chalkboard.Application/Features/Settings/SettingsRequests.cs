@@ -86,7 +86,8 @@ public sealed record SaveUserSettingsCommand(
     string? FavoriteNhlTeamAbbreviation,
     IReadOnlyCollection<int>? FavoriteNhlPlayerIds,
     TonightSlateLayout TonightSlateLayout,
-    ThemeMode Theme) : ICommand<Result<UserSettingsDto>>;
+    ThemeMode Theme,
+    DateFormatPreference DateFormat = DateFormatPreference.Ymd) : ICommand<Result<UserSettingsDto>>;
 
 public sealed class SaveUserSettingsCommandHandler(UserSettingsService settingsService)
     : ICommandHandler<SaveUserSettingsCommand, Result<UserSettingsDto>>
@@ -105,6 +106,7 @@ public sealed class SaveUserSettingsCommandHandler(UserSettingsService settingsS
             favoriteNhlPlayerIds: command.FavoriteNhlPlayerIds,
             tonightSlateLayout: command.TonightSlateLayout,
             theme: command.Theme,
+            dateFormat: command.DateFormat,
             cancellationToken: cancellationToken);
 }
 

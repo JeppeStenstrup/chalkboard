@@ -16,7 +16,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228222505_AddUsageAnalytics";
+    public override string LastMigrationId => "20270102114026_AddDateFormatPreference";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2942,6 +2942,13 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("DateFormat")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("ymd");
 
                 b.Property<string>("FavoriteNhlPlayerIdsJson")
                     .IsRequired()

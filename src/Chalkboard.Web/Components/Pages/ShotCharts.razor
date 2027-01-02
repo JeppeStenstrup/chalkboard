@@ -359,8 +359,6 @@ else if (_options is not null)
             : CourtTheme.Chalkboard;
     }
 
-    private static string FormatGameDate(string raw) =>
-        raw.Length == 8
-            ? $"{raw[..4]}-{raw[4..6]}-{raw[6..8]}"
-            : raw;
+    private string FormatGameDate(string raw) =>
+        GameTimeFormatter.FormatDate(raw, Preferences.DateFormat);
 }

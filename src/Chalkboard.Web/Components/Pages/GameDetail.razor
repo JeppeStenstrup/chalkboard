@@ -637,7 +637,7 @@ else if (HasHeroData)
                                         <div class="cb-hl-item">
                                             <div class="cb-hl-top">
                                                 <span class="cb-hl-title">@m.AwayTeamAbbreviation @m.AwayScore @@ @m.HomeTeamAbbreviation @m.HomeScore</span>
-                                                <span class="gdetail-muted">@m.GameDate</span>
+                                                <span class="gdetail-muted">@GameTimeFormatter.FormatDate(m.GameDate, Preferences.DateFormat)</span>
                                             </div>
                                             <div class="cb-prior-links">
                                                 <a class="cb-inline-link" href="@($"/game/{m.GameId}?sport=nba")">Game Recap ↗</a>
@@ -1000,7 +1000,7 @@ else if (HasHeroData)
                                         <div class="cb-hl-item">
                                             <div class="cb-hl-top">
                                                 <span class="cb-hl-title">@m.AwayTeamAbbreviation @m.AwayScore @@ @m.HomeTeamAbbreviation @m.HomeScore</span>
-                                                <span class="gdetail-muted">@m.GameDate</span>
+                                                <span class="gdetail-muted">@GameTimeFormatter.FormatDate(m.GameDate, Preferences.DateFormat)</span>
                                             </div>
                                             <div class="cb-prior-links">
                                                 <a class="cb-inline-link" href="@($"/game/{m.GameId}?sport=nhl")">Game Recap ↗</a>
@@ -1210,12 +1210,12 @@ else if (HasHeroData)
     private int? HeroAwayScore => _detail?.AwayScore ?? _nbaOverview?.Game.AwayScore ?? _nhlDetail?.Game.AwayScore;
     private int? HeroHomeScore => _detail?.HomeScore ?? _nbaOverview?.Game.HomeScore ?? _nhlDetail?.Game.HomeScore;
 
-    private string HeroDate =>
+    private string HeroDate => GameTimeFormatter.FormatDate(
         _detail?.GameDate
         ?? _nbaOverview?.Game.GameDate
         ?? _nbaUpcomingPreview?.Game.GameDate
-        ?? _nhlDetail?.Game.GameDate
-        ?? string.Empty;
+        ?? _nhlDetail?.Game.GameDate,
+        Preferences.DateFormat);
 
     private string? HeroSeason =>
         _detail?.Season

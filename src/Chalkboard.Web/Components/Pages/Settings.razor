@@ -61,6 +61,7 @@
                 <input type="hidden" name="favoriteNhlTeam" value="@_selectedNhlTeam" />
                 <input type="hidden" name="use24HourClock" value="@(_use24HourClock ? "true" : "false")" />
                 <input type="hidden" name="timeZoneId" value="@_selectedTimeZoneId" />
+                <input type="hidden" name="dateFormat" value="@_dateFormat.ToCode()" />
                 <input type="hidden" name="tonightSlateLayout" value="@_tonightSlateLayout" />
                 <input type="hidden" name="theme" value="@_theme" />
                 <input type="hidden" name="favoritePlayerIds" value="@string.Join(",", _selectedPlayerIds)" />
@@ -124,11 +125,17 @@
         </CbCard>
 
         <CbCard>
-            <CbCardHeader Title="Clock &amp; Timezone" />
+            <CbCardHeader Title="Date, Clock &amp; Timezone" />
             <CbCardBody>
                 <div class="cb-settings-stack">
+                    <CbSegmentedSelect Label="Date Format"
+                                       Description="@($"Preview: {GameTimeFormatter.FormatPreviewDate(_selectedTimeZoneId, _dateFormat)} · Calendar weeks start {(_dateFormat.StartsWeekOnMonday() ? "Monday" : "Sunday")}")"
+                                       Options="@DateFormatOptions"
+                                       Value="@_dateFormat.ToString()"
+                                       ValueChanged="OnDateFormatChangedAsync" />
+
                     <CbSegmentedSelect Label="Clock Format"
-                                       Description="@($"Current time preview: {GameTimeFormatter.FormatPreviewNow(_selectedTimeZoneId, _use24HourClock)}")"
+                                       Description="@($"Current time preview: {GameTimeFormatter.FormatPreviewNow(_selectedTimeZoneId, _use24HourClock, _dateFormat)}")"
                                        Options="@ClockOptions"
                                        Value="@(_use24HourClock ? "24" : "12")"
                                        ValueChanged="OnClockFormatChangedAsync" />
@@ -352,6 +359,13 @@
         new("24", "24-hour (19:30)")
     ];
 
+    private static readonly IReadOnlyList<CbSelectOption> DateFormatOptions =
+    [
+        new(DateFormatPreference.Ymd.ToString(), "YYYY.MM.DD"),
+        new(DateFormatPreference.Dmy.ToString(), "DD.MM.YYYY"),
+        new(DateFormatPreference.Mdy.ToString(), "MM.DD.YYYY")
+    ];
+
     [CascadingParameter]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
@@ -372,6 +386,7 @@
 
     private bool _use24HourClock;
     private string _selectedTimeZoneId = GameTimeFormatter.DefaultTimeZoneId;
+    private DateFormatPreference _dateFormat = DateFormatPreference.Ymd;
     private TonightSlateLayout _tonightSlateLayout = TonightSlateLayout.FavoriteSpotlight;
     private ThemeMode _theme = ThemeMode.Dark;
     private string _playerSearch = string.Empty;
@@ -465,6 +480,7 @@
                         _selectedNhlTeam = settings.FavoriteNhlTeamAbbreviation ?? string.Empty;
                         _use24HourClock = settings.Use24HourClock;
                         _selectedTimeZoneId = settings.TimeZoneId;
+                        _dateFormat = settings.DateFormat;
                         _tonightSlateLayout = settings.TonightSlateLayout;
                         _theme = settings.Theme;
                         ThemeState.SetTheme(settings.Theme);
@@ -523,6 +539,15 @@
 
         _tonightSlateLayout = layout;
         await SaveAllAsync("Games layout updated.");
+    }
+
+    private async Task OnDateFormatChangedAsync(string? value)
+    {
+        if (!Enum.TryParse<DateFormatPreference>(value, out var nextFormat) || nextFormat == _dateFormat)
+            return;
+
+        _dateFormat = nextFormat;
+        await SaveAllAsync($"Date format set to {nextFormat.DisplayName()}.");
     }
 
     private async Task OnClockFormatChangedAsync(string? value)
@@ -593,7 +618,8 @@
                 _selectedNhlTeam,
                 _selectedNhlPlayerIds,
                 _tonightSlateLayout,
-                _theme))
+                _theme,
+                _dateFormat))
             .HandleAsync(
                 onSuccess: saved =>
                 {
@@ -627,6 +653,7 @@
 
         Preferences.Use24HourClock = _use24HourClock;
         Preferences.TimeZoneId = _selectedTimeZoneId;
+        Preferences.DateFormat = _dateFormat;
         Preferences.TonightSlateLayout = _tonightSlateLayout;
         Preferences.Theme = _theme;
         Preferences.NotifyChanged();

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Chalkboard.Core.Common;
 
 namespace Chalkboard.Core.Nba;
 
@@ -52,14 +53,63 @@ public static class GameTimeFormatter
         }
     }
 
-    public static string FormatGameDate(string? gameTimeUtc, string fallbackGameDate, string? timeZoneId)
+    public static string FormatGameDate(
+        string? gameTimeUtc,
+        string fallbackGameDate,
+        string? timeZoneId,
+        DateFormatPreference dateFormat = DateFormatPreference.Ymd)
     {
         if (!TryConvertUtc(gameTimeUtc, timeZoneId, out var local))
         {
-            return fallbackGameDate;
+            return dateFormat.Format(fallbackGameDate);
         }
 
-        return local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return dateFormat.Format(DateOnly.FromDateTime(local.DateTime));
+    }
+
+    public static string FormatDate(
+        string? rawDate,
+        DateFormatPreference dateFormat = DateFormatPreference.Ymd) =>
+        dateFormat.Format(rawDate);
+
+    public static string FormatDate(
+        DateOnly date,
+        DateFormatPreference dateFormat = DateFormatPreference.Ymd) =>
+        dateFormat.Format(date);
+
+    public static string FormatShortDate(
+        string? rawDate,
+        DateFormatPreference dateFormat = DateFormatPreference.Ymd) =>
+        dateFormat.FormatShort(rawDate);
+
+    public static string FormatLocalDate(
+        DateTime? utc,
+        string? timeZoneId,
+        DateFormatPreference dateFormat = DateFormatPreference.Ymd)
+    {
+        if (!utc.HasValue) return "—";
+        var tz = ResolveTimeZone(timeZoneId);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), tz);
+        return dateFormat.Format(DateOnly.FromDateTime(local));
+    }
+
+    public static string FormatLocalDateTime(
+        DateTime? utc,
+        string? timeZoneId,
+        bool use24HourClock,
+        DateFormatPreference dateFormat = DateFormatPreference.Ymd,
+        bool includeYear = false)
+    {
+        if (!utc.HasValue) return "—";
+        var tz = ResolveTimeZone(timeZoneId);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), tz);
+        var datePart = includeYear
+            ? dateFormat.Format(DateOnly.FromDateTime(local))
+            : dateFormat.FormatShort(DateOnly.FromDateTime(local));
+        var timePart = use24HourClock
+            ? local.ToString("HH:mm", CultureInfo.InvariantCulture)
+            : local.ToString("h:mm tt", CultureInfo.InvariantCulture);
+        return $"{datePart} {timePart}";
     }
 
     public static string FormatTipoff(
@@ -81,15 +131,28 @@ public static class GameTimeFormatter
         return $"{timePart} {tzAbbr}";
     }
 
-    public static string FormatPreviewNow(string? timeZoneId, bool use24HourClock)
+    public static string FormatPreviewNow(
+        string? timeZoneId,
+        bool use24HourClock,
+        DateFormatPreference dateFormat = DateFormatPreference.Ymd)
     {
         var tz = ResolveTimeZone(timeZoneId);
         var local = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
+        var datePart = dateFormat.Format(DateOnly.FromDateTime(local.DateTime));
         var timePart = use24HourClock
             ? local.ToString("HH:mm", CultureInfo.InvariantCulture)
             : local.ToString("h:mm tt", CultureInfo.InvariantCulture);
 
-        return $"{local:yyyy-MM-dd} {timePart} {GetShortOffsetLabel(timeZoneId, local)}";
+        return $"{datePart} {timePart} {GetShortOffsetLabel(timeZoneId, local)}";
+    }
+
+    public static string FormatPreviewDate(
+        string? timeZoneId,
+        DateFormatPreference dateFormat = DateFormatPreference.Ymd)
+    {
+        var tz = ResolveTimeZone(timeZoneId);
+        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
+        return dateFormat.Format(DateOnly.FromDateTime(local.DateTime));
     }
 
     private static bool TryConvertUtc(

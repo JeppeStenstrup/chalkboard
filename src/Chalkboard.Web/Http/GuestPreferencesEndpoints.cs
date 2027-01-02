@@ -35,6 +35,8 @@ public static class GuestPreferencesEndpoints
             if (string.IsNullOrWhiteSpace(tz))
                 tz = GameTimeFormatter.DefaultTimeZoneId;
 
+            var dateFormat = DateFormatPreferenceExtensions.ParseOrDefault(form["dateFormat"].ToString());
+
             var nbaTeam = NormalizeTeam(form["favoriteTeam"].ToString());
             var nhlTeam = NormalizeTeam(form["favoriteNhlTeam"].ToString());
             var nbaPlayers = ParseIdList(form["favoritePlayerIds"].ToString());
@@ -49,7 +51,8 @@ public static class GuestPreferencesEndpoints
                 TonightSlateLayout: layout,
                 Theme: theme,
                 FavoritePlayerIds: nbaPlayers,
-                FavoriteNhlPlayerIds: nhlPlayers);
+                FavoriteNhlPlayerIds: nhlPlayers,
+                DateFormat: dateFormat);
 
             WriteCookie(ctx, dto);
             return Results.LocalRedirect(safeReturnUrl);

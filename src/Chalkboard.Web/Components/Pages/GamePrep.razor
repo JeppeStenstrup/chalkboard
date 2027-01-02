@@ -180,7 +180,7 @@ else
                                 <span class="cb-stat-value cb-stat-compact @(lg.Won ? "cb-pos" : "cb-neg")">
                                     @(lg.Won ? "W" : "L") @lg.TeamScore–@lg.OpponentScore
                                 </span>
-                                <span class="cb-stat-sub">@(lg.IsHome ? "vs" : "@") @lg.OpponentAbbreviation • @lg.GameDate</span>
+                                <span class="cb-stat-sub">@(lg.IsHome ? "vs" : "@") @lg.OpponentAbbreviation • @GameTimeFormatter.FormatDate(lg.GameDate, Preferences.DateFormat)</span>
                             </div>
                             <div class="cb-stat-tile">
                                 <span class="cb-stat-label">PTS</span>
@@ -273,7 +273,7 @@ else
                         </h2>
                     </div>
                     <div class="cb-spotlight-meta">
-                        <CbBadge Variant="CbVariant.Info">@GameTimeFormatter.FormatGameDate(next.GameTimeUtc, next.GameDate, Preferences.TimeZoneId)</CbBadge>
+                        <CbBadge Variant="CbVariant.Info">@GameTimeFormatter.FormatGameDate(next.GameTimeUtc, next.GameDate, Preferences.TimeZoneId, Preferences.DateFormat)</CbBadge>
                         @if (!string.IsNullOrWhiteSpace(next.GameTimeUtc) || !string.IsNullOrWhiteSpace(next.StatusText))
                         {
                             <CbBadge Variant="CbVariant.Neutral">@GameTimeFormatter.FormatTipoff(next.GameTimeUtc, next.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</CbBadge>
@@ -325,7 +325,7 @@ else
                                     aria-expanded="@isExpanded"
                                     @onclick="@(() => ToggleGameExpanded(game.GameId))">
                                 <div class="cb-slate-date">
-                                    <span class="cb-slate-date-main">@GameTimeFormatter.FormatGameDate(game.GameTimeUtc, game.GameDate, Preferences.TimeZoneId)</span>
+                                    <span class="cb-slate-date-main">@GameTimeFormatter.FormatGameDate(game.GameTimeUtc, game.GameDate, Preferences.TimeZoneId, Preferences.DateFormat)</span>
                                     <span class="cb-slate-date-sub">@GameTimeFormatter.FormatTipoff(game.GameTimeUtc, game.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</span>
                                 </div>
 
@@ -630,7 +630,7 @@ else
                                 var matchup = m.FavoriteIsHome
                                     ? $"{opp.Abbreviation} @ {fav.Abbreviation}"
                                     : $"{fav.Abbreviation} @ {opp.Abbreviation}";
-                                var tip = $"{matchup} • {(m.FavoriteWon ? "W" : "L")} {m.FavoriteScore}-{m.OpponentScore} • {m.GameDate}";
+                                var tip = $"{matchup} • {(m.FavoriteWon ? "W" : "L")} {m.FavoriteScore}-{m.OpponentScore} • {GameTimeFormatter.FormatDate(m.GameDate, Preferences.DateFormat)}";
                                 <a href="@($"/game/{m.GameId}?sport=nba&from=/game-prep")"
                                    class="cb-h2h-chip @(m.FavoriteWon ? "is-win" : "is-loss")"
                                    title="@tip">
@@ -851,7 +851,7 @@ else
                                         }
                                         @if (!string.IsNullOrWhiteSpace(inj.ReturnDate))
                                         {
-                                            <span>• Est. return @inj.ReturnDate</span>
+                                            <span>• Est. return @GameTimeFormatter.FormatDate(inj.ReturnDate, Preferences.DateFormat)</span>
                                         }
                                         @if (inj.SeasonPtsPerGame.HasValue && inj.SeasonMinutesPerGame.HasValue)
                                         {

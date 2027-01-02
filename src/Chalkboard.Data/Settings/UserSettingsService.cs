@@ -33,7 +33,8 @@ public sealed record UserSettingsDto(
     string TimeZoneId,
     DateTime UpdatedUtc,
     TonightSlateLayout TonightSlateLayout = TonightSlateLayout.FavoriteSpotlight,
-    ThemeMode Theme = ThemeMode.Dark);
+    ThemeMode Theme = ThemeMode.Dark,
+    DateFormatPreference DateFormat = DateFormatPreference.Ymd);
 
 public sealed class UserSettingsService(
     IDbContextFactory<ChalkboardDbContext> dbFactory,
@@ -107,6 +108,9 @@ public sealed class UserSettingsService(
         var timeZoneId = useGuest
             ? (!string.IsNullOrWhiteSpace(guestPreferences!.TimeZoneId) ? guestPreferences.TimeZoneId.Trim() : preferences.TimeZoneId)
             : (!string.IsNullOrWhiteSpace(entity?.TimeZoneId) ? entity.TimeZoneId.Trim() : preferences.TimeZoneId);
+        var dateFormat = useGuest
+            ? guestPreferences!.DateFormat
+            : DateFormatPreferenceExtensions.ParseOrDefault(entity?.DateFormat, preferences.DateFormat);
         var slateLayout = useGuest
             ? guestPreferences!.TonightSlateLayout
             : TonightSlateLayoutExtensions.ParseOrDefault(entity?.TonightSlateLayout, preferences.TonightSlateLayout);
@@ -118,7 +122,7 @@ public sealed class UserSettingsService(
             userId,
             favSport, abbr, nickname, fullName, playerIds,
             nhlAbbr, nhlNickname, nhlFullName, nhlPlayerIds,
-            use24Hour, timeZoneId, slateLayout, theme);
+            use24Hour, timeZoneId, dateFormat, slateLayout, theme);
 
         return Result.Success(new UserSettingsDto(
             FavoriteSport: favSport,
@@ -134,7 +138,8 @@ public sealed class UserSettingsService(
             TimeZoneId: timeZoneId,
             UpdatedUtc: entity?.UpdatedUtc ?? DateTime.UtcNow,
             TonightSlateLayout: slateLayout,
-            Theme: theme));
+            Theme: theme,
+            DateFormat: dateFormat));
     }
 
     public async Task<Result<UserSettingsDto>> SaveSettingsAsync(
@@ -148,6 +153,7 @@ public sealed class UserSettingsService(
         IReadOnlyCollection<int>? favoriteNhlPlayerIds = null,
         TonightSlateLayout? tonightSlateLayout = null,
         ThemeMode? theme = null,
+        DateFormatPreference? dateFormat = null,
         CancellationToken cancellationToken = default)
     {
         if (userId is not > 0)
@@ -199,6 +205,8 @@ public sealed class UserSettingsService(
         var resolvedTz = !string.IsNullOrWhiteSpace(timeZoneId)
             ? timeZoneId.Trim()
             : (!string.IsNullOrWhiteSpace(entity?.TimeZoneId) ? entity.TimeZoneId : preferences.TimeZoneId);
+        var resolvedDateFormat = dateFormat
+            ?? DateFormatPreferenceExtensions.ParseOrDefault(entity?.DateFormat, preferences.DateFormat);
         var resolvedLayout = tonightSlateLayout
             ?? TonightSlateLayoutExtensions.ParseOrDefault(entity?.TonightSlateLayout, preferences.TonightSlateLayout);
         var resolvedTheme = theme
@@ -216,6 +224,7 @@ public sealed class UserSettingsService(
                 FavoriteNhlPlayerIdsJson = nhlIdsJson,
                 Use24HourClock = resolved24Hour,
                 TimeZoneId = resolvedTz,
+                DateFormat = resolvedDateFormat.ToCode(),
                 TonightSlateLayout = resolvedLayout.ToStorageString(),
                 Theme = resolvedTheme.ToCode(),
                 UpdatedUtc = now
@@ -231,6 +240,7 @@ public sealed class UserSettingsService(
             entity.FavoriteNhlPlayerIdsJson = nhlIdsJson;
             entity.Use24HourClock = resolved24Hour;
             entity.TimeZoneId = resolvedTz;
+            entity.DateFormat = resolvedDateFormat.ToCode();
             entity.TonightSlateLayout = resolvedLayout.ToStorageString();
             entity.Theme = resolvedTheme.ToCode();
             entity.UpdatedUtc = now;
@@ -247,7 +257,7 @@ public sealed class UserSettingsService(
             userId.Value,
             resolvedSport, abbr, nickname, fullName, normalizedIds,
             nhlAbbr, nhlNickname, nhlFullName, normalizedNhlIds,
-            resolved24Hour, resolvedTz, resolvedLayout, resolvedTheme);
+            resolved24Hour, resolvedTz, resolvedDateFormat, resolvedLayout, resolvedTheme);
 
         return Result.Success(new UserSettingsDto(
             FavoriteSport: resolvedSport,
@@ -263,7 +273,8 @@ public sealed class UserSettingsService(
             TimeZoneId: resolvedTz,
             UpdatedUtc: now,
             TonightSlateLayout: resolvedLayout,
-            Theme: resolvedTheme));
+            Theme: resolvedTheme,
+            DateFormat: resolvedDateFormat));
     }
 
     public async Task<Result> SaveActiveSportAsync(
@@ -292,6 +303,7 @@ public sealed class UserSettingsService(
                 FavoriteNhlPlayerIdsJson = JsonSerializer.Serialize(preferences.FavoriteNhlPlayerIds.OrderBy(id => id)),
                 Use24HourClock = preferences.Use24HourClock,
                 TimeZoneId = preferences.TimeZoneId,
+                DateFormat = preferences.DateFormat.ToCode(),
                 TonightSlateLayout = preferences.TonightSlateLayout.ToStorageString(),
                 Theme = preferences.Theme.ToCode(),
                 UpdatedUtc = now
@@ -335,6 +347,7 @@ public sealed class UserSettingsService(
                 FavoriteNhlPlayerIdsJson = JsonSerializer.Serialize(preferences.FavoriteNhlPlayerIds.OrderBy(id => id)),
                 Use24HourClock = preferences.Use24HourClock,
                 TimeZoneId = preferences.TimeZoneId,
+                DateFormat = preferences.DateFormat.ToCode(),
                 TonightSlateLayout = preferences.TonightSlateLayout.ToStorageString(),
                 Theme = theme.ToCode(),
                 UpdatedUtc = now
@@ -491,6 +504,7 @@ public sealed class UserSettingsService(
         IReadOnlyList<int> nhlPlayerIds,
         bool use24HourClock,
         string timeZoneId,
+        DateFormatPreference dateFormat,
         TonightSlateLayout slateLayout,
         ThemeMode theme)
     {
@@ -507,6 +521,7 @@ public sealed class UserSettingsService(
         preferences.FavoriteNhlPlayerIds = new HashSet<int>(nhlPlayerIds);
         preferences.Use24HourClock = use24HourClock;
         preferences.TimeZoneId = timeZoneId;
+        preferences.DateFormat = dateFormat;
         preferences.TonightSlateLayout = slateLayout;
         preferences.Theme = theme;
         preferences.NotifyChanged();
