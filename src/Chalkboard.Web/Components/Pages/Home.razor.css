@@ -627,3 +627,125 @@
         align-items: flex-start;
     }
 }
+
+
+/* --- M30: Live Game Pulse & Notable Moments Strip --- */
+.tonight-hero-card.is-clutch-watch,
+.tonight-game-row.is-clutch-watch {
+    border-color: rgba(245, 158, 11, 0.55);
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25);
+}
+
+.trow-live-clock {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--cb-danger, #dc2626);
+    margin-top: 2px;
+}
+
+.trow-clutch-pill {
+    display: inline-block;
+    margin-top: 3px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    background: rgba(245, 158, 11, 0.16);
+    color: #b45309;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.moments-strip {
+    margin-top: 1.5rem;
+}
+
+.moments-strip-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.65rem;
+}
+
+.moments-strip-sub {
+    font-size: 0.8rem;
+    color: var(--cb-text-muted);
+}
+
+.moments-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.75rem;
+}
+
+.moment-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--cb-radius-md, 10px);
+    border: 1px solid var(--cb-border);
+    background: var(--cb-surface);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.moment-card:hover {
+    border-color: var(--cb-primary);
+    transform: translateY(-1px);
+}
+
+.moment-card.is-headline {
+    border-left: 3px solid var(--cb-warning, #d97706);
+}
+
+.moment-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.moment-cat {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--cb-text-muted);
+}
+
+.moment-badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(79, 70, 229, 0.12);
+    color: var(--cb-primary);
+}
+
+.moment-title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--cb-text);
+}
+
+.moment-detail {
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--cb-text-muted);
+    flex: 1;
+}
+
+.moment-foot {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--cb-text-muted);
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--cb-border-subtle, var(--cb-border));
+}

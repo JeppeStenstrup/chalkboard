@@ -83,12 +83,14 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ShareCardPngRasterizer>();
+builder.Services.AddSingleton<LiveScoreboardState>();
 builder.Services.AddScoped<CbToastService>();
 builder.Services.AddScoped<SportState>();
 builder.Services.AddScoped<ThemeState>();
 builder.Services.AddScoped<AdminAlertState>();
 builder.Services.AddScoped<CircuitUsageContext>();
 builder.Services.AddHostedService<UsageEventWriterService>();
+builder.Services.AddHostedService<LiveScoreboardListenerService>();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 

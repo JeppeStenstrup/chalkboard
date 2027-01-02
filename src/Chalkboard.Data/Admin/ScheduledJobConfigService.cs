@@ -221,6 +221,10 @@ public sealed class ScheduledJobConfigService(
                     nextRunLabel = schedState.NextRunLabel;
                 }
             }
+            else if (string.Equals(def.Key, ScheduledJobKeys.LiveGamePulse, StringComparison.OrdinalIgnoreCase))
+            {
+                nextRunLabel = workerOnline ? "Active game windows (75s)" : "Worker offline";
+            }
             else if (def.IntervalMinutes.HasValue)
             {
                 var baseTime = latest?.FinishedUtc ?? latest?.RequestedUtc;

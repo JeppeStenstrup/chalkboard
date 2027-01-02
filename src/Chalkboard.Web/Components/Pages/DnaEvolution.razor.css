@@ -786,3 +786,114 @@
         grid-template-columns: 1fr;
     }
 }
+
+
+/* --- M30: Prediction Model Calibration Lab --- */
+.cal-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.15rem;
+}
+
+.cal-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid var(--cb-border);
+    background: var(--cb-bg);
+}
+
+.cal-kpi-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--cb-text-muted);
+}
+
+.cal-kpi-val {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--cb-text);
+}
+
+.cal-kpi-sub {
+    font-size: 0.72rem;
+    color: var(--cb-text-muted);
+}
+
+.cal-layout {
+    display: grid;
+    grid-template-columns: minmax(280px, 1.15fr) minmax(260px, 1fr);
+    gap: 1.15rem;
+    align-items: start;
+}
+
+@media (max-width: 820px) {
+    .cal-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+.cal-subhead {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--cb-text-muted);
+    margin-bottom: 0.5rem;
+}
+
+.cal-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.cal-grid {
+    stroke: var(--cb-border);
+    stroke-width: 1;
+}
+
+.cal-ideal {
+    stroke: var(--cb-text-muted);
+    stroke-width: 1.4;
+    stroke-dasharray: 4 4;
+    opacity: 0.7;
+}
+
+.cal-tick {
+    font-size: 10px;
+    fill: var(--cb-text-muted);
+}
+
+.cal-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+}
+
+.cal-table th,
+.cal-table td {
+    padding: 0.45rem 0.5rem;
+    text-align: left;
+    border-bottom: 1px solid var(--cb-border);
+}
+
+.cal-table th {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--cb-text-muted);
+}
+
+.cal-ok {
+    color: var(--cb-success, #059669);
+    font-weight: 700;
+}
+
+.cal-drift {
+    color: var(--cb-warning, #d97706);
+    font-weight: 700;
+}

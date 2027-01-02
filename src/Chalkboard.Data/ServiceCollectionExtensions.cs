@@ -124,6 +124,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GamePrepService>();
         services.AddScoped<DailyHubService>();
         services.AddScoped<TeamDnaService>();
+        services.AddScoped<NotableMomentsService>();
+        services.AddScoped<ModelCalibrationService>();
+        services.AddSingleton<LiveGamePulseService>();
         services.AddScoped<UserSettingsService>();
 
         return services;

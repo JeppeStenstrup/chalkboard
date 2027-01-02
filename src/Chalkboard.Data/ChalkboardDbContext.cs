@@ -45,6 +45,9 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<NbaTeamDnaStatEntity> NbaTeamDnaStats => Set<NbaTeamDnaStatEntity>();
     public DbSet<TeamDnaSnapshotEntity> TeamDnaSnapshots => Set<TeamDnaSnapshotEntity>();
     public DbSet<GamePredictionSnapshotEntity> GamePredictionSnapshots => Set<GamePredictionSnapshotEntity>();
+    public DbSet<NotableMomentEntity> NotableMoments => Set<NotableMomentEntity>();
+    public DbSet<ModelCalibrationSnapshotEntity> ModelCalibrationSnapshots => Set<ModelCalibrationSnapshotEntity>();
+    public DbSet<LiveGameStateEntity> LiveGameStates => Set<LiveGameStateEntity>();
 
     // Scraper & Worker Observability
     public DbSet<ScraperRunEntity> ScraperRuns => Set<ScraperRunEntity>();

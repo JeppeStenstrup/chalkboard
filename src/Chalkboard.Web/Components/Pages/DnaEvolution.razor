@@ -730,6 +730,119 @@ else
                 }
             </CbCardBody>
         </CbCard>
+
+        @if (_calibration is { TotalGraded: > 0 } cal)
+        {
+            <CbCard>
+                <CbCardHeader Title="Prediction Model Calibration Lab"
+                              Subtitle="@($"Rolling probability calibration over {cal.TotalGraded} graded {SportState.ActiveSport.DisplayName()} predictions")">
+                    <Actions>
+                        <CbBadge Variant="@(cal.BrierScore < 0.210 ? CbVariant.Success : cal.BrierScore < 0.235 ? CbVariant.Info : CbVariant.Warning)">
+                            @cal.BrierGradeLabel
+                        </CbBadge>
+                    </Actions>
+                </CbCardHeader>
+                <CbCardBody>
+                    <div class="cal-kpi-grid">
+                        <div class="cal-kpi">
+                            <span class="cal-kpi-label">Brier Score</span>
+                            <strong class="cal-kpi-val">@cal.BrierScore.ToString("0.000")</strong>
+                            <span class="cal-kpi-sub">Lower is sharper (0.250 = coin flip)</span>
+                        </div>
+                        <div class="cal-kpi">
+                            <span class="cal-kpi-label">Log Loss</span>
+                            <strong class="cal-kpi-val">@cal.LogLoss.ToString("0.000")</strong>
+                            <span class="cal-kpi-sub">Penalizes overconfident misses</span>
+                        </div>
+                        <div class="cal-kpi">
+                            <span class="cal-kpi-label">Home / Away Pick Accuracy</span>
+                            <strong class="cal-kpi-val">@($"{cal.HomePickAccuracyPct:0.0}%") / @($"{cal.AwayPickAccuracyPct:0.0}%")</strong>
+                            <span class="cal-kpi-sub">Overall @($"{cal.AccuracyPct:0.0}%") (@cal.CorrectCount/@cal.TotalGraded)</span>
+                        </div>
+                        <div class="cal-kpi">
+                            <span class="cal-kpi-label">Home Win-Rate Bias</span>
+                            <strong class="cal-kpi-val">@($"{(cal.HomeBiasPct >= 0 ? "+" : "")}{cal.HomeBiasPct:0.0}%")</strong>
+                            <span class="cal-kpi-sub">Pred @($"{cal.HomePredictedRatePct:0.0}%") vs Actual @($"{cal.HomeActualWinRatePct:0.0}%")</span>
+                        </div>
+                    </div>
+
+                    <div class="cal-layout">
+                        <div class="cal-chart-wrap">
+                            <div class="cal-subhead">Reliability Curve (Predicted vs Actual Win %)</div>
+                            @{
+                                const double cxL = 44.0, cxR = 340.0, cyT = 18.0, cyB = 186.0;
+                                double MapCalX(double pct) => cxL + (Math.Clamp(pct, 50.0, 100.0) - 50.0) / 50.0 * (cxR - cxL);
+                                double MapCalY(double pct) => cyB - Math.Clamp(pct, 0.0, 100.0) / 100.0 * (cyB - cyT);
+                                var populatedBuckets = cal.Buckets.Where(b => b.Games > 0).ToList();
+                                var curvePts = string.Join(" ", populatedBuckets.Select(b =>
+                                    $"{Fmt(MapCalX(b.AvgPredictedPct))},{Fmt(MapCalY(b.ActualWinPct))}"));
+                            }
+                            <svg class="cal-svg" viewBox="0 0 364 214" role="img" aria-label="Probability calibration reliability curve">
+                                @foreach (var yTick in new[] { 0, 25, 50, 75, 100 })
+                                {
+                                    var gy = MapCalY(yTick);
+                                    <g>
+                                        <line x1="@Fmt(cxL)" y1="@Fmt(gy)" x2="@Fmt(cxR)" y2="@Fmt(gy)" class="cal-grid" />
+                                        <text x="@Fmt(cxL - 7)" y="@Fmt(gy + 3.5)" text-anchor="end" class="cal-tick">@($"{yTick}%")</text>
+                                    </g>
+                                }
+                                @foreach (var xTick in new[] { 50, 60, 70, 80, 90, 100 })
+                                {
+                                    var gx = MapCalX(xTick);
+                                    <g>
+                                        <text x="@Fmt(gx)" y="204" text-anchor="middle" class="cal-tick">@($"{xTick}%")</text>
+                                    </g>
+                                }
+                                <!-- Ideal calibration diagonal (50%->50% to 100%->100%) -->
+                                <line x1="@Fmt(MapCalX(50))" y1="@Fmt(MapCalY(50))" x2="@Fmt(MapCalX(100))" y2="@Fmt(MapCalY(100))" class="cal-ideal" />
+                                @if (populatedBuckets.Count >= 2)
+                                {
+                                    <polyline points="@curvePts" fill="none" stroke="#4f46e5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                                }
+                                @foreach (var b in populatedBuckets)
+                                {
+                                    var bx = MapCalX(b.AvgPredictedPct);
+                                    var by = MapCalY(b.ActualWinPct);
+                                    <g>
+                                        <title>@($"{b.Label}: {b.Games} games · Pred {b.AvgPredictedPct:0.0}% vs Actual {b.ActualWinPct:0.0}% ({(b.CalibrationErrorPct >= 0 ? "+" : "")}{b.CalibrationErrorPct:0.0}%)")</title>
+                                        <circle cx="@Fmt(bx)" cy="@Fmt(by)" r="4.8" fill="#4f46e5" stroke="#ffffff" stroke-width="1.6" />
+                                    </g>
+                                }
+                            </svg>
+                        </div>
+
+                        <div class="cal-table-wrap">
+                            <div class="cal-subhead">Confidence Bucket Breakdown</div>
+                            <table class="cal-table">
+                                <thead>
+                                    <tr>
+                                        <th>Bucket</th>
+                                        <th>Games</th>
+                                        <th>Avg Pred</th>
+                                        <th>Actual</th>
+                                        <th>Delta</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var b in cal.Buckets)
+                                    {
+                                        <tr>
+                                            <td><strong>@b.Label</strong></td>
+                                            <td>@b.Games</td>
+                                            <td>@(b.Games > 0 ? $"{b.AvgPredictedPct:0.0}%" : "—")</td>
+                                            <td>@(b.Games > 0 ? $"{b.ActualWinPct:0.0}%" : "—")</td>
+                                            <td class="@(b.Games == 0 ? "" : Math.Abs(b.CalibrationErrorPct) <= 5.0 ? "cal-ok" : "cal-drift")">
+                                                @(b.Games > 0 ? $"{(b.CalibrationErrorPct >= 0 ? "+" : "")}{b.CalibrationErrorPct:0.0}%" : "—")
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </CbCardBody>
+            </CbCard>
+        }
     </div>
 }
 
@@ -761,6 +874,7 @@ else
     private IReadOnlyList<TeamDnaShiftSummaryDto> _shifts = [];
     private IReadOnlyList<TeamDnaEvolutionPointDto> _evolution = [];
     private PredictionLedgerSummaryDto? _ledger;
+    private ModelCalibrationReportDto? _calibration;
     private string _selectedTeam = string.Empty;
     private bool _loading = true;
 
@@ -794,6 +908,7 @@ else
                 {
                     _shifts = vm.Shifts;
                     _ledger = vm.Ledger;
+                    _calibration = vm.Calibration;
                     _selectedTeam = vm.SelectedTeam;
                     _evolution = vm.Evolution;
                     _inspectedSnapIndex = _evolution.Count - 1;

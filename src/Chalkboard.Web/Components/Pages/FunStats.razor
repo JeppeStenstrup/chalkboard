@@ -2,6 +2,7 @@
 @page "/fun-stats/{TabSlug}"
 @page "/fun-stats/{TabSlug}/{ScopeSlug}"
 @using Chalkboard.Application.Features.Ingestion
+@using Chalkboard.Application.Features.Intelligence
 @using Chalkboard.Application.Features.Nba.FunStats
 @using Chalkboard.Core.Dna
 @using Chalkboard.Core.Nba
@@ -94,6 +95,23 @@ else if (_isLoaded && _allPlayers.Count == 0 && _allLogs.Count == 0)
 }
 else if (_report is not null)
 {
+    @if (_moments.Count > 0)
+    {
+        <div class="cb-moments-banner cb-no-print">
+            <div class="cb-moments-banner-head">Recent Notable Moments</div>
+            <div class="cb-moments-banner-grid">
+                @foreach (var m in _moments)
+                {
+                    <a class="cb-moment-pill-card" href="@BuildGameUrl(m.GameId)">
+                        <span class="cb-moment-pill-badge">@m.MetricBadge</span>
+                        <span class="cb-moment-pill-title">@m.Title</span>
+                        <span class="cb-moment-pill-meta">@m.TeamAbbreviation vs @m.OpponentAbbreviation · @GameTimeFormatter.FormatShortDate(m.GameDate, Preferences.DateFormat)</span>
+                    </a>
+                }
+            </div>
+        </div>
+    }
+
     <div class="cb-fun-tabs cb-no-print" role="tablist">
         @foreach (var tab in Tabs.Where(t => Preferences.HasFavoriteTeam || t.Key != "knicks"))
         {
@@ -507,29 +525,38 @@ else if (_report is not null)
         Navigation.NavigateTo(url);
     }
 
-    private Task LoadDataAsync()
+    private async Task LoadDataAsync()
     {
         _errorMessage = null;
-        return Mediator.Send(new GetNbaFunStatsQuery(_focusOnly))
-            .HandleAsync(
-                onSuccess: vm =>
+        var statsTask = Mediator.Send(new GetNbaFunStatsQuery(_focusOnly)).AsTask();
+        var momentsTask = Mediator.Send(new GetNotableMomentsQuery(SportKind.Nba, 4)).AsTask();
+        await Task.WhenAll(statsTask, momentsTask);
+
+        (await statsTask).Handle(
+            onSuccess: vm =>
+            {
+                _allPlayers = vm.Players;
+                _allLogs = vm.Logs;
+                _report = vm.Report;
+                _markdownDigest = vm.MarkdownDigest;
+                _isLoaded = true;
+
+                if (_finderRules.Count == 0)
                 {
-                    _allPlayers = vm.Players;
-                    _allLogs = vm.Logs;
-                    _report = vm.Report;
-                    _markdownDigest = vm.MarkdownDigest;
-                    _isLoaded = true;
+                    _finderRules.Add(new NumericStatRule("pts", StatComparisonOperator.GreaterThanOrEqual, 25));
+                    _finderRules.Add(new NumericStatRule("ast", StatComparisonOperator.GreaterThanOrEqual, 6));
+                }
 
-                    if (_finderRules.Count == 0)
-                    {
-                        _finderRules.Add(new NumericStatRule("pts", StatComparisonOperator.GreaterThanOrEqual, 25));
-                        _finderRules.Add(new NumericStatRule("ast", StatComparisonOperator.GreaterThanOrEqual, 6));
-                    }
+                RunCustomFinder();
+            },
+            onFailure: err => _errorMessage = err.Description);
 
-                    RunCustomFinder();
-                },
-                onFailure: err => _errorMessage = err.Description);
+        (await momentsTask).Handle(
+            onSuccess: list => _moments = list,
+            onFailure: _ => _moments = []);
     }
+
+    private IReadOnlyList<NotableMomentDto> _moments = [];
 
     private void RebuildReport()
     {
