@@ -1,12 +1,14 @@
 using Chalkboard.Core.Admin;
 using Chalkboard.Core.Common;
 using Chalkboard.Data.Entities;
+using Chalkboard.Data.Ingestion;
 using Microsoft.EntityFrameworkCore;
 
 namespace Chalkboard.Data.Admin;
 
 public sealed class ScheduledJobConfigService(
-    IDbContextFactory<ChalkboardDbContext> dbFactory)
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
+    IngestionOptions options)
 {
     public async Task EnsureSeededAsync(CancellationToken cancellationToken = default)
     {
@@ -96,6 +98,31 @@ public sealed class ScheduledJobConfigService(
             entity.UpdatedBy = actor;
         }
 
+        // Keep ScraperScheduleStates.IsAutoSchedulePaused in sync for NBA/NHL dynamic wave jobs.
+        if (string.Equals(key, ScheduledJobKeys.NbaDynamicWaves, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(key, ScheduledJobKeys.NhlDynamicWaves, StringComparison.OrdinalIgnoreCase))
+        {
+            var sportCode = string.Equals(key, ScheduledJobKeys.NhlDynamicWaves, StringComparison.OrdinalIgnoreCase)
+                ? "NHL"
+                : "NBA";
+            var schedState = await db.ScraperScheduleStates
+                .FirstOrDefaultAsync(s => s.Sport == sportCode, cancellationToken);
+            if (schedState is null)
+            {
+                db.ScraperScheduleStates.Add(new ScraperScheduleStateEntity
+                {
+                    Sport = sportCode,
+                    IsAutoSchedulePaused = !isEnabled,
+                    UpdatedUtc = now
+                });
+            }
+            else
+            {
+                schedState.IsAutoSchedulePaused = !isEnabled;
+                schedState.UpdatedUtc = now;
+            }
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
@@ -147,11 +174,25 @@ public sealed class ScheduledJobConfigService(
             .ToListAsync(cancellationToken);
 
         var nowUtc = DateTime.UtcNow;
+        var latestHeartbeatUtc = scheduleStates.Values
+            .Where(s => s.LastHeartbeatUtc.HasValue)
+            .Select(s => DateTime.SpecifyKind(s.LastHeartbeatUtc!.Value, DateTimeKind.Utc))
+            .OrderByDescending(t => t)
+            .FirstOrDefault();
+        var workerOnline = latestHeartbeatUtc != default && (nowUtc - latestHeartbeatUtc) <= TimeSpan.FromMinutes(5);
+
         var rows = new List<ScheduledJobAdminRowDto>(ScheduledJobCatalog.All.Count);
         foreach (var def in ScheduledJobCatalog.All.OrderBy(x => x.SortOrder))
         {
             configs.TryGetValue(def.Key, out var cfg);
-            var isEnabled = cfg?.IsEnabled ?? def.DefaultEnabled;
+            var isWaveJob = string.Equals(def.Key, ScheduledJobKeys.NbaDynamicWaves, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(def.Key, ScheduledJobKeys.NhlDynamicWaves, StringComparison.OrdinalIgnoreCase);
+
+            scheduleStates.TryGetValue(def.Scope, out var schedState);
+            var cfgEnabled = cfg?.IsEnabled ?? def.DefaultEnabled;
+            var isEnabled = isWaveJob
+                ? cfgEnabled && !(schedState?.IsAutoSchedulePaused ?? false)
+                : cfgEnabled;
 
             var latest = recentJobs.FirstOrDefault(j =>
                 string.Equals(j.JobType, def.JobType, StringComparison.OrdinalIgnoreCase)
@@ -168,20 +209,16 @@ public sealed class ScheduledJobConfigService(
             {
                 nextRunLabel = "Paused";
             }
-            else if (string.Equals(def.Key, ScheduledJobKeys.NbaDynamicWaves, StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(def.Key, ScheduledJobKeys.NhlDynamicWaves, StringComparison.OrdinalIgnoreCase))
+            else if (!options.EnableAutoScheduler)
             {
-                if (scheduleStates.TryGetValue(def.Scope, out var st))
+                nextRunLabel = "Scheduler off";
+            }
+            else if (isWaveJob)
+            {
+                if (schedState is not null)
                 {
-                    if (st.IsAutoSchedulePaused)
-                    {
-                        nextRunLabel = "Paused";
-                    }
-                    else
-                    {
-                        nextRunUtc = st.NextRunUtc;
-                        nextRunLabel = st.NextRunLabel;
-                    }
+                    nextRunUtc = schedState.NextRunUtc;
+                    nextRunLabel = schedState.NextRunLabel;
                 }
             }
             else if (def.IntervalMinutes.HasValue)
@@ -189,9 +226,21 @@ public sealed class ScheduledJobConfigService(
                 var baseTime = latest?.FinishedUtc ?? latest?.RequestedUtc;
                 if (baseTime.HasValue)
                 {
-                    nextRunUtc = DateTime.SpecifyKind(baseTime.Value, DateTimeKind.Utc)
+                    var candidate = DateTime.SpecifyKind(baseTime.Value, DateTimeKind.Utc)
                         .AddMinutes(def.IntervalMinutes.Value);
-                    nextRunLabel = $"Scheduled every {def.CadenceLabel.ToLowerInvariant()}";
+                    if (candidate <= nowUtc && !workerOnline)
+                    {
+                        nextRunLabel = "Worker offline";
+                    }
+                    else
+                    {
+                        nextRunUtc = candidate;
+                        nextRunLabel = $"Scheduled ({def.CadenceLabel})";
+                    }
+                }
+                else if (!workerOnline)
+                {
+                    nextRunLabel = "Worker offline";
                 }
                 else
                 {

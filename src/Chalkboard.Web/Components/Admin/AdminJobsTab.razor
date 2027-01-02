@@ -75,7 +75,11 @@
                                     <strong>@job.DisplayName</strong>
                                     <span class="cb-admin-pill">@job.Scope</span>
                                     <span class="cb-admin-pill">@job.Lane</span>
-                                    <span class="cb-job-cadence-pill @(activeMatch is not null ? "is-active" : (!job.IsEnabled || job.NextRunLabel == "Paused" ? "is-paused" : ""))"
+                                    @{
+                                        var isInactiveLabel = !job.IsEnabled
+                                            || job.NextRunLabel is "Paused" or "Scheduler off" or "Worker offline";
+                                    }
+                                    <span class="cb-job-cadence-pill @(activeMatch is not null ? "is-active" : (isInactiveLabel ? "is-paused" : ""))"
                                           title="@job.NextRunLabel">
                                         <span>@job.CadenceLabel</span>
                                         <span class="cb-job-cadence-sep">·</span>
@@ -90,11 +94,15 @@
                                                     ? (activeMatch.Phase ?? "Running")
                                                     : $"Queued #{activeMatch.QueuePosition}")
                                             }
+                                            else if (job.NextRunLabel is "Scheduler off" or "Worker offline")
+                                            {
+                                                @job.NextRunLabel
+                                            }
                                             else if (job.NextRunUtc.HasValue)
                                             {
                                                 if (job.NextRunUtc.Value <= DateTime.UtcNow.AddMinutes(1))
                                                 {
-                                                    <text>Due next tick</text>
+                                                    <text>Due soon (&lt;1m)</text>
                                                 }
                                                 else
                                                 {
