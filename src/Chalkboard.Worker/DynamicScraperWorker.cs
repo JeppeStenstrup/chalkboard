@@ -19,8 +19,16 @@ public sealed class DynamicScraperWorker(
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan UsageRollupInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan SelfHealInterval = TimeSpan.FromHours(2);
+    private static readonly TimeSpan HousekeepingInterval = TimeSpan.FromHours(24);
+    private static readonly TimeSpan AnalyticsPrecomputeInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan ShareCardPrewarmInterval = TimeSpan.FromHours(4);
     private readonly ConcurrentDictionary<string, DateTime> _executedWaves = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _lastUsageRollupUtc = DateTime.MinValue;
+    private DateTime _lastSelfHealUtc = DateTime.UtcNow.AddMinutes(-110);
+    private DateTime _lastHousekeepingUtc = DateTime.UtcNow.AddHours(-23);
+    private DateTime _lastAnalyticsPrecomputeUtc = DateTime.UtcNow.AddMinutes(-350);
+    private DateTime _lastShareCardPrewarmUtc = DateTime.UtcNow.AddMinutes(-230);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -53,7 +61,7 @@ public sealed class DynamicScraperWorker(
                     await TickSportAsync("NHL", stoppingToken);
                 }
 
-                await MaybeEnqueueUsageRollupAsync(stoppingToken);
+                await MaybeEnqueuePeriodicSystemJobsAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -108,6 +116,13 @@ public sealed class DynamicScraperWorker(
         await observability.UpdatePlannedWavesAsync(sport, waves, ct);
 
         if (!options.EnableAutoScheduler)
+            return;
+
+        var jobConfigs = scope.ServiceProvider.GetRequiredService<ScheduledJobConfigService>();
+        var waveConfigKey = string.Equals(sport, "NBA", StringComparison.OrdinalIgnoreCase)
+            ? ScheduledJobKeys.NbaDynamicWaves
+            : ScheduledJobKeys.NhlDynamicWaves;
+        if (!await jobConfigs.IsEnabledAsync(waveConfigKey, ct))
             return;
 
         if (await observability.IsAutoSchedulePausedAsync(sport, ct))
@@ -171,30 +186,87 @@ public sealed class DynamicScraperWorker(
         }
     }
 
-    private async Task MaybeEnqueueUsageRollupAsync(CancellationToken ct)
+    private async Task MaybeEnqueuePeriodicSystemJobsAsync(CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        if ((now - _lastUsageRollupUtc) < UsageRollupInterval)
-            return;
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var jobConfigs = scope.ServiceProvider.GetRequiredService<ScheduledJobConfigService>();
+        var jobService = scope.ServiceProvider.GetRequiredService<BackgroundJobService>();
 
-        _lastUsageRollupUtc = now;
+        if ((now - _lastUsageRollupUtc) >= UsageRollupInterval)
+        {
+            _lastUsageRollupUtc = now;
+            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.UsageRollup, ct))
+            {
+                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.UsageRollup, BackgroundJobLanes.Fast,
+                    "Usage Analytics Rollup", new UsageRollupJobPayload(RetentionDays: 30), ct);
+            }
+        }
+
+        if ((now - _lastSelfHealUtc) >= SelfHealInterval)
+        {
+            _lastSelfHealUtc = now;
+            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.SelfHealIntegrity, ct))
+            {
+                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.SelfHealIntegrity, BackgroundJobLanes.Fast,
+                    "Self-Healing Integrity Sweeper", new { }, ct);
+            }
+        }
+
+        if ((now - _lastHousekeepingUtc) >= HousekeepingInterval)
+        {
+            _lastHousekeepingUtc = now;
+            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.DbHousekeeping, ct))
+            {
+                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.DbHousekeeping, BackgroundJobLanes.Fast,
+                    "DB Housekeeping & Backups", new { }, ct);
+            }
+        }
+
+        if ((now - _lastAnalyticsPrecomputeUtc) >= AnalyticsPrecomputeInterval)
+        {
+            _lastAnalyticsPrecomputeUtc = now;
+            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.AnalyticsPrecompute, ct))
+            {
+                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.AnalyticsPrecompute, BackgroundJobLanes.Heavy,
+                    "Pre-Computed Analytics Rollup", new { }, ct);
+            }
+        }
+
+        if ((now - _lastShareCardPrewarmUtc) >= ShareCardPrewarmInterval)
+        {
+            _lastShareCardPrewarmUtc = now;
+            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.ShareCardPrewarm, ct))
+            {
+                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.ShareCardPrewarm, BackgroundJobLanes.Fast,
+                    "Share Card PNG Pre-Warming", new { }, ct);
+            }
+        }
+    }
+
+    private async Task TryEnqueuePeriodicAsync(
+        BackgroundJobService jobService,
+        string jobType,
+        string lane,
+        string label,
+        object payload,
+        CancellationToken ct)
+    {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var jobService = scope.ServiceProvider.GetRequiredService<BackgroundJobService>();
             await jobService.EnqueueAsync(
-                jobType: BackgroundJobTypes.UsageRollup,
-                lane: BackgroundJobLanes.Fast,
+                jobType: jobType,
+                lane: lane,
                 scope: BackgroundJobScopes.System,
-                label: "Usage Analytics Rollup",
-                payload: new UsageRollupJobPayload(RetentionDays: 30),
+                label: label,
+                payload: payload,
                 requestedBy: "Scheduler",
                 deduplicateExactQueued: true,
                 cancellationToken: ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Failed to enqueue usage analytics rollup (non-fatal).");
+            logger.LogWarning(ex, "Failed to enqueue periodic job {JobType} (non-fatal).", jobType);
         }
     }
 

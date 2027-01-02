@@ -50,6 +50,8 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<ScraperRunEntity> ScraperRuns => Set<ScraperRunEntity>();
     public DbSet<ScraperScheduleStateEntity> ScraperScheduleStates => Set<ScraperScheduleStateEntity>();
     public DbSet<BackgroundJobEntity> BackgroundJobs => Set<BackgroundJobEntity>();
+    public DbSet<ScheduledJobConfigEntity> ScheduledJobConfigs => Set<ScheduledJobConfigEntity>();
+    public DbSet<PrecomputedAnalyticsEntity> PrecomputedAnalytics => Set<PrecomputedAnalyticsEntity>();
 
     // First-Party Usage Analytics
     public DbSet<UsageEventEntity> UsageEvents => Set<UsageEventEntity>();

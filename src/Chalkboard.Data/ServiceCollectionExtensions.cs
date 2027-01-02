@@ -55,7 +55,16 @@ public static class ServiceCollectionExtensions
                 out var enableNhl) || enableNhl,
             WorkerRole = string.IsNullOrWhiteSpace(configuration[$"{IngestionOptions.SectionName}:WorkerRole"])
                 ? "All"
-                : configuration[$"{IngestionOptions.SectionName}:WorkerRole"]!.Trim()
+                : configuration[$"{IngestionOptions.SectionName}:WorkerRole"]!.Trim(),
+            WebInternalUrl = string.IsNullOrWhiteSpace(configuration[$"{IngestionOptions.SectionName}:WebInternalUrl"])
+                ? null
+                : configuration[$"{IngestionOptions.SectionName}:WebInternalUrl"]!.Trim(),
+            BackupDir = string.IsNullOrWhiteSpace(configuration[$"{IngestionOptions.SectionName}:BackupDir"])
+                ? null
+                : configuration[$"{IngestionOptions.SectionName}:BackupDir"]!.Trim(),
+            ShareCardCacheDir = string.IsNullOrWhiteSpace(configuration[$"{IngestionOptions.SectionName}:ShareCardCacheDir"])
+                ? null
+                : configuration[$"{IngestionOptions.SectionName}:ShareCardCacheDir"]!.Trim()
         };
 
         var adminUsername = configuration[$"{AuthOptions.SectionName}:AdminUsername"];
@@ -82,6 +91,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<FeatureFlagService>();
         services.AddScoped<ScraperObservabilityService>();
         services.AddScoped<BackgroundJobService>();
+        services.AddScoped<ScheduledJobConfigService>();
+        services.AddScoped<SelfHealIntegrityService>();
+        services.AddScoped<DbHousekeepingService>();
+        services.AddScoped<AnalyticsPrecomputeService>();
+        services.AddScoped<ShareCardPrewarmService>();
         services.AddScoped<AdminDiagnosticsService>();
         services.AddSingleton<UsageEventQueue>();
         services.AddScoped<UsageAnalyticsService>();
@@ -168,6 +182,9 @@ public static class ServiceCollectionExtensions
 
         var featureFlags = scope.ServiceProvider.GetRequiredService<FeatureFlagService>();
         await featureFlags.EnsureSeededAndWarmCacheAsync(cancellationToken);
+
+        var scheduledJobs = scope.ServiceProvider.GetRequiredService<ScheduledJobConfigService>();
+        await scheduledJobs.EnsureSeededAsync(cancellationToken);
 
         if (isWorker)
         {

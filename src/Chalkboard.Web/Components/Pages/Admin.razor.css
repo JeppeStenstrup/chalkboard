@@ -1215,3 +1215,8 @@
     font-size: 0.79rem;
     color: var(--ec-text, #0f172a);
 }
+
+.cb-admin-shell ::deep .cb-job-row.is-disabled-job {
+    opacity: 0.68;
+    border-style: dashed;
+}

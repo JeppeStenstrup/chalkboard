@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Chalkboard.Core.Common;
 using Chalkboard.Core.Nba;
+using Chalkboard.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Chalkboard.Data.Nba;
@@ -9,6 +11,8 @@ public sealed partial class PbpAnalyticsService(
     IDbContextFactory<ChalkboardDbContext> dbFactory,
     PbpAnalyticsCache cache)
 {
+    private static readonly JsonSerializerOptions SnapshotJsonOpts = new(JsonSerializerDefaults.Web);
+
     [GeneratedRegex(@"\(([^()]+?)(?:\s+\d+\s+AST|\s+assists)\)", RegexOptions.IgnoreCase)]
     private static partial Regex AssistRegex();
     public async Task<Result<LeagueSpatialSummaryDto>> GetLeagueSpatialSummaryAsync(
@@ -30,6 +34,14 @@ public sealed partial class PbpAnalyticsService(
         if (cache.TryGetSpatial(season, pbpCount, out var cached) && cached is not null)
         {
             return Result.Success(cached);
+        }
+
+        var spatialKey = $"nba:spatial:{season}";
+        var precomputed = await TryReadPrecomputedAsync<LeagueSpatialSummaryDto>(dbContext, spatialKey, pbpCount, cancellationToken);
+        if (precomputed is not null)
+        {
+            cache.SetSpatial(season, pbpCount, precomputed);
+            return Result.Success(precomputed);
         }
 
         var rawShots = await dbContext.PlayByPlayEvents
@@ -86,6 +98,7 @@ public sealed partial class PbpAnalyticsService(
 
         var summary = PbpSpatialEngine.BuildLeagueSummary(season, inputs);
         cache.SetSpatial(season, pbpCount, summary);
+        await SavePrecomputedSafeAsync(dbContext, spatialKey, "spatial", season, pbpCount, summary, cancellationToken);
         return Result.Success(summary);
     }
 
@@ -108,6 +121,15 @@ public sealed partial class PbpAnalyticsService(
         if (cache.TryGetQuarterDna(season, pbpCount, out var cached) && cached is not null)
         {
             return Result.Success(cached);
+        }
+
+        var quarterKey = $"nba:quarter-dna:{season}";
+        var precomputed = await TryReadPrecomputedAsync<Dictionary<string, TeamQuarterDnaDto>>(dbContext, quarterKey, pbpCount, cancellationToken);
+        if (precomputed is not null)
+        {
+            var dict = new Dictionary<string, TeamQuarterDnaDto>(precomputed, StringComparer.OrdinalIgnoreCase);
+            cache.SetQuarterDna(season, pbpCount, dict);
+            return Result.Success<IReadOnlyDictionary<string, TeamQuarterDnaDto>>(dict);
         }
 
         var games = await dbContext.Games
@@ -163,6 +185,7 @@ public sealed partial class PbpAnalyticsService(
 
         var dna = QuarterDnaEngine.BuildLeagueQuarterDna(periodInputs, finalScores);
         cache.SetQuarterDna(season, pbpCount, dna);
+        await SavePrecomputedSafeAsync(dbContext, quarterKey, "quarter-dna", season, pbpCount, dna, cancellationToken);
         return Result.Success(dna);
     }
 
@@ -185,6 +208,15 @@ public sealed partial class PbpAnalyticsService(
         if (cache.TryGetSeasonAssistWebs(season, pbpCount, out var cached) && cached is not null)
         {
             return Result.Success(cached);
+        }
+
+        var assistKey = $"nba:assist-webs:{season}";
+        var precomputed = await TryReadPrecomputedAsync<Dictionary<string, AssistWebDto>>(dbContext, assistKey, pbpCount, cancellationToken);
+        if (precomputed is not null)
+        {
+            var dict = new Dictionary<string, AssistWebDto>(precomputed, StringComparer.OrdinalIgnoreCase);
+            cache.SetSeasonAssistWebs(season, pbpCount, dict);
+            return Result.Success<IReadOnlyDictionary<string, AssistWebDto>>(dict);
         }
 
         var madeShots = await dbContext.PlayByPlayEvents
@@ -381,7 +413,71 @@ public sealed partial class PbpAnalyticsService(
         }
 
         cache.SetSeasonAssistWebs(season, pbpCount, result);
+        await SavePrecomputedSafeAsync(dbContext, assistKey, "assist-webs", season, pbpCount, result, cancellationToken);
         return Result.Success<IReadOnlyDictionary<string, AssistWebDto>>(result);
+    }
+
+    private static async Task<T?> TryReadPrecomputedAsync<T>(
+        ChalkboardDbContext dbContext,
+        string cacheKey,
+        int expectedSourceCount,
+        CancellationToken ct) where T : class
+    {
+        try
+        {
+            var row = await dbContext.PrecomputedAnalytics
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.CacheKey == cacheKey && x.SourceCount == expectedSourceCount, ct);
+            if (row is null || string.IsNullOrWhiteSpace(row.PayloadJson))
+                return null;
+            return JsonSerializer.Deserialize<T>(row.PayloadJson, SnapshotJsonOpts);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static async Task SavePrecomputedSafeAsync<T>(
+        ChalkboardDbContext dbContext,
+        string cacheKey,
+        string category,
+        string season,
+        int sourceCount,
+        T payload,
+        CancellationToken ct)
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(payload, SnapshotJsonOpts);
+            var existing = await dbContext.PrecomputedAnalytics.FirstOrDefaultAsync(x => x.CacheKey == cacheKey, ct);
+            if (existing is null)
+            {
+                dbContext.PrecomputedAnalytics.Add(new PrecomputedAnalyticsEntity
+                {
+                    CacheKey = cacheKey,
+                    Category = category,
+                    Season = season,
+                    SourceCount = sourceCount,
+                    PayloadJson = json,
+                    ComputedUtc = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                existing.Category = category;
+                existing.Season = season;
+                existing.SourceCount = sourceCount;
+                existing.PayloadJson = json;
+                existing.ComputedUtc = DateTime.UtcNow;
+            }
+
+            await dbContext.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            // Best-effort snapshot persistence; in-memory cache already holds the result.
+        }
     }
 
     public async Task<AssistWebDto> EnrichAssistWebWithPassingStatsAsync(

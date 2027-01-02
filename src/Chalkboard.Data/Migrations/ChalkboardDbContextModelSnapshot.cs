@@ -16,7 +16,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270102145434_AddBackgroundJobsQueue";
+    public override string LastMigrationId => "20270102151548_AddM29ScheduledJobsAndPrecomputedAnalytics";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2584,6 +2584,39 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("PossessionTags");
             });
 
+        modelBuilder.Entity("Chalkboard.Data.Entities.PrecomputedAnalyticsEntity", b =>
+            {
+                b.Property<string>("CacheKey")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<DateTime>("ComputedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("PayloadJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Season")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<int>("SourceCount")
+                    .HasColumnType("integer");
+
+                b.HasKey("CacheKey");
+
+                b.HasIndex("Category", "Season");
+
+                b.ToTable("PrecomputedAnalytics");
+            });
+
         modelBuilder.Entity("Chalkboard.Data.Entities.QuizAttemptEntity", b =>
             {
                 var id = b.Property<long>("Id")
@@ -2692,6 +2725,27 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Season", "GameStatus", "GameDate");
 
                 b.ToTable("ScheduledGames");
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.ScheduledJobConfigEntity", b =>
+            {
+                b.Property<string>("Key")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<bool>("IsEnabled")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTime>("UpdatedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Key");
+
+                b.ToTable("ScheduledJobConfigs");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.ScraperRunEntity", b =>

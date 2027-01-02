@@ -7,6 +7,10 @@ public static class BackgroundJobTypes
     public const string SyncSnapshots = "SyncSnapshots";
     public const string UsageRollup = "UsageRollup";
     public const string RefreshDiagnostics = "RefreshDiagnostics";
+    public const string SelfHealIntegrity = "SelfHealIntegrity";
+    public const string DbHousekeeping = "DbHousekeeping";
+    public const string AnalyticsPrecompute = "AnalyticsPrecompute";
+    public const string ShareCardPrewarm = "ShareCardPrewarm";
 }
 
 public static class BackgroundJobLanes

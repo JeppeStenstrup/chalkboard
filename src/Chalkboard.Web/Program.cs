@@ -158,6 +158,14 @@ app.MapGet("/api/admin/jobs", async (HttpContext ctx, IngestionOptions opts, IMe
     if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();
     return await mediator.Send(new GetAdminOperationsSnapshotQuery(), ct).ToHttpResultAsync();
 });
+app.MapPost("/api/admin/jobs/run/{key}", async (string key, HttpContext ctx, IngestionOptions opts, IMediator mediator, CancellationToken ct) =>
+{
+    if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();
+    var res = await mediator.Send(new RunScheduledJobNowCommand(key, RequestedBy: "Api"), ct);
+    return res.TryGetValue(out var job)
+        ? Results.Accepted($"/api/admin/jobs?id={job.Id}", job)
+        : res.ToHttpResult();
+});
 app.MapGet("/api/admin/status", async (HttpContext ctx, IngestionOptions opts, IMediator mediator, CancellationToken ct) =>
 {
     if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();

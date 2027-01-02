@@ -13,4 +13,7 @@ public sealed class IngestionOptions
     public bool EnableAutoScheduler { get; set; } = true;
     public bool EnableNhl { get; set; } = true;
     public string WorkerRole { get; set; } = "All";
+    public string? WebInternalUrl { get; set; }
+    public string? BackupDir { get; set; }
+    public string? ShareCardCacheDir { get; set; }
 }
