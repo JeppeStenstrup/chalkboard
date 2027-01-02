@@ -1,7 +1,7 @@
 @page "/admin"
 @page "/admin/{TabSlug}"
+@implements IAsyncDisposable
 @using Chalkboard.Application.Features.Admin
-@using Chalkboard.Application.Features.Ingestion
 @using Chalkboard.Core.Admin
 @using Chalkboard.Core.Auth
 @using Chalkboard.Core.Common
@@ -14,137 +14,191 @@
 @inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
 @inject AdminAlertState AdminAlertState
+@inject CbToastService Toast
 @inject NavigationManager Navigation
 
 <PageTitle>@AppIdentity.FormatPageTitle("Admin & Sync")</PageTitle>
 
 <div class="cb-admin-shell">
-    <CbPageHeader Title="Admin &amp; Sync"
-                  Subtitle="Control page visibility, verify PostgreSQL data integrity, inspect upstream sourcing and ingestion, and manage background jobs.">
-        <Badges>
-            @if (_dashboard?.BuildInfo is { } build)
-            {
-                <CbBadge Variant="CbVariant.Primary">@($"{build.DisplayVersion} · {build.ShortCommitSha}")</CbBadge>
-            }
-            <CbBadge Variant="@(_dashboard?.NbaProxyConfigured == true ? CbVariant.Success : CbVariant.Warning)">
-                NBA Proxy: @(_dashboard?.NbaProxyConfigured == true ? "Configured" : "Direct")
-            </CbBadge>
-            <CbBadge Variant="@(_dashboard?.AutoSchedulerEnabled == true ? CbVariant.Info : CbVariant.Neutral)">
-                Worker: @(_dashboard?.AutoSchedulerEnabled == true ? "Enabled" : "Disabled")
-            </CbBadge>
-        </Badges>
-        <Actions>
-            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@(_isLoading || _isBusy)" OnClick="@(() => LoadAsync(clearMessages: true, forceRefreshDiagnostics: true))">
-                @(_isLoading ? "Refreshing..." : "Refresh")
-            </CbButton>
-        </Actions>
-    </CbPageHeader>
-
-    @if (_activeOperation is not null)
+    @switch (_state)
     {
-        <CbCallout Variant="CbVariant.Info" Title="@_activeOperation">
-            <span>Operation in progress. Live logs stay visible while you switch tabs...</span>
-            @if (_liveLogs.Count > 0)
-            {
-                <pre class="cb-admin-log">@string.Join("\n", _liveLogs)</pre>
-            }
-        </CbCallout>
-    }
+        case AdminPageState.Loading:
+            <CbPageHeader Title="Admin &amp; Sync"
+                          Subtitle="Control page visibility, verify PostgreSQL data integrity, inspect upstream sourcing and ingestion, and manage background jobs." />
+            <div class="cb-admin-loading">Loading observability status...</div>
+            break;
 
-    @if (_errorMessage is not null)
-    {
-        <CbCallout Variant="CbVariant.Danger" Title="Admin error">
-            @_errorMessage
-        </CbCallout>
-    }
-    else if (_statusMessage is not null)
-    {
-        <CbCallout Variant="CbVariant.Success" Title="Action complete">
-            @_statusMessage
-        </CbCallout>
-    }
+        case AdminPageState.LoadFailed failed:
+            <CbPageHeader Title="Admin &amp; Sync"
+                          Subtitle="Control page visibility, verify PostgreSQL data integrity, inspect upstream sourcing and ingestion, and manage background jobs.">
+                <Actions>
+                    <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@(() => LoadAsync(forceRefreshDiagnostics: false))">
+                        Retry
+                    </CbButton>
+                </Actions>
+            </CbPageHeader>
+            <div class="cb-admin-section">
+                <CbCallout Variant="CbVariant.Danger" Title="Failed to load admin console">
+                    @failed.Error
+                </CbCallout>
+            </div>
+            break;
 
-    <div class="cb-admin-tabs-wrap">
-        <CbTabBar Items="@BuildTabItems()"
-                  ActiveKey="@_activeTab"
-                  ActiveKeyChanged="OnTabChanged"
-                  AriaLabel="Admin control center sections" />
-    </div>
+        case AdminPageState.Ready ready:
+            var dash = ready.Data.Dashboard;
+            var ops = ready.Operations;
+            var primaryActive = ops.ActiveJobs.FirstOrDefault();
 
-    @if (_dashboard is null)
-    {
-        <div class="cb-admin-loading">Loading observability status...</div>
-    }
-    else
-    {
-        <div role="tabpanel">
-            @switch (_activeTab)
-            {
-                case TabPages:
-                    <AdminPageSettingsTab FeatureGroups="@_featureGroups"
-                                          IsBusy="@_isBusy"
-                                          FormatLocal="@FormatLocal"
-                                          OnToggleFlag="HandleToggleFlagAsync"
-                                          OnEnableAllFeatures="EnableAllFeaturesAsync" />
-                    break;
+            <CbPageHeader Title="Admin &amp; Sync"
+                          Subtitle="Control page visibility, verify PostgreSQL data integrity, inspect upstream sourcing and ingestion, and manage background jobs.">
+                <Badges>
+                    @if (dash?.BuildInfo is { } build)
+                    {
+                        <CbBadge Variant="CbVariant.Primary">@($"{build.DisplayVersion} · {build.ShortCommitSha}")</CbBadge>
+                    }
+                    <CbBadge Variant="@(dash?.NbaProxyConfigured == true ? CbVariant.Success : CbVariant.Warning)">
+                        NBA Proxy: @(dash?.NbaProxyConfigured == true ? "Configured" : "Direct")
+                    </CbBadge>
+                    <CbBadge Variant="@(dash?.AutoSchedulerEnabled == true ? CbVariant.Info : CbVariant.Neutral)">
+                        Worker: @(dash?.AutoSchedulerEnabled == true ? "Enabled" : "Disabled")
+                    </CbBadge>
+                </Badges>
+                <Actions>
+                    @if (primaryActive is not null)
+                    {
+                        var pct = primaryActive.ProgressPercent;
+                        var extraCount = ops.ActiveJobs.Count - 1;
+                        <button type="button"
+                                class="cb-activity-pill is-active"
+                                title="Open live background activity drawer"
+                                @onclick="@(() => OpenActivityDrawer(primaryActive.Id))">
+                            <span class="cb-live-dot" aria-hidden="true"></span>
+                            <span class="cb-activity-pill-text">
+                                <strong>@primaryActive.Label</strong>
+                                <span class="cb-activity-pill-phase">
+                                    @(string.Equals(primaryActive.Status, BackgroundJobStatuses.Running, StringComparison.OrdinalIgnoreCase)
+                                        ? (pct.HasValue ? $"{primaryActive.Phase} {pct.Value}%" : (primaryActive.Phase ?? "Running"))
+                                        : $"Queued #{primaryActive.QueuePosition}")
+                                </span>
+                            </span>
+                            @if (extraCount > 0)
+                            {
+                                <span class="cb-activity-pill-more">+@extraCount</span>
+                            }
+                            @if (pct.HasValue)
+                            {
+                                <span class="cb-activity-pill-bar" style="width: @(pct.Value)%"></span>
+                            }
+                        </button>
+                    }
+                    else
+                    {
+                        var recentFail = ops.RecentFinishedJobs.FirstOrDefault(j =>
+                            string.Equals(j.Status, BackgroundJobStatuses.Failed, StringComparison.OrdinalIgnoreCase)
+                            && j.FinishedUtc.HasValue
+                            && (DateTime.UtcNow - DateTime.SpecifyKind(j.FinishedUtc.Value, DateTimeKind.Utc)) <= TimeSpan.FromMinutes(30));
 
-                case TabIntegrity:
-                    <AdminDataIntegrityTab Integrity="@_integrity"
-                                           IsLoading="@_isLoading"
-                                           IsBusy="@_isBusy"
+                        <button type="button"
+                                class="cb-activity-pill @(recentFail is not null ? "is-warn" : "is-idle")"
+                                title="View recent background worker activity"
+                                @onclick="@(() => OpenActivityDrawer(recentFail?.Id))">
+                            <CbStatusDot Variant="@(recentFail is not null ? CbVariant.Danger : CbVariant.Success)" />
+                            <span>@(recentFail is not null ? "Recent Failure" : "Activity")</span>
+                        </button>
+                    }
+
+                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@ready.IsRefreshing" OnClick="@(() => LoadAsync(forceRefreshDiagnostics: true))">
+                        @(ready.IsRefreshing ? "Refreshing..." : "Refresh")
+                    </CbButton>
+                </Actions>
+            </CbPageHeader>
+
+            <div class="cb-admin-tabs-wrap">
+                <CbTabBar Items="@BuildTabItems(ready.Data.Alerts)"
+                          ActiveKey="@_activeTab"
+                          ActiveKeyChanged="OnTabChanged"
+                          AriaLabel="Admin control center sections" />
+            </div>
+
+            <div role="tabpanel">
+                @switch (_activeTab)
+                {
+                    case TabPages:
+                        <AdminPageSettingsTab FeatureGroups="@ready.Data.FeatureGroups"
+                                              IsBusy="@_isMutatingSettings"
+                                              FormatLocal="@FormatLocal"
+                                              OnToggleFlag="HandleToggleFlagAsync"
+                                              OnEnableAllFeatures="EnableAllFeaturesAsync" />
+                        break;
+
+                    case TabIntegrity:
+                        <AdminDataIntegrityTab Integrity="@ready.Data.Integrity"
+                                               Operations="@ops"
+                                               IsLoading="@ready.IsRefreshing"
+                                               FormatLocal="@FormatLocal"
+                                               OnRefresh="@(() => LoadAsync(forceRefreshDiagnostics: true))"
+                                               OnClearStuckRuns="@(() => HandleClearStuckRunsAsync(null))"
+                                               OnSyncSnapshots="HandleSyncSnapshotsAsync"
+                                               OnTriggerNba="HandleTriggerNbaAsync"
+                                               OnTriggerNhl="HandleTriggerNhlAsync"
+                                               OnIngestFromDisk="HandleIngestFromDiskAsync"
+                                               OnInspectJob="OpenActivityDrawer" />
+                        break;
+
+                    case TabIngestion:
+                        <AdminIngestionTab Ingestion="@ready.Data.Ingestion"
+                                           Operations="@ops"
                                            FormatLocal="@FormatLocal"
-                                           OnRefresh="@(() => LoadAsync(clearMessages: false, forceRefreshDiagnostics: true))"
-                                           OnClearStuckRuns="@(() => HandleClearStuckRunsAsync(null))"
-                                           OnSyncSnapshots="HandleSyncSnapshotsAsync"
-                                           OnTriggerNba="HandleTriggerNbaAsync"
-                                           OnTriggerNhl="HandleTriggerNhlAsync"
-                                           OnIngestFromDisk="HandleIngestFromDiskAsync" />
-                    break;
+                                           OnIngestFromDisk="HandleIngestFromDiskAsync"
+                                           OnInspectJob="OpenActivityDrawer" />
+                        break;
 
-                case TabIngestion:
-                    <AdminIngestionTab Ingestion="@_ingestion"
-                                       IsBusy="@_isBusy"
-                                       FormatLocal="@FormatLocal"
-                                       OnIngestFromDisk="HandleIngestFromDiskAsync" />
-                    break;
-
-                case TabJobs:
-                    <AdminJobsTab Dashboard="@_dashboard"
-                                  Usage="@_usage"
-                                  IsBusy="@_isBusy"
-                                  FormatLocal="@FormatLocal"
-                                  OnTriggerNba="HandleTriggerNbaAsync"
-                                  OnTriggerNhl="HandleTriggerNhlAsync"
-                                  OnTogglePause="HandleTogglePauseAsync"
-                                  OnTriggerUsageRollup="TriggerUsageRollupAsync"
-                                  OnSyncSnapshots="HandleSyncSnapshotsAsync"
-                                  OnClearStuckRuns="HandleClearStuckRunsAsync"
-                                  OnClearPipelineError="HandleClearPipelineErrorAsync" />
-                    break;
-
-                case TabUsers:
-                    <AdminUsersTab Users="@_users"
-                                   CurrentUserId="@_currentUserId"
-                                   IsBusy="@_isBusy"
-                                   FormatLocal="@FormatLocal"
-                                   OnChangeUserRole="HandleChangeUserRoleAsync" />
-                    break;
-
-                default:
-                    <AdminOverviewTab Dashboard="@_dashboard"
-                                      Usage="@_usage"
-                                      Integrity="@_integrity"
-                                      Ingestion="@_ingestion"
-                                      Alerts="@_alerts"
-                                      FeatureGroups="@_featureGroups"
-                                      UsageWindowDays="@_usageWindowDays"
-                                      IsLoadingUsage="@_isLoadingUsage"
+                    case TabJobs:
+                        <AdminJobsTab Dashboard="@dash"
+                                      Usage="@ready.Data.Usage"
+                                      Operations="@ops"
                                       FormatLocal="@FormatLocal"
-                                      OnChangeUsageWindow="ChangeUsageWindowAsync"
-                                      OnNavigateTab="OnTabChanged" />
-                    break;
-            }
-        </div>
+                                      OnTriggerNba="HandleTriggerNbaAsync"
+                                      OnTriggerNhl="HandleTriggerNhlAsync"
+                                      OnTogglePause="HandleTogglePauseAsync"
+                                      OnTriggerUsageRollup="TriggerUsageRollupAsync"
+                                      OnSyncSnapshots="HandleSyncSnapshotsAsync"
+                                      OnClearStuckRuns="HandleClearStuckRunsAsync"
+                                      OnClearPipelineError="HandleClearPipelineErrorAsync"
+                                      OnInspectJob="OpenActivityDrawer" />
+                        break;
+
+                    case TabUsers:
+                        <AdminUsersTab Users="@ready.Data.Users"
+                                       CurrentUserId="@_currentUserId"
+                                       IsBusy="@_isMutatingSettings"
+                                       FormatLocal="@FormatLocal"
+                                       OnChangeUserRole="HandleChangeUserRoleAsync" />
+                        break;
+
+                    default:
+                        <AdminOverviewTab Dashboard="@dash"
+                                          Usage="@ready.Data.Usage"
+                                          Integrity="@ready.Data.Integrity"
+                                          Ingestion="@ready.Data.Ingestion"
+                                          Alerts="@ready.Data.Alerts"
+                                          FeatureGroups="@ready.Data.FeatureGroups"
+                                          UsageWindowDays="@_usageWindowDays"
+                                          IsLoadingUsage="@_isLoadingUsage"
+                                          FormatLocal="@FormatLocal"
+                                          OnChangeUsageWindow="ChangeUsageWindowAsync"
+                                          OnNavigateTab="OnTabChanged" />
+                        break;
+                }
+            </div>
+
+            <AdminActivityDrawer Open="@_isActivityDrawerOpen"
+                                 OpenChanged="OnActivityDrawerOpenChanged"
+                                 Operations="@ops"
+                                 InspectedJobId="@ready.InspectedJobId"
+                                 FormatLocal="@FormatLocal"
+                                 OnCancelJob="HandleCancelJobAsync" />
+            break;
     }
 </div>
 
@@ -172,28 +226,23 @@
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
     private string _activeTab = TabOverview;
-    private AdminObservabilityDashboardDto? _dashboard;
-    private UsageDashboardDto? _usage;
-    private AdminDataIntegrityDto? _integrity;
-    private AdminIngestionOverviewDto? _ingestion;
-    private AdminAlertSummaryDto? _alerts;
+    private AdminPageState _state = new AdminPageState.Loading();
     private int _usageWindowDays = 30;
     private bool _isLoadingUsage;
-    private IReadOnlyList<UserAccountDto> _users = [];
-    private IReadOnlyList<FeatureGroupAdminDto> _featureGroups = [];
+    private bool _isMutatingSettings;
+    private bool _isActivityDrawerOpen;
     private int? _currentUserId;
     private string? _currentUsername;
-    private bool _isLoading;
-    private bool _isBusy;
-    private string? _activeOperation;
-    private readonly List<string> _liveLogs = [];
-    private string? _statusMessage;
-    private string? _errorMessage;
+
+    private readonly HashSet<long> _trackedActiveJobIds = [];
+    private CancellationTokenSource? _pollCts;
+    private Task? _pollTask;
+    private bool _disposed;
 
     protected override async Task OnInitializedAsync()
     {
         SyncTabFromRoute();
-        await LoadAsync(clearMessages: true, forceRefreshDiagnostics: false);
+        await LoadAsync(forceRefreshDiagnostics: false);
     }
 
     protected override void OnParametersSet()
@@ -213,25 +262,25 @@
         _activeTab = ValidTabs.Contains(normalized) ? normalized : TabOverview;
     }
 
-    private IReadOnlyList<CbTabItem> BuildTabItems() =>
+    private static IReadOnlyList<CbTabItem> BuildTabItems(AdminAlertSummaryDto? alerts) =>
     [
         new CbTabItem(TabOverview, "Overview"),
         new CbTabItem(TabPages, "Page Settings"),
         new CbTabItem(
             TabIntegrity,
             "Data Integrity",
-            _alerts is { IntegrityIssueCount: > 0 } ? $"{_alerts.IntegrityIssueCount}" : null,
-            MapAlertVariant(_alerts?.IntegritySeverity)),
+            alerts is { IntegrityIssueCount: > 0 } ? $"{alerts.IntegrityIssueCount}" : null,
+            MapAlertVariant(alerts?.IntegritySeverity)),
         new CbTabItem(
             TabIngestion,
             "Sourcing & Ingestion",
-            _alerts is { SourcingIssueCount: > 0 } ? $"{_alerts.SourcingIssueCount}" : null,
-            MapAlertVariant(_alerts?.SourcingSeverity)),
+            alerts is { SourcingIssueCount: > 0 } ? $"{alerts.SourcingIssueCount}" : null,
+            MapAlertVariant(alerts?.SourcingSeverity)),
         new CbTabItem(
             TabJobs,
             "Jobs",
-            _alerts is { JobsIssueCount: > 0 } ? $"{_alerts.JobsIssueCount}" : null,
-            MapAlertVariant(_alerts?.JobsSeverity)),
+            alerts is { JobsIssueCount: > 0 } ? $"{alerts.JobsIssueCount}" : null,
+            MapAlertVariant(alerts?.JobsSeverity)),
         new CbTabItem(TabUsers, "User Management")
     ];
 
@@ -253,12 +302,29 @@
         }
     }
 
-    private async Task LoadAsync(bool clearMessages = true, bool forceRefreshDiagnostics = false)
+    private void OpenActivityDrawer(long? jobId)
     {
-        _isLoading = true;
-        if (clearMessages)
+        if (_state is AdminPageState.Ready ready)
         {
-            _errorMessage = null;
+            _state = ready with { InspectedJobId = jobId };
+        }
+        _isActivityDrawerOpen = true;
+    }
+
+    private void OnActivityDrawerOpenChanged(bool open)
+    {
+        _isActivityDrawerOpen = open;
+        if (!open && _state is AdminPageState.Ready ready && ready.InspectedJobId.HasValue)
+        {
+            _state = ready with { InspectedJobId = null };
+        }
+    }
+
+    private async Task LoadAsync(bool forceRefreshDiagnostics = false, bool silent = false)
+    {
+        if (!silent && _state is AdminPageState.Ready existingReady)
+        {
+            _state = existingReady with { IsRefreshing = true };
         }
 
         if (AuthStateTask is not null)
@@ -273,34 +339,54 @@
             await Mediator.Send(new RefreshAdminDiagnosticsCommand())
                 .HandleAsync(
                     onSuccess: () => { },
-                    onFailure: err => _errorMessage ??= err.Description);
+                    onFailure: err => Toast.ShowError(err.Description));
         }
+
+        var inspectedId = _state is AdminPageState.Ready r ? r.InspectedJobId : null;
 
         await Mediator.Send(new GetAdminDashboardPageQuery(_usageWindowDays))
             .HandleAsync(
                 onSuccess: vm =>
                 {
-                    _dashboard = vm.Dashboard;
-                    _usage = vm.Usage;
-                    _integrity = vm.Integrity;
-                    _ingestion = vm.Ingestion;
-                    _alerts = vm.Alerts;
-                    _users = vm.Users;
-                    _featureGroups = vm.FeatureGroups;
                     AdminAlertState.Update(vm.Alerts);
-                },
-                onFailure: err => _errorMessage = err.Description);
+                    _state = new AdminPageState.Ready(
+                        Data: vm,
+                        Operations: vm.Operations,
+                        IsRefreshing: false,
+                        InspectedJobId: inspectedId);
 
-        _isLoading = false;
+                    SyncPollingWithOperations(vm.Operations);
+                },
+                onFailure: err =>
+                {
+                    if (_state is AdminPageState.Ready prev)
+                    {
+                        _state = prev with { IsRefreshing = false };
+                        Toast.ShowError(err.Description);
+                    }
+                    else
+                    {
+                        _state = new AdminPageState.LoadFailed(err.Description);
+                    }
+                });
     }
 
     private async Task LoadUsageAsync()
     {
+        if (_state is not AdminPageState.Ready ready)
+            return;
+
         _isLoadingUsage = true;
         await Mediator.Send(new GetAdminUsageAnalyticsQuery(_usageWindowDays))
             .HandleAsync(
-                onSuccess: dto => _usage = dto,
-                onFailure: err => _errorMessage ??= err.Description);
+                onSuccess: dto =>
+                {
+                    if (_state is AdminPageState.Ready current)
+                    {
+                        _state = current with { Data = current.Data with { Usage = dto } };
+                    }
+                },
+                onFailure: err => Toast.ShowError(err.Description));
         _isLoadingUsage = false;
     }
 
@@ -312,185 +398,258 @@
         await LoadUsageAsync();
     }
 
+    private string ActorName => string.IsNullOrWhiteSpace(_currentUsername) ? "Admin" : _currentUsername!;
+
+    private async Task RefreshOperationsNowAsync()
+    {
+        await Mediator.Send(new GetAdminOperationsSnapshotQuery())
+            .HandleAsync(
+                onSuccess: ops =>
+                {
+                    if (_state is AdminPageState.Ready ready)
+                    {
+                        _state = ready with { Operations = ops };
+                    }
+                    SyncPollingWithOperations(ops);
+                },
+                onFailure: _ => { });
+    }
+
+    private void SyncPollingWithOperations(AdminOperationsSnapshotDto ops)
+    {
+        var currentActiveIds = ops.ActiveJobs.Select(j => j.Id).ToHashSet();
+
+        var newlyFinished = _trackedActiveJobIds.Except(currentActiveIds).ToList();
+        var shouldReloadDashboard = false;
+
+        foreach (var finishedId in newlyFinished)
+        {
+            _trackedActiveJobIds.Remove(finishedId);
+            var finished = ops.RecentFinishedJobs.FirstOrDefault(j => j.Id == finishedId);
+            if (finished is not null)
+            {
+                shouldReloadDashboard = true;
+                switch (finished.Status)
+                {
+                    case BackgroundJobStatuses.Succeeded:
+                        Toast.ShowSuccess($"{finished.Label} finished{(string.IsNullOrWhiteSpace(finished.ResultSummary) ? "." : $": {finished.ResultSummary}")}");
+                        break;
+                    case BackgroundJobStatuses.Failed:
+                        Toast.ShowError($"{finished.Label} failed: {finished.ErrorMessage ?? "Check Activity drawer."}");
+                        break;
+                    case BackgroundJobStatuses.Cancelled:
+                        Toast.ShowWarning($"{finished.Label} cancelled.");
+                        break;
+                }
+            }
+        }
+
+        foreach (var id in currentActiveIds)
+            _trackedActiveJobIds.Add(id);
+
+        if (ops.HasActiveWork)
+        {
+            EnsurePollingStarted();
+        }
+        else
+        {
+            StopPolling();
+        }
+
+        if (shouldReloadDashboard)
+        {
+            _ = InvokeAsync(() => LoadAsync(forceRefreshDiagnostics: false, silent: true));
+        }
+    }
+
+    private void EnsurePollingStarted()
+    {
+        if (_disposed || _pollTask is { IsCompleted: false })
+            return;
+
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        _pollCts = new CancellationTokenSource();
+        var ct = _pollCts.Token;
+
+        _pollTask = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(ct))
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        if (_disposed) return;
+                        await RefreshOperationsNowAsync();
+                        StateHasChanged();
+                    });
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Stopped cleanly when idle or disposed.
+            }
+        }, ct);
+    }
+
+    private void StopPolling()
+    {
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        _pollCts = null;
+        _pollTask = null;
+    }
+
     private async Task TriggerUsageRollupAsync()
     {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
-        await Mediator.Send(new RunUsageRollupCommand(30))
+        await Mediator.Send(new EnqueueUsageRollupJobCommand(30, ActorName))
             .HandleAsync(
-                onSuccess: res => _statusMessage = $"Usage rollup complete: {res.DaysRolledUp} day(s) rolled up, {res.RawEventsPruned:N0} old raw event(s) pruned.",
-                onFailure: err => _errorMessage = err.Description);
-        _isBusy = false;
-        await LoadAsync(clearMessages: false);
+                onSuccess: job =>
+                {
+                    Toast.ShowInfo($"Queued {job.Label} (#{job.Id}).");
+                    _ = RefreshOperationsNowAsync();
+                },
+                onFailure: err => Toast.ShowError(err.Description));
     }
 
     private async Task HandleSyncSnapshotsAsync(SportKind sport)
     {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
-        await Mediator.Send(new SyncPredictionSnapshotsCommand(sport))
+        await Mediator.Send(new EnqueueSnapshotSyncJobCommand(sport, ActorName))
             .HandleAsync(
-                onSuccess: count => _statusMessage = $"{sport.DisplayName()} prediction snapshot sync complete: {count:N0} game(s) synchronized.",
-                onFailure: err => _errorMessage = err.Description);
-        _isBusy = false;
-        await LoadAsync(clearMessages: false);
+                onSuccess: job =>
+                {
+                    Toast.ShowInfo($"Queued {job.Label} (#{job.Id}).");
+                    _ = RefreshOperationsNowAsync();
+                },
+                onFailure: err => Toast.ShowError(err.Description));
     }
 
     private async Task HandleIngestFromDiskAsync((SportKind Sport, bool Force) args)
     {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
-        _activeOperation = $"Ingesting {args.Sport.DisplayName()} files from disk ({(args.Force ? "force" : "incremental")})...";
-        _liveLogs.Clear();
-
-        await Mediator.Send(new IngestSportDataCommand(args.Sport, Force: args.Force))
+        await Mediator.Send(new EnqueueIngestJobCommand(args.Sport, Force: args.Force, RequestedBy: ActorName))
             .HandleAsync(
-                onSuccess: summary => _statusMessage =
-                    $"{args.Sport.DisplayName()} disk ingestion finished: {summary.FilesIngested} file(s) ingested, {summary.FilesSkipped} skipped, {summary.RecordsUpserted:N0} rows upserted in {summary.Duration.TotalSeconds:0.0}s.",
-                onFailure: err => _errorMessage = err.Description);
-
-        _isBusy = false;
-        _activeOperation = null;
-        await LoadAsync(clearMessages: false);
-    }
-
-    private async Task HandleToggleFlagAsync((string Key, bool IsEnabled, string Label) args)
-    {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
-        await Mediator.Send(new SetFeatureFlagCommand(args.Key, args.IsEnabled, _currentUsername))
-            .HandleAsync(
-                onSuccess: () => _statusMessage = $"{args.Label} {(args.IsEnabled ? "enabled" : "disabled")} for normal users.",
-                onFailure: err => _errorMessage = err.Description);
-        _isBusy = false;
-        await LoadAsync(clearMessages: false);
-    }
-
-    private async Task EnableAllFeaturesAsync()
-    {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
-        await Mediator.Send(new SetAllFeatureFlagsCommand(true, _currentUsername))
-            .HandleAsync(
-                onSuccess: () => _statusMessage = "All feature groups and features enabled for normal users.",
-                onFailure: err => _errorMessage = err.Description);
-        _isBusy = false;
-        await LoadAsync(clearMessages: false);
-    }
-
-    private async Task HandleChangeUserRoleAsync((UserAccountDto User, string NewRole) args)
-    {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
-        await Mediator.Send(new UpdateUserRoleCommand(args.User.Id, args.NewRole))
-            .HandleAsync(
-                onSuccess: updated => _statusMessage = $"Updated {updated.Username} to {updated.Role}.",
-                onFailure: err => _errorMessage = err.Description);
-        _isBusy = false;
-        await LoadAsync(clearMessages: false);
-    }
-
-    private void AppendLiveLog(string line)
-    {
-        _ = InvokeAsync(() =>
-        {
-            _liveLogs.Add(line);
-            if (_liveLogs.Count > 30)
-                _liveLogs.RemoveAt(0);
-            StateHasChanged();
-        });
+                onSuccess: job =>
+                {
+                    Toast.ShowInfo($"Queued {job.Label} (#{job.Id}).");
+                    _ = RefreshOperationsNowAsync();
+                },
+                onFailure: err => Toast.ShowError(err.Description));
     }
 
     private async Task HandleTriggerNbaAsync((string Trigger, IReadOnlyList<string>? Jobs, bool Force) args)
     {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
-        _activeOperation = $"Running NBA {args.Trigger}...";
-        _liveLogs.Clear();
-
         var isBackfill = string.Equals(args.Trigger, "Backfill", StringComparison.OrdinalIgnoreCase);
-        await Mediator.Send(new RunScraperCommand(
+        await Mediator.Send(new EnqueueScraperJobCommand(
                 SportKind.Nba, args.Force, MaxGames: isBackfill ? -1 : 10, Jobs: args.Jobs,
-                DelaySeconds: 0.25, TriggerType: args.Trigger, OnOutputLine: AppendLiveLog))
+                DelaySeconds: 0.25, TriggerType: args.Trigger, RequestedBy: ActorName))
             .HandleAsync(
-                onSuccess: summary => _statusMessage = $"NBA {args.Trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
-                onFailure: err => _errorMessage = err.Description);
-
-        _isBusy = false;
-        _activeOperation = null;
-        await LoadAsync(clearMessages: false);
+                onSuccess: job =>
+                {
+                    Toast.ShowInfo($"Queued {job.Label} (#{job.Id}).");
+                    _ = RefreshOperationsNowAsync();
+                },
+                onFailure: err => Toast.ShowError(err.Description));
     }
 
     private async Task HandleTriggerNhlAsync((string Trigger, IReadOnlyList<string>? Jobs, bool Force) args)
     {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
-        _activeOperation = $"Running NHL {args.Trigger}...";
-        _liveLogs.Clear();
-
         var isBackfill = string.Equals(args.Trigger, "Backfill", StringComparison.OrdinalIgnoreCase);
         var isFullPull = args.Trigger.Contains("Full", StringComparison.OrdinalIgnoreCase);
-        await Mediator.Send(new RunScraperCommand(
+        await Mediator.Send(new EnqueueScraperJobCommand(
                 SportKind.Nhl, args.Force, MaxGames: isBackfill ? -1 : (isFullPull ? 80 : 15), Jobs: args.Jobs,
-                DelaySeconds: isBackfill ? 0.35 : 0.6, TriggerType: args.Trigger, OnOutputLine: AppendLiveLog))
+                DelaySeconds: isBackfill ? 0.35 : 0.6, TriggerType: args.Trigger, RequestedBy: ActorName))
             .HandleAsync(
-                onSuccess: summary => _statusMessage = $"NHL {args.Trigger} finished in {summary.ScrapeDuration.TotalSeconds:0.0}s ({summary.Ingestion.RecordsUpserted:N0} rows).",
-                onFailure: err => _errorMessage = err.Description);
+                onSuccess: job =>
+                {
+                    Toast.ShowInfo($"Queued {job.Label} (#{job.Id}).");
+                    _ = RefreshOperationsNowAsync();
+                },
+                onFailure: err => Toast.ShowError(err.Description));
+    }
 
-        _isBusy = false;
-        _activeOperation = null;
-        await LoadAsync(clearMessages: false);
+    private async Task HandleCancelJobAsync(long jobId)
+    {
+        await Mediator.Send(new CancelBackgroundJobCommand(jobId))
+            .HandleAsync(
+                onSuccess: () =>
+                {
+                    Toast.ShowWarning($"Cancellation requested for job #{jobId}.");
+                    _ = RefreshOperationsNowAsync();
+                },
+                onFailure: err => Toast.ShowError(err.Description));
+    }
+
+    private async Task HandleToggleFlagAsync((string Key, bool IsEnabled, string Label) args)
+    {
+        _isMutatingSettings = true;
+        await Mediator.Send(new SetFeatureFlagCommand(args.Key, args.IsEnabled, _currentUsername))
+            .HandleAsync(
+                onSuccess: () => Toast.ShowSuccess($"{args.Label} {(args.IsEnabled ? "enabled" : "disabled")} for normal users."),
+                onFailure: err => Toast.ShowError(err.Description));
+        _isMutatingSettings = false;
+        await LoadAsync(forceRefreshDiagnostics: false, silent: true);
+    }
+
+    private async Task EnableAllFeaturesAsync()
+    {
+        _isMutatingSettings = true;
+        await Mediator.Send(new SetAllFeatureFlagsCommand(true, _currentUsername))
+            .HandleAsync(
+                onSuccess: () => Toast.ShowSuccess("All feature groups and features enabled for normal users."),
+                onFailure: err => Toast.ShowError(err.Description));
+        _isMutatingSettings = false;
+        await LoadAsync(forceRefreshDiagnostics: false, silent: true);
+    }
+
+    private async Task HandleChangeUserRoleAsync((UserAccountDto User, string NewRole) args)
+    {
+        _isMutatingSettings = true;
+        await Mediator.Send(new UpdateUserRoleCommand(args.User.Id, args.NewRole))
+            .HandleAsync(
+                onSuccess: updated => Toast.ShowSuccess($"Updated {updated.Username} to {updated.Role}."),
+                onFailure: err => Toast.ShowError(err.Description));
+        _isMutatingSettings = false;
+        await LoadAsync(forceRefreshDiagnostics: false, silent: true);
     }
 
     private async Task HandleTogglePauseAsync((string Sport, bool Pause) args)
     {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
         await Mediator.Send(new SetAutoSchedulePausedCommand(args.Sport, args.Pause))
             .HandleAsync(
-                onSuccess: () => _statusMessage = $"{args.Sport} auto-scheduler {(args.Pause ? "paused" : "resumed")}.",
-                onFailure: err => _errorMessage = err.Description);
-        _isBusy = false;
-        await LoadAsync(clearMessages: false);
+                onSuccess: () => Toast.ShowSuccess($"{args.Sport} auto-scheduler {(args.Pause ? "paused" : "resumed")}."),
+                onFailure: err => Toast.ShowError(err.Description));
+        await LoadAsync(forceRefreshDiagnostics: false, silent: true);
     }
 
     private async Task HandleClearStuckRunsAsync(long? runId)
     {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
         await Mediator.Send(new ClearStuckScraperRunsCommand(runId))
             .HandleAsync(
-                onSuccess: count => _statusMessage = count > 0
+                onSuccess: count => Toast.ShowSuccess(count > 0
                     ? $"Cleared {count} stuck scraper run(s)."
-                    : "No stuck scraper runs found.",
-                onFailure: err => _errorMessage = err.Description);
-        _isBusy = false;
-        await LoadAsync(clearMessages: false);
+                    : "No stuck scraper runs found."),
+                onFailure: err => Toast.ShowError(err.Description));
+        await LoadAsync(forceRefreshDiagnostics: false, silent: true);
     }
 
     private async Task HandleClearPipelineErrorAsync(string sport)
     {
-        _isBusy = true;
-        _errorMessage = null;
-        _statusMessage = null;
         await Mediator.Send(new ClearPipelineErrorCommand(sport))
             .HandleAsync(
-                onSuccess: () => _statusMessage = $"Dismissed last error for {sport} pipeline.",
-                onFailure: err => _errorMessage = err.Description);
-        _isBusy = false;
-        await LoadAsync(clearMessages: false);
+                onSuccess: () => Toast.ShowSuccess($"Dismissed last error for {sport} pipeline."),
+                onFailure: err => Toast.ShowError(err.Description));
+        await LoadAsync(forceRefreshDiagnostics: false, silent: true);
     }
 
     private string FormatLocal(DateTime? utc) =>
         GameTimeFormatter.FormatLocalDateTime(utc, Preferences.TimeZoneId, Preferences.Use24HourClock, Preferences.DateFormat);
+
+    public ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        StopPolling();
+        return ValueTask.CompletedTask;
+    }
 }

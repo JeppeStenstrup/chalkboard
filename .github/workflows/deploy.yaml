@@ -79,10 +79,10 @@ jobs:
           fi
 
           if [ "$DEPLOY_WORKER" = "true" ]; then
-            echo "=== [Worker] Building & recreating chalkboard-worker ==="
+            echo "=== [Worker] Building & recreating chalkboard-worker-scheduler and chalkboard-worker-ingest ==="
             (
-              docker compose -f deploy/docker-compose.yml build chalkboard-worker
-              docker compose -f deploy/docker-compose.yml up -d --no-deps chalkboard-worker
+              docker compose -f deploy/docker-compose.yml build chalkboard-worker-scheduler
+              docker compose -f deploy/docker-compose.yml up -d --no-deps --remove-orphans chalkboard-worker-scheduler chalkboard-worker-ingest
             ) &
             WORKER_PID=$!
           fi

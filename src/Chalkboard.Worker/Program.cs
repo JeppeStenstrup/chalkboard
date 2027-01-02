@@ -6,6 +6,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddChalkboardData(builder.Configuration);
 builder.Services.AddHostedService<DynamicScraperWorker>();
+builder.Services.AddHostedService<BackgroundJobProcessorWorker>();
 
 var host = builder.Build();
 await host.RunAsync();

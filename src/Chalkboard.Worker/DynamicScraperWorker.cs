@@ -1,18 +1,16 @@
 using System.Collections.Concurrent;
 using Chalkboard.Core.Admin;
-using Chalkboard.Core.Common;
 using Chalkboard.Data;
 using Chalkboard.Data.Admin;
-using Chalkboard.Data.Dna;
 using Chalkboard.Data.Ingestion;
 
 namespace Chalkboard.Worker;
 
 /// <summary>
-/// Dynamic wave-based scheduler for NBA and NHL scraping + ingestion.
+/// Dynamic wave-based scheduler for NBA and NHL scraping + maintenance.
 /// Computes pre-game injury pulls, coalesced post-game waves, and nightly full syncs
-/// from scheduled UTC tip-off/puck-drop times and publishes live status to PostgreSQL
-/// for the /admin dashboard.
+/// from scheduled UTC tip-off/puck-drop times, publishes live status to PostgreSQL,
+/// and enqueues due work into <c>BackgroundJobs</c> (non-blocking) for role-scoped workers.
 /// </summary>
 public sealed class DynamicScraperWorker(
     IServiceScopeFactory scopeFactory,
@@ -26,8 +24,19 @@ public sealed class DynamicScraperWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var role = (options.WorkerRole ?? "All").Trim();
+        var runsScheduler = string.Equals(role, "All", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, "Scheduler", StringComparison.OrdinalIgnoreCase);
+
+        if (!runsScheduler)
+        {
+            logger.LogInformation("DynamicScraperWorker disabled for WorkerRole={Role}.", role);
+            return;
+        }
+
         logger.LogInformation(
-            "Chalkboard.Worker started (AutoScheduler={Enabled}, EnableNhl={EnableNhl}, NbaProxy={Proxy}).",
+            "DynamicScraperWorker started (Role={Role}, AutoScheduler={Enabled}, EnableNhl={EnableNhl}, NbaProxy={Proxy}).",
+            role,
             options.EnableAutoScheduler,
             options.EnableNhl,
             string.IsNullOrWhiteSpace(options.NbaProxyUrl) ? "direct" : "configured");
@@ -44,7 +53,7 @@ public sealed class DynamicScraperWorker(
                     await TickSportAsync("NHL", stoppingToken);
                 }
 
-                await MaybeRollupUsageAnalyticsAsync(stoppingToken);
+                await MaybeEnqueueUsageRollupAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -73,8 +82,8 @@ public sealed class DynamicScraperWorker(
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.InitializeChalkboardDatabaseAsync(ct);
-                logger.LogInformation("PostgreSQL database initialized and ready.");
+                await scope.ServiceProvider.InitializeChalkboardDatabaseAsync(ct, isWorker: true);
+                logger.LogInformation("PostgreSQL database initialized and ready (scheduler).");
                 return;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -126,80 +135,43 @@ public sealed class DynamicScraperWorker(
             ? null
             : dueWave.Jobs;
 
-        logger.LogInformation(
-            "Executing dynamic {Sport} wave '{Label}' (Trigger={Trigger}, Jobs={Jobs})",
-            sport, dueWave.Label, dueWave.TriggerType, string.Join(",", dueWave.Jobs));
+        var isNba = string.Equals(sport, "NBA", StringComparison.OrdinalIgnoreCase);
+        var maxGames = isNba
+            ? (dueWave.TriggerType == "NightlyFull" ? 15 : 10)
+            : (dueWave.TriggerType == "NightlyFull" ? 40 : 15);
+        var delaySeconds = isNba ? 0.25 : 0.6;
+        var lane = BackgroundJobService.DetermineLane(BackgroundJobTypes.ScrapeAndIngest, dueWave.TriggerType, forceIngest: false);
 
-        if (string.Equals(sport, "NBA", StringComparison.OrdinalIgnoreCase))
+        var jobService = scope.ServiceProvider.GetRequiredService<BackgroundJobService>();
+        var enqueueRes = await jobService.EnqueueAsync(
+            jobType: BackgroundJobTypes.ScrapeAndIngest,
+            lane: lane,
+            scope: sport,
+            label: $"{sport} {dueWave.Label}",
+            payload: new ScrapeAndIngestJobPayload(
+                Sport: sport,
+                TriggerType: dueWave.TriggerType,
+                Jobs: jobs,
+                MaxGames: maxGames,
+                ForceIngest: false,
+                DelaySeconds: delaySeconds),
+            requestedBy: "Scheduler",
+            deduplicateExactQueued: true,
+            cancellationToken: ct);
+
+        if (enqueueRes.TryGetValue(out var queued))
         {
-            var runner = scope.ServiceProvider.GetRequiredService<NbaScraperRunnerService>();
-            var res = await runner.RunScraperAndIngestAsync(
-                forceIngest: false,
-                maxGames: dueWave.TriggerType == "NightlyFull" ? 15 : 10,
-                jobs: jobs,
-                delaySeconds: 0.25,
-                triggerType: dueWave.TriggerType,
-                cancellationToken: ct);
-
-            if (!res.TryGetValue(out var summary))
-            {
-                var err = res.TryGetError(out var e) ? e.Description : "Unknown error";
-                logger.LogWarning("NBA wave '{Label}' failed: {Error}", dueWave.Label, err);
-            }
-            else
-            {
-                logger.LogInformation(
-                    "NBA wave '{Label}' succeeded in {Seconds:0.0}s ({Records} records upserted).",
-                    dueWave.Label, summary.ScrapeDuration.TotalSeconds, summary.Ingestion.RecordsUpserted);
-                await SyncSnapshotsSafeAsync(scope.ServiceProvider, SportKind.Nba, ct);
-            }
+            logger.LogInformation(
+                "Enqueued dynamic {Sport} wave '{Label}' as job #{JobId} on {Lane} lane.",
+                sport, dueWave.Label, queued.Id, lane);
         }
-        else
+        else if (enqueueRes.TryGetError(out var err))
         {
-            var runner = scope.ServiceProvider.GetRequiredService<NhlScraperRunnerService>();
-            var res = await runner.RunScraperAndIngestAsync(
-                forceIngest: false,
-                maxGames: dueWave.TriggerType == "NightlyFull" ? 40 : 15,
-                jobs: jobs,
-                delaySeconds: 0.6,
-                triggerType: dueWave.TriggerType,
-                cancellationToken: ct);
-
-            if (!res.TryGetValue(out var summary))
-            {
-                var err = res.TryGetError(out var e) ? e.Description : "Unknown error";
-                logger.LogWarning("NHL wave '{Label}' failed: {Error}", dueWave.Label, err);
-            }
-            else
-            {
-                logger.LogInformation(
-                    "NHL wave '{Label}' succeeded in {Seconds:0.0}s ({Records} records upserted).",
-                    dueWave.Label, summary.ScrapeDuration.TotalSeconds, summary.Ingestion.RecordsUpserted);
-                await SyncSnapshotsSafeAsync(scope.ServiceProvider, SportKind.Nhl, ct);
-            }
+            logger.LogDebug("Skipped enqueueing {Sport} wave '{Label}': {Reason}", sport, dueWave.Label, err.Description);
         }
     }
 
-    private async Task SyncSnapshotsSafeAsync(IServiceProvider sp, SportKind sport, CancellationToken ct)
-    {
-        try
-        {
-            var dna = sp.GetRequiredService<TeamDnaService>();
-            var count = await dna.SyncDailyPredictionSnapshotsAsync(sport, ct);
-            logger.LogInformation("Synchronized {Sport} prediction snapshots and autopsies for {Count} game(s).", sport.DisplayName(), count);
-            if (count > 0)
-            {
-                var diagnostics = sp.GetRequiredService<AdminDiagnosticsService>();
-                await diagnostics.TryRefreshMaterializedViewSafeAsync($"SnapshotSync:{sport}", ct);
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Background {Sport} snapshot sync failed (non-fatal).", sport.DisplayName());
-        }
-    }
-
-    private async Task MaybeRollupUsageAnalyticsAsync(CancellationToken ct)
+    private async Task MaybeEnqueueUsageRollupAsync(CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         if ((now - _lastUsageRollupUtc) < UsageRollupInterval)
@@ -209,18 +181,20 @@ public sealed class DynamicScraperWorker(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var usage = scope.ServiceProvider.GetRequiredService<UsageAnalyticsService>();
-            var res = await usage.RollupAndPruneAsync(retentionDays: 30, cancellationToken: ct);
-            if (res.TryGetValue(out var summary) && (summary.DaysRolledUp > 0 || summary.RawEventsPruned > 0))
-            {
-                logger.LogInformation(
-                    "Usage analytics rollup complete: {Days} day(s) rolled up, {Pruned} old raw event(s) pruned.",
-                    summary.DaysRolledUp, summary.RawEventsPruned);
-            }
+            var jobService = scope.ServiceProvider.GetRequiredService<BackgroundJobService>();
+            await jobService.EnqueueAsync(
+                jobType: BackgroundJobTypes.UsageRollup,
+                lane: BackgroundJobLanes.Fast,
+                scope: BackgroundJobScopes.System,
+                label: "Usage Analytics Rollup",
+                payload: new UsageRollupJobPayload(RetentionDays: 30),
+                requestedBy: "Scheduler",
+                deduplicateExactQueued: true,
+                cancellationToken: ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Usage analytics rollup failed (non-fatal).");
+            logger.LogWarning(ex, "Failed to enqueue usage analytics rollup (non-fatal).");
         }
     }
 

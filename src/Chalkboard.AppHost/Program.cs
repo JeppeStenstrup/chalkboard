@@ -30,7 +30,8 @@ builder.AddDotnetProject("chalkboard-worker", workerProjectPath)
     .WithEnvironment("Chalkboard__ScraperDir", scraperDir)
     .WithEnvironment("Chalkboard__ScraperDataDir", scraperDataDir)
     .WithEnvironment("Chalkboard__NhlScraperDataDir", nhlScraperDataDir)
-    .WithEnvironment("Chalkboard__NbaProxyUrl", nbaProxy);
+    .WithEnvironment("Chalkboard__NbaProxyUrl", nbaProxy)
+    .WithEnvironment("Chalkboard__WorkerRole", "All");
 
 if (Directory.Exists(scraperDir))
 {

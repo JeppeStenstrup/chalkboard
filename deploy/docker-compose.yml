@@ -1,7 +1,28 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "25m"
+    max-file: "4"
+
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *default-logging
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - checkpoint_completion_target=0.9
     environment:
       POSTGRES_DB: chalkboard
       POSTGRES_USER: chalkboard
@@ -20,6 +41,7 @@ services:
 
   chalkboard-web:
     container_name: chalkboard-web
+    logging: *default-logging
     build:
       context: ..
       dockerfile: deploy/Dockerfile.web
@@ -52,8 +74,10 @@ services:
       timeout: 5s
       retries: 6
 
-  chalkboard-worker:
-    container_name: chalkboard-worker
+  chalkboard-worker-scheduler:
+    container_name: chalkboard-worker-scheduler
+    image: chalkboard-worker:latest
+    logging: *default-logging
     build:
       context: ..
       dockerfile: deploy/Dockerfile.worker
@@ -70,6 +94,28 @@ services:
       Chalkboard__NbaProxyUrl: "${CHALKBOARD_NBA_PROXY:-}"
       Chalkboard__EnableAutoScheduler: "true"
       Chalkboard__EnableNhl: "true"
+      Chalkboard__WorkerRole: "Scheduler"
+    volumes:
+      - chalkboard-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  chalkboard-worker-ingest:
+    container_name: chalkboard-worker-ingest
+    image: chalkboard-worker:latest
+    logging: *default-logging
+    restart: unless-stopped
+    cpus: 2.0
+    mem_limit: 2g
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Chalkboard: "Host=postgres;Port=5432;Database=chalkboard;Username=chalkboard;Password=${POSTGRES_PASSWORD}"
+      Chalkboard__NbaProxyUrl: "${CHALKBOARD_NBA_PROXY:-}"
+      Chalkboard__EnableAutoScheduler: "false"
+      Chalkboard__EnableNhl: "true"
+      Chalkboard__WorkerRole: "Ingest"
     volumes:
       - chalkboard-data:/data
     extra_hosts:

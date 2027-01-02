@@ -901,3 +901,317 @@
 .cb-admin-shell ::deep .cb-admin-run-item.is-stuck {
     border-color: var(--ec-danger-border, #fca5a5);
 }
+
+/* Live Activity Pill (Header) */
+.cb-admin-shell ::deep .cb-activity-pill,
+.cb-activity-pill {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.34rem 0.72rem;
+    border-radius: 999px;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    background: var(--ec-bg-surface, #ffffff);
+    color: var(--ec-text, #0f172a);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+    max-width: 340px;
+}
+
+.cb-admin-shell ::deep .cb-activity-pill:hover,
+.cb-activity-pill:hover {
+    border-color: var(--ec-primary, #2563eb);
+    background: var(--ec-bg-canvas, #f8fafc);
+}
+
+.cb-admin-shell ::deep .cb-activity-pill.is-active,
+.cb-activity-pill.is-active {
+    border-color: color-mix(in srgb, var(--ec-primary, #2563eb) 55%, var(--ec-border, #e2e8f0));
+    background: color-mix(in srgb, var(--ec-primary, #2563eb) 10%, var(--ec-bg-surface, #ffffff));
+}
+
+.cb-admin-shell ::deep .cb-activity-pill.is-warn,
+.cb-activity-pill.is-warn {
+    border-color: color-mix(in srgb, var(--ec-danger, #ef4444) 55%, var(--ec-border, #e2e8f0));
+}
+
+.cb-admin-shell ::deep .cb-activity-pill-text,
+.cb-activity-pill-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cb-admin-shell ::deep .cb-activity-pill-text strong,
+.cb-activity-pill-text strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cb-admin-shell ::deep .cb-activity-pill-phase,
+.cb-activity-pill-phase {
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.74rem;
+}
+
+.cb-admin-shell ::deep .cb-activity-pill-more,
+.cb-activity-pill-more {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.08rem 0.38rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ec-primary, #2563eb) 18%, transparent);
+    color: var(--ec-primary, #2563eb);
+}
+
+.cb-admin-shell ::deep .cb-activity-pill-bar,
+.cb-activity-pill-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--ec-primary, #2563eb);
+    transition: width 240ms ease;
+}
+
+.cb-admin-shell ::deep .cb-live-dot,
+.cb-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--ec-primary, #2563eb);
+    flex-shrink: 0;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ec-primary, #2563eb) 60%, transparent);
+    animation: cb-live-pulse 1.6s ease-out infinite;
+}
+
+@keyframes cb-live-pulse {
+    0% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--ec-primary, #2563eb) 55%, transparent);
+    }
+    70% {
+        box-shadow: 0 0 0 6px transparent;
+    }
+    100% {
+        box-shadow: 0 0 0 0 transparent;
+    }
+}
+
+/* Scoped Inline Live Chip on Cards */
+.cb-admin-shell ::deep .cb-scope-live-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.32rem 0.68rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--ec-primary, #2563eb) 45%, var(--ec-border, #e2e8f0));
+    background: color-mix(in srgb, var(--ec-primary, #2563eb) 10%, var(--ec-bg-surface, #ffffff));
+    color: var(--ec-text, #0f172a);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.cb-admin-shell ::deep .cb-scope-live-chip.is-queued {
+    border-color: color-mix(in srgb, var(--ec-warning, #f59e0b) 50%, var(--ec-border, #e2e8f0));
+    background: color-mix(in srgb, var(--ec-warning, #f59e0b) 10%, var(--ec-bg-surface, #ffffff));
+}
+
+.cb-admin-shell ::deep .cb-scope-live-chip:hover {
+    border-color: var(--ec-primary, #2563eb);
+}
+
+/* Activity Drawer */
+.cb-admin-shell ::deep .cb-drawer-activity {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.cb-admin-shell ::deep .cb-drawer-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.cb-admin-shell ::deep .cb-drawer-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.cb-admin-shell ::deep .cb-drawer-empty {
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    border: 1px dashed var(--ec-border, #e2e8f0);
+    color: var(--ec-text-muted, #64748b);
+    font-size: 0.82rem;
+}
+
+.cb-admin-shell ::deep .cb-job-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.cb-admin-shell ::deep .cb-job-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: 10px;
+    border: 1px solid var(--ec-border, #e2e8f0);
+    background: var(--ec-bg-canvas, #f8fafc);
+}
+
+.cb-admin-shell ::deep .cb-job-card.is-running {
+    border-color: color-mix(in srgb, var(--ec-primary, #2563eb) 45%, var(--ec-border, #e2e8f0));
+}
+
+.cb-admin-shell ::deep .cb-job-card.is-focused,
+.cb-admin-shell ::deep .cb-job-history-item.is-focused {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ec-primary, #2563eb) 35%, transparent);
+}
+
+.cb-admin-shell ::deep .cb-job-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.cb-admin-shell ::deep .cb-job-card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.88rem;
+}
+
+.cb-admin-shell ::deep .cb-job-card-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.cb-admin-shell ::deep .cb-job-progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.cb-admin-shell ::deep .cb-job-progress-bar {
+    position: relative;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ec-border, #cbd5e1) 60%, transparent);
+    overflow: hidden;
+}
+
+.cb-admin-shell ::deep .cb-job-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--ec-primary, #2563eb);
+    transition: width 260ms ease;
+}
+
+.cb-admin-shell ::deep .cb-job-progress-fill.is-indeterminate {
+    width: 38%;
+    animation: cb-indeterminate 1.4s ease-in-out infinite;
+}
+
+@keyframes cb-indeterminate {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(300%); }
+}
+
+.cb-admin-shell ::deep .cb-job-progress-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.76rem;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-admin-shell ::deep .cb-job-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.cb-admin-shell ::deep .cb-job-logs-details summary {
+    cursor: pointer;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--ec-text-muted, #64748b);
+}
+
+.cb-admin-shell ::deep .cb-job-log-box {
+    margin: 0.45rem 0 0;
+    padding: 0.65rem 0.75rem;
+    border-radius: 8px;
+    background: #0b1120;
+    color: #e2e8f0;
+    font-size: 0.72rem;
+    line-height: 1.42;
+    max-height: 220px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.cb-admin-shell ::deep .cb-job-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.cb-admin-shell ::deep .cb-job-history-item {
+    border: 1px solid var(--ec-border, #e2e8f0);
+    border-radius: 8px;
+    padding: 0.55rem 0.75rem;
+    background: var(--ec-bg-surface, #ffffff);
+}
+
+.cb-admin-shell ::deep .cb-job-history-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    cursor: pointer;
+    font-size: 0.8rem;
+}
+
+.cb-admin-shell ::deep .cb-job-history-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.cb-admin-shell ::deep .cb-job-history-body {
+    margin-top: 0.55rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--ec-border-subtle, #e2e8f0);
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.cb-admin-shell ::deep .cb-job-result-summary {
+    font-size: 0.79rem;
+    color: var(--ec-text, #0f172a);
+}

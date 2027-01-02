@@ -12,4 +12,5 @@ public sealed class IngestionOptions
     public bool IngestOnStartup { get; set; }
     public bool EnableAutoScheduler { get; set; } = true;
     public bool EnableNhl { get; set; } = true;
+    public string WorkerRole { get; set; } = "All";
 }
