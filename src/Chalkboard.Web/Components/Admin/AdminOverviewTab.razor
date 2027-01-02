@@ -10,42 +10,6 @@
     var integrityIssues = Integrity is null ? 0 : Integrity.WarnCount + Integrity.FailCount;
     var sourcingIssues = Alerts?.SourcingIssueCount ?? 0;
 
-    @if (Alerts is { TotalActionableCount: > 0 })
-    {
-        <div class="cb-admin-section">
-            <CbCallout Variant="@(Alerts.OverallSeverity == AdminAlertSeverity.Danger ? CbVariant.Danger : CbVariant.Warning)"
-                       Title="@($"Needs attention ({Alerts.TotalActionableCount})")">
-                <div class="cb-admin-attention-row">
-                    <span>Review the flagged sections below to resolve active errors or warnings.</span>
-                    <div class="cb-admin-attention-actions">
-                        @if (Alerts.JobsIssueCount > 0)
-                        {
-                            <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" OnClick="@(() => OnNavigateTab.InvokeAsync("jobs"))">
-                                Jobs (@Alerts.JobsIssueCount)
-                            </CbButton>
-                        }
-                        @if (Alerts.IntegrityIssueCount > 0)
-                        {
-                            <CbButton Variant="@(Alerts.IntegritySeverity == AdminAlertSeverity.Danger ? CbVariant.Danger : CbVariant.Warning)"
-                                      Size="CbSize.Sm"
-                                      OnClick="@(() => OnNavigateTab.InvokeAsync("integrity"))">
-                                Data Integrity (@Alerts.IntegrityIssueCount)
-                            </CbButton>
-                        }
-                        @if (Alerts.SourcingIssueCount > 0)
-                        {
-                            <CbButton Variant="@(Alerts.SourcingSeverity == AdminAlertSeverity.Danger ? CbVariant.Danger : CbVariant.Warning)"
-                                      Size="CbSize.Sm"
-                                      OnClick="@(() => OnNavigateTab.InvokeAsync("ingestion"))">
-                                Sourcing &amp; Ingestion (@Alerts.SourcingIssueCount)
-                            </CbButton>
-                        }
-                    </div>
-                </div>
-            </CbCallout>
-        </div>
-    }
-
     <div class="cb-admin-health-strip">
         <button type="button" class="cb-health-tile @GetPipelineTileCss(Dashboard.NbaStatus)" @onclick="@(() => OnNavigateTab.InvokeAsync("jobs"))">
             <span class="cb-health-label">NBA Pipeline</span>
