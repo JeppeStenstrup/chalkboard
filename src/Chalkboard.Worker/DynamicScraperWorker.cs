@@ -18,17 +18,9 @@ public sealed class DynamicScraperWorker(
     ILogger<DynamicScraperWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan UsageRollupInterval = TimeSpan.FromHours(6);
-    private static readonly TimeSpan SelfHealInterval = TimeSpan.FromHours(2);
-    private static readonly TimeSpan HousekeepingInterval = TimeSpan.FromHours(24);
-    private static readonly TimeSpan AnalyticsPrecomputeInterval = TimeSpan.FromHours(6);
-    private static readonly TimeSpan ShareCardPrewarmInterval = TimeSpan.FromHours(4);
+    private static readonly TimeSpan EnqueueCooldown = TimeSpan.FromMinutes(5);
     private readonly ConcurrentDictionary<string, DateTime> _executedWaves = new(StringComparer.OrdinalIgnoreCase);
-    private DateTime _lastUsageRollupUtc = DateTime.MinValue;
-    private DateTime _lastSelfHealUtc = DateTime.UtcNow.AddMinutes(-110);
-    private DateTime _lastHousekeepingUtc = DateTime.UtcNow.AddHours(-23);
-    private DateTime _lastAnalyticsPrecomputeUtc = DateTime.UtcNow.AddMinutes(-350);
-    private DateTime _lastShareCardPrewarmUtc = DateTime.UtcNow.AddMinutes(-230);
+    private readonly ConcurrentDictionary<string, DateTime> _periodicEnqueueCooldowns = new(StringComparer.OrdinalIgnoreCase);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -188,59 +180,36 @@ public sealed class DynamicScraperWorker(
 
     private async Task MaybeEnqueuePeriodicSystemJobsAsync(CancellationToken ct)
     {
+        if (!options.EnableAutoScheduler)
+            return;
+
         var now = DateTime.UtcNow;
         await using var scope = scopeFactory.CreateAsyncScope();
         var jobConfigs = scope.ServiceProvider.GetRequiredService<ScheduledJobConfigService>();
         var jobService = scope.ServiceProvider.GetRequiredService<BackgroundJobService>();
 
-        if ((now - _lastUsageRollupUtc) >= UsageRollupInterval)
+        foreach (var def in ScheduledJobCatalog.All)
         {
-            _lastUsageRollupUtc = now;
-            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.UsageRollup, ct))
-            {
-                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.UsageRollup, BackgroundJobLanes.Fast,
-                    "Usage Analytics Rollup", new UsageRollupJobPayload(RetentionDays: 30), ct);
-            }
-        }
+            if (!def.IntervalMinutes.HasValue)
+                continue;
 
-        if ((now - _lastSelfHealUtc) >= SelfHealInterval)
-        {
-            _lastSelfHealUtc = now;
-            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.SelfHealIntegrity, ct))
-            {
-                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.SelfHealIntegrity, BackgroundJobLanes.Fast,
-                    "Self-Healing Integrity Sweeper", new { }, ct);
-            }
-        }
+            if (_periodicEnqueueCooldowns.TryGetValue(def.Key, out var lastAttempt) && (now - lastAttempt) < EnqueueCooldown)
+                continue;
 
-        if ((now - _lastHousekeepingUtc) >= HousekeepingInterval)
-        {
-            _lastHousekeepingUtc = now;
-            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.DbHousekeeping, ct))
-            {
-                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.DbHousekeeping, BackgroundJobLanes.Fast,
-                    "DB Housekeeping & Backups", new { }, ct);
-            }
-        }
+            if (!await jobConfigs.IsEnabledAsync(def.Key, ct))
+                continue;
 
-        if ((now - _lastAnalyticsPrecomputeUtc) >= AnalyticsPrecomputeInterval)
-        {
-            _lastAnalyticsPrecomputeUtc = now;
-            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.AnalyticsPrecompute, ct))
-            {
-                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.AnalyticsPrecompute, BackgroundJobLanes.Heavy,
-                    "Pre-Computed Analytics Rollup", new { }, ct);
-            }
-        }
+            var lastActivityUtc = await jobConfigs.GetLastJobActivityUtcAsync(def.JobType, ct);
+            var interval = TimeSpan.FromMinutes(def.IntervalMinutes.Value);
+            if (lastActivityUtc.HasValue && (now - DateTime.SpecifyKind(lastActivityUtc.Value, DateTimeKind.Utc)) < interval)
+                continue;
 
-        if ((now - _lastShareCardPrewarmUtc) >= ShareCardPrewarmInterval)
-        {
-            _lastShareCardPrewarmUtc = now;
-            if (await jobConfigs.IsEnabledAsync(ScheduledJobKeys.ShareCardPrewarm, ct))
-            {
-                await TryEnqueuePeriodicAsync(jobService, BackgroundJobTypes.ShareCardPrewarm, BackgroundJobLanes.Fast,
-                    "Share Card PNG Pre-Warming", new { }, ct);
-            }
+            _periodicEnqueueCooldowns[def.Key] = now;
+            object payload = string.Equals(def.Key, ScheduledJobKeys.UsageRollup, StringComparison.OrdinalIgnoreCase)
+                ? new UsageRollupJobPayload(RetentionDays: 30)
+                : new { };
+
+            await TryEnqueuePeriodicAsync(jobService, def.JobType, def.Lane, def.DisplayName, payload, ct);
         }
     }
 

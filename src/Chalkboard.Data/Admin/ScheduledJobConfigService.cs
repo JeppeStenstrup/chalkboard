@@ -100,6 +100,19 @@ public sealed class ScheduledJobConfigService(
         return Result.Success();
     }
 
+    public async Task<DateTime?> GetLastJobActivityUtcAsync(
+        string jobType,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        return await db.BackgroundJobs
+            .AsNoTracking()
+            .Where(j => j.JobType == jobType)
+            .OrderByDescending(j => j.FinishedUtc ?? j.RequestedUtc)
+            .Select(j => (DateTime?)(j.FinishedUtc ?? j.RequestedUtc))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<Result<IReadOnlyList<ScheduledJobAdminRowDto>>> GetAllForAdminAsync(
         CancellationToken cancellationToken = default)
     {
@@ -110,6 +123,10 @@ public sealed class ScheduledJobConfigService(
         var configs = await db.ScheduledJobConfigs
             .AsNoTracking()
             .ToDictionaryAsync(x => x.Key, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        var scheduleStates = await db.ScraperScheduleStates
+            .AsNoTracking()
+            .ToDictionaryAsync(x => x.Sport, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         var recentJobs = await db.BackgroundJobs
             .AsNoTracking()
@@ -129,10 +146,12 @@ public sealed class ScheduledJobConfigService(
             })
             .ToListAsync(cancellationToken);
 
+        var nowUtc = DateTime.UtcNow;
         var rows = new List<ScheduledJobAdminRowDto>(ScheduledJobCatalog.All.Count);
         foreach (var def in ScheduledJobCatalog.All.OrderBy(x => x.SortOrder))
         {
             configs.TryGetValue(def.Key, out var cfg);
+            var isEnabled = cfg?.IsEnabled ?? def.DefaultEnabled;
 
             var latest = recentJobs.FirstOrDefault(j =>
                 string.Equals(j.JobType, def.JobType, StringComparison.OrdinalIgnoreCase)
@@ -141,6 +160,45 @@ public sealed class ScheduledJobConfigService(
             double? durationSec = latest is { StartedUtc: not null, FinishedUtc: not null }
                 ? Math.Round((latest.FinishedUtc.Value - latest.StartedUtc.Value).TotalSeconds, 1)
                 : null;
+
+            DateTime? nextRunUtc = null;
+            string? nextRunLabel = null;
+
+            if (!isEnabled)
+            {
+                nextRunLabel = "Paused";
+            }
+            else if (string.Equals(def.Key, ScheduledJobKeys.NbaDynamicWaves, StringComparison.OrdinalIgnoreCase)
+                     || string.Equals(def.Key, ScheduledJobKeys.NhlDynamicWaves, StringComparison.OrdinalIgnoreCase))
+            {
+                if (scheduleStates.TryGetValue(def.Scope, out var st))
+                {
+                    if (st.IsAutoSchedulePaused)
+                    {
+                        nextRunLabel = "Paused";
+                    }
+                    else
+                    {
+                        nextRunUtc = st.NextRunUtc;
+                        nextRunLabel = st.NextRunLabel;
+                    }
+                }
+            }
+            else if (def.IntervalMinutes.HasValue)
+            {
+                var baseTime = latest?.FinishedUtc ?? latest?.RequestedUtc;
+                if (baseTime.HasValue)
+                {
+                    nextRunUtc = DateTime.SpecifyKind(baseTime.Value, DateTimeKind.Utc)
+                        .AddMinutes(def.IntervalMinutes.Value);
+                    nextRunLabel = $"Scheduled every {def.CadenceLabel.ToLowerInvariant()}";
+                }
+                else
+                {
+                    nextRunUtc = nowUtc.AddMinutes(1);
+                    nextRunLabel = "Initial scheduled run";
+                }
+            }
 
             rows.Add(new ScheduledJobAdminRowDto(
                 Key: def.Key,
@@ -151,7 +209,7 @@ public sealed class ScheduledJobConfigService(
                 CadenceLabel: def.CadenceLabel,
                 JobType: def.JobType,
                 CanRunManually: def.CanRunManually,
-                IsEnabled: cfg?.IsEnabled ?? def.DefaultEnabled,
+                IsEnabled: isEnabled,
                 UpdatedUtc: cfg?.UpdatedUtc,
                 UpdatedBy: cfg?.UpdatedBy,
                 LastRunJobId: latest?.Id,
@@ -159,7 +217,9 @@ public sealed class ScheduledJobConfigService(
                 LastRunUtc: latest?.FinishedUtc ?? latest?.StartedUtc ?? latest?.RequestedUtc,
                 LastRunDurationSeconds: durationSec,
                 LastRunSummary: latest?.ResultSummary,
-                LastRunError: latest?.ErrorMessage));
+                LastRunError: latest?.ErrorMessage,
+                NextRunUtc: nextRunUtc,
+                NextRunLabel: nextRunLabel));
         }
 
         return Result.Success<IReadOnlyList<ScheduledJobAdminRowDto>>(rows);

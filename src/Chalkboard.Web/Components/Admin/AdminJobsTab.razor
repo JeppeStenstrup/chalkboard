@@ -75,12 +75,39 @@
                                     <strong>@job.DisplayName</strong>
                                     <span class="cb-admin-pill">@job.Scope</span>
                                     <span class="cb-admin-pill">@job.Lane</span>
-                                    <CbBadge Variant="CbVariant.Neutral">@job.CadenceLabel</CbBadge>
-                                    @if (activeMatch is not null)
-                                    {
-                                        <CbBadge Variant="CbVariant.Info">@(activeMatch.Phase ?? activeMatch.Status)</CbBadge>
-                                    }
-                                    else if (!string.IsNullOrWhiteSpace(job.LastRunStatus))
+                                    <span class="cb-job-cadence-pill @(activeMatch is not null ? "is-active" : (!job.IsEnabled || job.NextRunLabel == "Paused" ? "is-paused" : ""))"
+                                          title="@job.NextRunLabel">
+                                        <span>@job.CadenceLabel</span>
+                                        <span class="cb-job-cadence-sep">·</span>
+                                        <span class="cb-job-cadence-next">
+                                            @if (!job.IsEnabled || string.Equals(job.NextRunLabel, "Paused", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <text>Paused</text>
+                                            }
+                                            else if (activeMatch is not null)
+                                            {
+                                                @(string.Equals(activeMatch.Status, BackgroundJobStatuses.Running, StringComparison.OrdinalIgnoreCase)
+                                                    ? (activeMatch.Phase ?? "Running")
+                                                    : $"Queued #{activeMatch.QueuePosition}")
+                                            }
+                                            else if (job.NextRunUtc.HasValue)
+                                            {
+                                                if (job.NextRunUtc.Value <= DateTime.UtcNow.AddMinutes(1))
+                                                {
+                                                    <text>Due next tick</text>
+                                                }
+                                                else
+                                                {
+                                                    <text>Next @FormatLocal(job.NextRunUtc) (@FormatTimeUntil(job.NextRunUtc.Value))</text>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <text>None pending</text>
+                                            }
+                                        </span>
+                                    </span>
+                                    @if (activeMatch is null && !string.IsNullOrWhiteSpace(job.LastRunStatus))
                                     {
                                         <CbBadge Variant="@GetRunVariant(job.LastRunStatus)">@job.LastRunStatus</CbBadge>
                                     }
@@ -456,5 +483,14 @@
         if (elapsed.TotalDays >= 1) return $"{(int)elapsed.TotalDays}d {elapsed.Hours}h elapsed";
         if (elapsed.TotalHours >= 1) return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m elapsed";
         return $"{Math.Max(1, (int)elapsed.TotalMinutes)}m elapsed";
+    }
+
+    private static string FormatTimeUntil(DateTime targetUtc)
+    {
+        var remaining = DateTime.SpecifyKind(targetUtc, DateTimeKind.Utc) - DateTime.UtcNow;
+        if (remaining <= TimeSpan.FromMinutes(1)) return "soon";
+        if (remaining.TotalDays >= 1) return $"in {(int)remaining.TotalDays}d {remaining.Hours}h";
+        if (remaining.TotalHours >= 1) return $"in {(int)remaining.TotalHours}h {remaining.Minutes}m";
+        return $"in {Math.Max(1, (int)remaining.TotalMinutes)}m";
     }
 }

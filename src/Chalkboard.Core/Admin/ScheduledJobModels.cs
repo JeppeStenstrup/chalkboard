@@ -21,7 +21,8 @@ public sealed record ScheduledJobDefinition(
     string JobType,
     bool CanRunManually,
     bool DefaultEnabled,
-    int SortOrder);
+    int SortOrder,
+    int? IntervalMinutes = null);
 
 public static class ScheduledJobCatalog
 {
@@ -37,7 +38,8 @@ public static class ScheduledJobCatalog
             JobType: BackgroundJobTypes.ScrapeAndIngest,
             CanRunManually: true,
             DefaultEnabled: true,
-            SortOrder: 1),
+            SortOrder: 1,
+            IntervalMinutes: null),
         new(
             Key: ScheduledJobKeys.NhlDynamicWaves,
             DisplayName: "NHL Dynamic Scrape Waves",
@@ -48,7 +50,8 @@ public static class ScheduledJobCatalog
             JobType: BackgroundJobTypes.ScrapeAndIngest,
             CanRunManually: true,
             DefaultEnabled: true,
-            SortOrder: 2),
+            SortOrder: 2,
+            IntervalMinutes: null),
         new(
             Key: ScheduledJobKeys.SelfHealIntegrity,
             DisplayName: "Self-Healing Integrity Sweeper",
@@ -59,7 +62,8 @@ public static class ScheduledJobCatalog
             JobType: BackgroundJobTypes.SelfHealIntegrity,
             CanRunManually: true,
             DefaultEnabled: true,
-            SortOrder: 3),
+            SortOrder: 3,
+            IntervalMinutes: 120),
         new(
             Key: ScheduledJobKeys.AnalyticsPrecompute,
             DisplayName: "Pre-Computed Analytics Rollup",
@@ -70,7 +74,8 @@ public static class ScheduledJobCatalog
             JobType: BackgroundJobTypes.AnalyticsPrecompute,
             CanRunManually: true,
             DefaultEnabled: true,
-            SortOrder: 4),
+            SortOrder: 4,
+            IntervalMinutes: 360),
         new(
             Key: ScheduledJobKeys.ShareCardPrewarm,
             DisplayName: "Share Card PNG Pre-Warming",
@@ -81,7 +86,8 @@ public static class ScheduledJobCatalog
             JobType: BackgroundJobTypes.ShareCardPrewarm,
             CanRunManually: true,
             DefaultEnabled: true,
-            SortOrder: 5),
+            SortOrder: 5,
+            IntervalMinutes: 240),
         new(
             Key: ScheduledJobKeys.UsageRollup,
             DisplayName: "Usage Analytics Rollup & Prune",
@@ -92,7 +98,8 @@ public static class ScheduledJobCatalog
             JobType: BackgroundJobTypes.UsageRollup,
             CanRunManually: true,
             DefaultEnabled: true,
-            SortOrder: 6),
+            SortOrder: 6,
+            IntervalMinutes: 360),
         new(
             Key: ScheduledJobKeys.DbHousekeeping,
             DisplayName: "DB Housekeeping, Proxy Health & Backups",
@@ -103,7 +110,8 @@ public static class ScheduledJobCatalog
             JobType: BackgroundJobTypes.DbHousekeeping,
             CanRunManually: true,
             DefaultEnabled: true,
-            SortOrder: 7)
+            SortOrder: 7,
+            IntervalMinutes: 1440)
     ];
 
     private static readonly Dictionary<string, ScheduledJobDefinition> ByKey =
@@ -140,4 +148,6 @@ public sealed record ScheduledJobAdminRowDto(
     DateTime? LastRunUtc,
     double? LastRunDurationSeconds,
     string? LastRunSummary,
-    string? LastRunError);
+    string? LastRunError,
+    DateTime? NextRunUtc = null,
+    string? NextRunLabel = null);
