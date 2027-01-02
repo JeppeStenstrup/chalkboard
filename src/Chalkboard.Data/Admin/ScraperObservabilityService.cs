@@ -126,15 +126,22 @@ public sealed class ScraperObservabilityService(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<Result<int>> ClearStuckRunsAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<int>> ClearStuckRunsAsync(
+        long? runId = null,
+        CancellationToken cancellationToken = default)
     {
         await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
         var now = DateTime.UtcNow;
         var cutoff = now.AddMinutes(-30);
 
-        var stuckRuns = await dbContext.ScraperRuns
-            .Where(r => r.Status == "Running" && r.StartedUtc < cutoff)
-            .ToListAsync(cancellationToken);
+        var query = dbContext.ScraperRuns
+            .Where(r => r.Status == "Running" && r.StartedUtc < cutoff);
+        if (runId.HasValue)
+        {
+            query = query.Where(r => r.Id == runId.Value);
+        }
+
+        var stuckRuns = await query.ToListAsync(cancellationToken);
 
         foreach (var run in stuckRuns)
         {
@@ -144,9 +151,10 @@ public sealed class ScraperObservabilityService(
             run.ErrorMessage ??= "Cleared stuck run (exceeded 30m timeout).";
         }
 
+        var clearedIds = stuckRuns.Select(r => r.Id).ToHashSet();
         var activeSports = await dbContext.ScraperRuns
             .AsNoTracking()
-            .Where(r => r.Status == "Running" && r.StartedUtc >= cutoff)
+            .Where(r => r.Status == "Running" && r.StartedUtc >= cutoff && !clearedIds.Contains(r.Id))
             .Select(r => r.Sport)
             .Distinct()
             .ToListAsync(cancellationToken);

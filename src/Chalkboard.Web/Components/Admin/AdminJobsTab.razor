@@ -10,8 +10,8 @@
                 <CbCardHeader Title="Stuck Scraper Runs">
                     <Actions>
                         <CbBadge Variant="CbVariant.Danger">@Dashboard.ActiveStuckRuns.Count stuck (&gt;30m)</CbBadge>
-                        <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnClearStuckRuns.InvokeAsync())">
-                            Clear Stuck Runs
+                        <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnClearStuckRuns.InvokeAsync(null))">
+                            Clear All
                         </CbButton>
                     </Actions>
                 </CbCardHeader>
@@ -19,6 +19,7 @@
                     <div class="cb-admin-runs">
                         @foreach (var run in Dashboard.ActiveStuckRuns)
                         {
+                            var runId = run.Id;
                             <div class="cb-admin-run-item is-stuck">
                                 <div class="cb-admin-run-summary">
                                     <span class="cb-admin-run-badges">
@@ -29,6 +30,9 @@
                                     </span>
                                     <span class="cb-admin-run-meta">
                                         Started @FormatLocal(run.StartedUtc) · @FormatElapsed(run.StartedUtc)
+                                        <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnClearStuckRuns.InvokeAsync(runId))">
+                                            Clear
+                                        </CbButton>
                                     </span>
                                 </div>
                             </div>
@@ -178,6 +182,15 @@
                                 </summary>
                                 <div class="cb-admin-run-body">
                                     <div class="cb-admin-run-jobs"><strong>Jobs:</strong> <code>@run.Jobs</code> • <strong>Files:</strong> @run.FilesIngested</div>
+                                    @if (isStuck)
+                                    {
+                                        var stuckRunId = run.Id;
+                                        <div class="cb-admin-actions">
+                                            <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnClearStuckRuns.InvokeAsync(stuckRunId))">
+                                                Clear Stuck Run
+                                            </CbButton>
+                                        </div>
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(run.ErrorMessage))
                                     {
                                         <div class="cb-admin-run-error">@run.ErrorMessage</div>
@@ -206,7 +219,7 @@
     [Parameter] public EventCallback<(string Sport, bool Pause)> OnTogglePause { get; set; }
     [Parameter] public EventCallback OnTriggerUsageRollup { get; set; }
     [Parameter] public EventCallback<SportKind> OnSyncSnapshots { get; set; }
-    [Parameter] public EventCallback OnClearStuckRuns { get; set; }
+    [Parameter] public EventCallback<long?> OnClearStuckRuns { get; set; }
     [Parameter] public EventCallback<string> OnClearPipelineError { get; set; }
 
     private string _runFilter = "ALL";

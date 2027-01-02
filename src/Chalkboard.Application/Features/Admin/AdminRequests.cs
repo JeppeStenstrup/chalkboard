@@ -171,7 +171,7 @@ public sealed class SetAutoSchedulePausedCommandHandler(ScraperObservabilityServ
     }
 }
 
-public sealed record ClearStuckScraperRunsCommand : ICommand<Result<int>>;
+public sealed record ClearStuckScraperRunsCommand(long? RunId = null) : ICommand<Result<int>>;
 
 public sealed class ClearStuckScraperRunsCommandHandler(ScraperObservabilityService observability)
     : ICommandHandler<ClearStuckScraperRunsCommand, Result<int>>
@@ -179,7 +179,7 @@ public sealed class ClearStuckScraperRunsCommandHandler(ScraperObservabilityServ
     public async ValueTask<Result<int>> Handle(
         ClearStuckScraperRunsCommand command,
         CancellationToken cancellationToken) =>
-        await observability.ClearStuckRunsAsync(cancellationToken);
+        await observability.ClearStuckRunsAsync(command.RunId, cancellationToken);
 }
 
 public sealed record ClearPipelineErrorCommand(string Sport) : ICommand<Result>;

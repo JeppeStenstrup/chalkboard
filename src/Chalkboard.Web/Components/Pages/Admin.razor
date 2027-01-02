@@ -94,7 +94,7 @@
                                            IsBusy="@_isBusy"
                                            FormatLocal="@FormatLocal"
                                            OnRefresh="@(() => LoadAsync(clearMessages: false, forceRefreshDiagnostics: true))"
-                                           OnClearStuckRuns="HandleClearStuckRunsAsync"
+                                           OnClearStuckRuns="@(() => HandleClearStuckRunsAsync(null))"
                                            OnSyncSnapshots="HandleSyncSnapshotsAsync"
                                            OnTriggerNba="HandleTriggerNbaAsync"
                                            OnTriggerNhl="HandleTriggerNhlAsync"
@@ -461,12 +461,12 @@
         await LoadAsync(clearMessages: false);
     }
 
-    private async Task HandleClearStuckRunsAsync()
+    private async Task HandleClearStuckRunsAsync(long? runId)
     {
         _isBusy = true;
         _errorMessage = null;
         _statusMessage = null;
-        await Mediator.Send(new ClearStuckScraperRunsCommand())
+        await Mediator.Send(new ClearStuckScraperRunsCommand(runId))
             .HandleAsync(
                 onSuccess: count => _statusMessage = count > 0
                     ? $"Cleared {count} stuck scraper run(s)."
