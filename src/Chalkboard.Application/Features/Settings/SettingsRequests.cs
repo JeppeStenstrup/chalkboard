@@ -121,6 +121,17 @@ public sealed class SaveUserThemeCommandHandler(UserSettingsService settingsServ
         await settingsService.SaveThemeAsync(command.UserId, command.Theme, cancellationToken);
 }
 
+public sealed record SaveUserClockFormatCommand(int UserId, bool Use24HourClock) : ICommand<Result>;
+
+public sealed class SaveUserClockFormatCommandHandler(UserSettingsService settingsService)
+    : ICommandHandler<SaveUserClockFormatCommand, Result>
+{
+    public async ValueTask<Result> Handle(
+        SaveUserClockFormatCommand command,
+        CancellationToken cancellationToken) =>
+        await settingsService.SaveClockFormatAsync(command.UserId, command.Use24HourClock, cancellationToken);
+}
+
 public sealed record SaveActiveSportCommand(int UserId, SportKind Sport) : ICommand<Result>;
 
 public sealed class SaveActiveSportCommandHandler(UserSettingsService settingsService)

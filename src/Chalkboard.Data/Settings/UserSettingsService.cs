@@ -365,6 +365,50 @@ public sealed class UserSettingsService(
         return Result.Success();
     }
 
+    public async Task<Result> SaveClockFormatAsync(
+        int userId,
+        bool use24HourClock,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId <= 0)
+            return Result.Failure(Error.Unauthorized("Settings.AuthRequired", "Sign in required."));
+
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        var now = DateTime.UtcNow;
+        var entity = await dbContext.UserSettings
+            .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+
+        if (entity is null)
+        {
+            dbContext.UserSettings.Add(new UserSettingsEntity
+            {
+                UserId = userId,
+                FavoriteSport = preferences.FavoriteSport.ToCode(),
+                FavoriteTeamAbbreviation = preferences.DefaultTeamAbbreviation ?? string.Empty,
+                FavoritePlayerIdsJson = JsonSerializer.Serialize(preferences.FavoritePlayerIds.OrderBy(id => id)),
+                FavoriteNhlTeamAbbreviation = preferences.DefaultNhlTeamAbbreviation ?? string.Empty,
+                FavoriteNhlPlayerIdsJson = JsonSerializer.Serialize(preferences.FavoriteNhlPlayerIds.OrderBy(id => id)),
+                Use24HourClock = use24HourClock,
+                TimeZoneId = preferences.TimeZoneId,
+                DateFormat = preferences.DateFormat.ToCode(),
+                TonightSlateLayout = preferences.TonightSlateLayout.ToStorageString(),
+                Theme = preferences.Theme.ToCode(),
+                UpdatedUtc = now
+            });
+        }
+        else
+        {
+            entity.Use24HourClock = use24HourClock;
+            entity.UpdatedUtc = now;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        preferences.Use24HourClock = use24HourClock;
+        preferences.NotifyChanged();
+        return Result.Success();
+    }
+
     public async Task<Result<IReadOnlyList<SettingsTeamOption>>> GetTeamOptionsAsync(
         CancellationToken cancellationToken = default)
     {

@@ -75,7 +75,11 @@ public static class GuestPreferencesEndpoints
             if (Enum.TryParse<SportKind>(form["sport"].ToString(), ignoreCase: true, out var parsedSport))
                 nextSport = parsedSport;
 
-            WriteCookie(ctx, existing with { Theme = nextTheme, FavoriteSport = nextSport });
+            var nextUse24Hour = existing.Use24HourClock;
+            if (bool.TryParse(form["use24HourClock"].ToString(), out var parsed24h))
+                nextUse24Hour = parsed24h;
+
+            WriteCookie(ctx, existing with { Theme = nextTheme, FavoriteSport = nextSport, Use24HourClock = nextUse24Hour });
             return Results.LocalRedirect(safeReturnUrl);
         }).DisableAntiforgery();
 

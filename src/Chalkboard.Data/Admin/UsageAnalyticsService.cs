@@ -6,7 +6,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Chalkboard.Data.Admin;
 
-public sealed class UsageAnalyticsService(IDbContextFactory<ChalkboardDbContext> dbFactory)
+public sealed class UsageAnalyticsService(
+    IDbContextFactory<ChalkboardDbContext> dbFactory,
+    AdminDiagnosticsService diagnostics)
 {
     public async Task WriteBatchAsync(
         IReadOnlyList<UsageEventInput> batch,
@@ -390,6 +392,11 @@ public sealed class UsageAnalyticsService(IDbContextFactory<ChalkboardDbContext>
         var pruned = await db.UsageEvents
             .Where(e => string.Compare(e.DayUtc, cutoffStr) < 0)
             .ExecuteDeleteAsync(cancellationToken);
+
+        if (daysRolledUp > 0 || pruned > 0)
+        {
+            await diagnostics.TryRefreshMaterializedViewSafeAsync("UsageRollup", cancellationToken);
+        }
 
         return Result.Success(new UsageRollupResultDto(daysRolledUp, pruned));
     }

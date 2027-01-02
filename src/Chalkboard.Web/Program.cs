@@ -86,6 +86,7 @@ builder.Services.AddSingleton<ShareCardPngRasterizer>();
 builder.Services.AddScoped<CbToastService>();
 builder.Services.AddScoped<SportState>();
 builder.Services.AddScoped<ThemeState>();
+builder.Services.AddScoped<AdminAlertState>();
 builder.Services.AddScoped<CircuitUsageContext>();
 builder.Services.AddHostedService<UsageEventWriterService>();
 builder.Services.AddRazorComponents()

@@ -401,12 +401,12 @@
     private IReadOnlyList<CbTabItem> TabItems => SportState.CanAccessNhl
         ? [
             new(TabGeneral, "General"),
-            new(TabNba, "NBA", string.IsNullOrWhiteSpace(_selectedTeam) ? "None" : _selectedTeam),
-            new(TabNhl, "NHL", string.IsNullOrWhiteSpace(_selectedNhlTeam) ? "None" : _selectedNhlTeam)
+            new(TabNba, "NBA", string.IsNullOrWhiteSpace(_selectedTeam) ? null : _selectedTeam),
+            new(TabNhl, "NHL", string.IsNullOrWhiteSpace(_selectedNhlTeam) ? null : _selectedNhlTeam)
           ]
         : [
             new(TabGeneral, "General"),
-            new(TabNba, "NBA", string.IsNullOrWhiteSpace(_selectedTeam) ? "None" : _selectedTeam)
+            new(TabNba, "NBA", string.IsNullOrWhiteSpace(_selectedTeam) ? null : _selectedTeam)
           ];
 
     private IEnumerable<SettingsPlayerOption> SelectedPlayerDetails =>

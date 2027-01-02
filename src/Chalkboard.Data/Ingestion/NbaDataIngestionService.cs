@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Chalkboard.Core.Common;
+using Chalkboard.Data.Admin;
 using Chalkboard.Data.Dna;
 using Chalkboard.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,7 @@ public sealed class NbaDataIngestionService(
     IDbContextFactory<ChalkboardDbContext> dbFactory,
     IngestionOptions options,
     TeamDnaService teamDnaService,
+    AdminDiagnosticsService diagnostics,
     ILogger<NbaDataIngestionService> logger)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -167,6 +169,8 @@ public sealed class NbaDataIngestionService(
         {
             logger.LogWarning(ex, "Post-ingest NBA near-term prediction snapshot sync failed.");
         }
+
+        await diagnostics.TryRefreshMaterializedViewSafeAsync("NbaIngest", cancellationToken);
 
         stopwatch.Stop();
         var summary = new IngestionSummary(

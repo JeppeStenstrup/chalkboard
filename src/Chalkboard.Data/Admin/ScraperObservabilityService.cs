@@ -9,7 +9,8 @@ namespace Chalkboard.Data.Admin;
 
 public sealed class ScraperObservabilityService(
     IDbContextFactory<ChalkboardDbContext> dbFactory,
-    IngestionOptions options)
+    IngestionOptions options,
+    AdminDiagnosticsService diagnostics)
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
@@ -98,6 +99,9 @@ public sealed class ScraperObservabilityService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await diagnostics.TryRefreshMaterializedViewSafeAsync(
+            $"ScraperRun:{sportCode}:{(succeeded ? "Succeeded" : "Failed")}",
+            cancellationToken);
     }
 
     public async Task UpdatePlannedWavesAsync(
@@ -120,6 +124,69 @@ public sealed class ScraperObservabilityService(
         state.UpdatedUtc = now;
 
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<Result<int>> ClearStuckRunsAsync(
+        long? runId = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var cutoff = now.AddMinutes(-30);
+
+        var query = dbContext.ScraperRuns
+            .Where(r => r.Status == "Running" && r.StartedUtc < cutoff);
+        if (runId.HasValue)
+        {
+            query = query.Where(r => r.Id == runId.Value);
+        }
+
+        var stuckRuns = await query.ToListAsync(cancellationToken);
+
+        foreach (var run in stuckRuns)
+        {
+            run.Status = "Failed";
+            run.FinishedUtc = now;
+            run.DurationSeconds = Math.Round((now - DateTime.SpecifyKind(run.StartedUtc, DateTimeKind.Utc)).TotalSeconds, 2);
+            run.ErrorMessage ??= "Cleared stuck run (exceeded 30m timeout).";
+        }
+
+        var clearedIds = stuckRuns.Select(r => r.Id).ToHashSet();
+        var activeSports = await dbContext.ScraperRuns
+            .AsNoTracking()
+            .Where(r => r.Status == "Running" && r.StartedUtc >= cutoff && !clearedIds.Contains(r.Id))
+            .Select(r => r.Sport)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var activeSet = activeSports.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var runningStates = await dbContext.ScraperScheduleStates
+            .Where(s => s.IsRunning)
+            .ToListAsync(cancellationToken);
+        foreach (var state in runningStates)
+        {
+            if (!activeSet.Contains(state.Sport))
+            {
+                state.IsRunning = false;
+                state.CurrentJobLabel = null;
+                state.UpdatedUtc = now;
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await diagnostics.TryRefreshMaterializedViewSafeAsync("ClearStuckRuns", cancellationToken);
+        return Result.Success(stuckRuns.Count);
+    }
+
+    public async Task<Result> ClearPipelineErrorAsync(string sport, CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var sportCode = sport.ToUpperInvariant();
+        var state = await GetOrCreateStateAsync(dbContext, sportCode, cancellationToken);
+        state.LastErrorMessage = null;
+        state.UpdatedUtc = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Result.Success();
     }
 
     public async Task<Result<bool>> SetAutoSchedulePausedAsync(
@@ -249,18 +316,45 @@ public sealed class ScraperObservabilityService(
                 r.LogTail))
             .ToListAsync(cancellationToken);
 
-        var counts = new DatabaseHealthCountsDto(
-            NbaTeams: await dbContext.Teams.CountAsync(cancellationToken),
-            NbaGames: await dbContext.Games.CountAsync(cancellationToken),
-            NbaPlayerGameLogs: await dbContext.PlayerGameLogs.CountAsync(cancellationToken),
-            NbaShots: await dbContext.Shots.CountAsync(cancellationToken),
-            NbaTeamDnaStats: await dbContext.NbaTeamDnaStats.CountAsync(cancellationToken),
-            NhlTeams: await dbContext.NhlTeams.CountAsync(cancellationToken),
-            NhlGames: await dbContext.NhlGames.CountAsync(cancellationToken),
-            NhlPlayerGameLogs: await dbContext.NhlSkaterGameLogs.CountAsync(cancellationToken) + await dbContext.NhlGoalieGameLogs.CountAsync(cancellationToken),
-            NhlShots: await dbContext.NhlShots.CountAsync(cancellationToken),
-            NhlGoalReplays: await dbContext.NhlGoalReplays.CountAsync(cancellationToken),
-            PredictionSnapshots: await dbContext.GamePredictionSnapshots.CountAsync(cancellationToken));
+        var stuckCutoff = DateTime.UtcNow.AddMinutes(-30);
+        var stuckRuns = await dbContext.ScraperRuns
+            .AsNoTracking()
+            .Where(r => r.Status == "Running" && r.StartedUtc < stuckCutoff)
+            .OrderByDescending(r => r.StartedUtc)
+            .Select(r => new ScraperRunDto(
+                r.Id,
+                r.Sport,
+                r.TriggerType,
+                r.Jobs,
+                r.Status,
+                r.UsedProxy,
+                r.StartedUtc,
+                r.FinishedUtc,
+                r.DurationSeconds,
+                r.FilesIngested,
+                r.RecordsUpserted,
+                r.ErrorMessage,
+                r.LogTail))
+            .ToListAsync(cancellationToken);
+
+        var snap = await dbContext.AdminDiagnosticsView
+            .AsNoTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var counts = snap is not null
+            ? new DatabaseHealthCountsDto(
+                NbaTeams: snap.NbaTeams,
+                NbaGames: snap.NbaGames,
+                NbaPlayerGameLogs: snap.NbaPlayerGameLogs,
+                NbaShots: snap.NbaShots,
+                NbaTeamDnaStats: snap.NbaTeamDnaStats,
+                NhlTeams: snap.NhlTeams,
+                NhlGames: snap.NhlGames,
+                NhlPlayerGameLogs: snap.NhlSkaterGameLogs + snap.NhlGoalieGameLogs,
+                NhlShots: snap.NhlShots,
+                NhlGoalReplays: snap.NhlGoalReplays,
+                PredictionSnapshots: snap.PredictionSnapshots)
+            : new DatabaseHealthCountsDto(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
         var proxyConfigured = !string.IsNullOrWhiteSpace(options.NbaProxyUrl);
         var nbaStatus = await MapOrComputeStatusAsync("NBA", states.GetValueOrDefault("NBA"), proxyConfigured, cancellationToken);
@@ -274,7 +368,8 @@ public sealed class ScraperObservabilityService(
             RecentRuns: recentRuns,
             DbCounts: counts,
             BuildInfo: AppIdentity.GetBuildInfo(),
-            GeneratedUtc: DateTime.UtcNow));
+            GeneratedUtc: DateTime.UtcNow,
+            StuckRuns: stuckRuns));
     }
 
     private async Task<ScraperScheduleStatusDto> MapOrComputeStatusAsync(

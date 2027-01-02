@@ -614,7 +614,14 @@ else
 
         if (_mode == GamesBrowseMode.ByDate)
         {
-            await LoadSlateAsync();
+            if (!_archiveLoaded)
+            {
+                await Task.WhenAll(LoadSlateAsync(), LoadArchiveAsync());
+            }
+            else
+            {
+                await LoadSlateAsync();
+            }
         }
         else if (!_archiveLoaded)
         {

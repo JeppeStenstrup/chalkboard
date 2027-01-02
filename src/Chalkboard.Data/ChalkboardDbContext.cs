@@ -54,6 +54,9 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     public DbSet<UsageEventEntity> UsageEvents => Set<UsageEventEntity>();
     public DbSet<UsageDailyRollupEntity> UsageDailyRollups => Set<UsageDailyRollupEntity>();
 
+    // Materialized Admin Diagnostics View
+    public DbSet<AdminDiagnosticsSnapshotView> AdminDiagnosticsView => Set<AdminDiagnosticsSnapshotView>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

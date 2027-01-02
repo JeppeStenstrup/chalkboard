@@ -48,7 +48,7 @@ else
     <button type="button"
             class="cb-film-tab @(_activeTab == "log" ? "active" : "")"
             @onclick="@SwitchToLogTabAsync">
-        Tagged Possessions (@_allTaggedLog.Count)
+        @(_allTaggedLog.Count > 0 ? $"Tagged Possessions ({_allTaggedLog.Count})" : "Tagged Possessions")
     </button>
 </div>
 }
