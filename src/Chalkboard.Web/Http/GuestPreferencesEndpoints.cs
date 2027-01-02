@@ -35,6 +35,8 @@ public static class GuestPreferencesEndpoints
             if (string.IsNullOrWhiteSpace(tz))
                 tz = GameTimeFormatter.DefaultTimeZoneId;
 
+            var dateFormat = DateFormatPreferenceExtensions.ParseOrDefault(form["dateFormat"].ToString());
+
             var nbaTeam = NormalizeTeam(form["favoriteTeam"].ToString());
             var nhlTeam = NormalizeTeam(form["favoriteNhlTeam"].ToString());
             var nbaPlayers = ParseIdList(form["favoritePlayerIds"].ToString());
@@ -49,7 +51,8 @@ public static class GuestPreferencesEndpoints
                 TonightSlateLayout: layout,
                 Theme: theme,
                 FavoritePlayerIds: nbaPlayers,
-                FavoriteNhlPlayerIds: nhlPlayers);
+                FavoriteNhlPlayerIds: nhlPlayers,
+                DateFormat: dateFormat);
 
             WriteCookie(ctx, dto);
             return Results.LocalRedirect(safeReturnUrl);
@@ -72,7 +75,11 @@ public static class GuestPreferencesEndpoints
             if (Enum.TryParse<SportKind>(form["sport"].ToString(), ignoreCase: true, out var parsedSport))
                 nextSport = parsedSport;
 
-            WriteCookie(ctx, existing with { Theme = nextTheme, FavoriteSport = nextSport });
+            var nextUse24Hour = existing.Use24HourClock;
+            if (bool.TryParse(form["use24HourClock"].ToString(), out var parsed24h))
+                nextUse24Hour = parsed24h;
+
+            WriteCookie(ctx, existing with { Theme = nextTheme, FavoriteSport = nextSport, Use24HourClock = nextUse24Hour });
             return Results.LocalRedirect(safeReturnUrl);
         }).DisableAntiforgery();
 

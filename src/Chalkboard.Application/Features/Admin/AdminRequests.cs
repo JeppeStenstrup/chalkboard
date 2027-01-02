@@ -13,13 +13,19 @@ namespace Chalkboard.Application.Features.Admin;
 
 public sealed record AdminDashboardPageVm(
     AdminObservabilityDashboardDto? Dashboard,
+    UsageDashboardDto? Usage,
+    AdminDataIntegrityDto? Integrity,
+    AdminIngestionOverviewDto? Ingestion,
+    AdminAlertSummaryDto Alerts,
     IReadOnlyList<UserAccountDto> Users,
     IReadOnlyList<FeatureGroupAdminDto> FeatureGroups);
 
-public sealed record GetAdminDashboardPageQuery : IQuery<Result<AdminDashboardPageVm>>;
+public sealed record GetAdminDashboardPageQuery(int UsageWindowDays = 30) : IQuery<Result<AdminDashboardPageVm>>;
 
 public sealed class GetAdminDashboardPageQueryHandler(
     ScraperObservabilityService observability,
+    UsageAnalyticsService usageAnalytics,
+    AdminDiagnosticsService diagnostics,
     AuthService authService,
     FeatureFlagService featureFlagService) : IQueryHandler<GetAdminDashboardPageQuery, Result<AdminDashboardPageVm>>
 {
@@ -28,19 +34,54 @@ public sealed class GetAdminDashboardPageQueryHandler(
         CancellationToken cancellationToken)
     {
         var dashTask = observability.GetAdminDashboardAsync(cancellationToken);
+        var usageTask = usageAnalytics.GetDashboardAsync(query.UsageWindowDays, cancellationToken);
+        var integrityTask = diagnostics.GetDataIntegrityAsync(cancellationToken);
+        var ingestionTask = diagnostics.GetIngestionOverviewAsync(cancellationToken);
         var usersTask = authService.GetAllUsersAsync(cancellationToken);
         var flagsTask = featureFlagService.GetAdminGroupsAsync(cancellationToken);
-        await Task.WhenAll(dashTask, usersTask, flagsTask);
+        await Task.WhenAll(dashTask, usageTask, integrityTask, ingestionTask, usersTask, flagsTask);
 
         var dashRes = await dashTask;
         if (dashRes.TryGetError(out var dashErr))
             return Result.Failure<AdminDashboardPageVm>(dashErr);
 
         var dashboard = dashRes.TryGetValue(out var d) ? d : null;
+        var usage = (await usageTask).TryGetValue(out var us) ? us : null;
+        var integrity = (await integrityTask).TryGetValue(out var ig) ? ig : null;
+        var ingestion = (await ingestionTask).TryGetValue(out var ing) ? ing : null;
         var users = (await usersTask).TryGetValue(out var u) ? u : [];
         var groups = (await flagsTask).TryGetValue(out var g) ? g : [];
 
-        return Result.Success(new AdminDashboardPageVm(dashboard, users, groups));
+        var alerts = dashboard is not null && integrity is not null && ingestion is not null
+            ? diagnostics.BuildAlertSummary(integrity, ingestion, dashboard.NbaStatus, dashboard.NhlStatus)
+            : AdminAlertSummaryDto.Empty;
+
+        return Result.Success(new AdminDashboardPageVm(dashboard, usage, integrity, ingestion, alerts, users, groups));
+    }
+}
+
+public sealed record GetAdminAlertSummaryQuery : IQuery<Result<AdminAlertSummaryDto>>;
+
+public sealed class GetAdminAlertSummaryQueryHandler(AdminDiagnosticsService diagnostics)
+    : IQueryHandler<GetAdminAlertSummaryQuery, Result<AdminAlertSummaryDto>>
+{
+    public async ValueTask<Result<AdminAlertSummaryDto>> Handle(
+        GetAdminAlertSummaryQuery query,
+        CancellationToken cancellationToken) =>
+        await diagnostics.GetAlertSummaryAsync(cancellationToken);
+}
+
+public sealed record RefreshAdminDiagnosticsCommand : ICommand<Result>;
+
+public sealed class RefreshAdminDiagnosticsCommandHandler(AdminDiagnosticsService diagnostics)
+    : ICommandHandler<RefreshAdminDiagnosticsCommand, Result>
+{
+    public async ValueTask<Result> Handle(
+        RefreshAdminDiagnosticsCommand command,
+        CancellationToken cancellationToken)
+    {
+        await diagnostics.RefreshMaterializedViewAsync(cancellationToken);
+        return Result.Success();
     }
 }
 
@@ -101,7 +142,9 @@ public sealed class GetAdminIngestionOverviewQueryHandler(AdminDiagnosticsServic
 
 public sealed record SyncPredictionSnapshotsCommand(SportKind Sport) : ICommand<Result<int>>;
 
-public sealed class SyncPredictionSnapshotsCommandHandler(TeamDnaService teamDnaService)
+public sealed class SyncPredictionSnapshotsCommandHandler(
+    TeamDnaService teamDnaService,
+    AdminDiagnosticsService diagnostics)
     : ICommandHandler<SyncPredictionSnapshotsCommand, Result<int>>
 {
     public async ValueTask<Result<int>> Handle(
@@ -109,6 +152,7 @@ public sealed class SyncPredictionSnapshotsCommandHandler(TeamDnaService teamDna
         CancellationToken cancellationToken)
     {
         var synced = await teamDnaService.SyncDailyPredictionSnapshotsAsync(command.Sport, cancellationToken);
+        await diagnostics.TryRefreshMaterializedViewSafeAsync($"ManualSnapshotSync:{command.Sport}", cancellationToken);
         return Result.Success(synced);
     }
 }
@@ -125,6 +169,28 @@ public sealed class SetAutoSchedulePausedCommandHandler(ScraperObservabilityServ
         await observability.SetAutoSchedulePausedAsync(command.Sport, command.Paused, cancellationToken);
         return Result.Success();
     }
+}
+
+public sealed record ClearStuckScraperRunsCommand(long? RunId = null) : ICommand<Result<int>>;
+
+public sealed class ClearStuckScraperRunsCommandHandler(ScraperObservabilityService observability)
+    : ICommandHandler<ClearStuckScraperRunsCommand, Result<int>>
+{
+    public async ValueTask<Result<int>> Handle(
+        ClearStuckScraperRunsCommand command,
+        CancellationToken cancellationToken) =>
+        await observability.ClearStuckRunsAsync(command.RunId, cancellationToken);
+}
+
+public sealed record ClearPipelineErrorCommand(string Sport) : ICommand<Result>;
+
+public sealed class ClearPipelineErrorCommandHandler(ScraperObservabilityService observability)
+    : ICommandHandler<ClearPipelineErrorCommand, Result>
+{
+    public async ValueTask<Result> Handle(
+        ClearPipelineErrorCommand command,
+        CancellationToken cancellationToken) =>
+        await observability.ClearPipelineErrorAsync(command.Sport, cancellationToken);
 }
 
 public sealed record UpdateUserRoleCommand(int UserId, string NewRole) : ICommand<Result<UserAccountDto>>;

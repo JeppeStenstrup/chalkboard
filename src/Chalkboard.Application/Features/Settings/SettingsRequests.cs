@@ -86,7 +86,8 @@ public sealed record SaveUserSettingsCommand(
     string? FavoriteNhlTeamAbbreviation,
     IReadOnlyCollection<int>? FavoriteNhlPlayerIds,
     TonightSlateLayout TonightSlateLayout,
-    ThemeMode Theme) : ICommand<Result<UserSettingsDto>>;
+    ThemeMode Theme,
+    DateFormatPreference DateFormat = DateFormatPreference.Ymd) : ICommand<Result<UserSettingsDto>>;
 
 public sealed class SaveUserSettingsCommandHandler(UserSettingsService settingsService)
     : ICommandHandler<SaveUserSettingsCommand, Result<UserSettingsDto>>
@@ -105,6 +106,7 @@ public sealed class SaveUserSettingsCommandHandler(UserSettingsService settingsS
             favoriteNhlPlayerIds: command.FavoriteNhlPlayerIds,
             tonightSlateLayout: command.TonightSlateLayout,
             theme: command.Theme,
+            dateFormat: command.DateFormat,
             cancellationToken: cancellationToken);
 }
 
@@ -117,6 +119,17 @@ public sealed class SaveUserThemeCommandHandler(UserSettingsService settingsServ
         SaveUserThemeCommand command,
         CancellationToken cancellationToken) =>
         await settingsService.SaveThemeAsync(command.UserId, command.Theme, cancellationToken);
+}
+
+public sealed record SaveUserClockFormatCommand(int UserId, bool Use24HourClock) : ICommand<Result>;
+
+public sealed class SaveUserClockFormatCommandHandler(UserSettingsService settingsService)
+    : ICommandHandler<SaveUserClockFormatCommand, Result>
+{
+    public async ValueTask<Result> Handle(
+        SaveUserClockFormatCommand command,
+        CancellationToken cancellationToken) =>
+        await settingsService.SaveClockFormatAsync(command.UserId, command.Use24HourClock, cancellationToken);
 }
 
 public sealed record SaveActiveSportCommand(int UserId, SportKind Sport) : ICommand<Result>;

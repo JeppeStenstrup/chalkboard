@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Chalkboard.Core.Common;
+using Chalkboard.Data.Admin;
 using Chalkboard.Data.Dna;
 using Chalkboard.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,7 @@ public sealed class NhlDataIngestionService(
     IDbContextFactory<ChalkboardDbContext> dbFactory,
     IngestionOptions options,
     TeamDnaService teamDnaService,
+    AdminDiagnosticsService diagnostics,
     ILogger<NhlDataIngestionService> logger)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -169,6 +171,8 @@ public sealed class NhlDataIngestionService(
         {
             logger.LogWarning(ex, "Post-ingest NHL near-term prediction snapshot sync failed.");
         }
+
+        await diagnostics.TryRefreshMaterializedViewSafeAsync("NhlIngest", cancellationToken);
 
         stopwatch.Stop();
         logger.LogInformation(

@@ -48,7 +48,7 @@ else
     <button type="button"
             class="cb-film-tab @(_activeTab == "log" ? "active" : "")"
             @onclick="@SwitchToLogTabAsync">
-        Tagged Possessions (@_allTaggedLog.Count)
+        @(_allTaggedLog.Count > 0 ? $"Tagged Possessions ({_allTaggedLog.Count})" : "Tagged Possessions")
     </button>
 </div>
 }
@@ -85,7 +85,7 @@ else if (_activeTab == "pbp")
                             class="cb-game-pill @(isCurrent ? "active" : "") @(isNyk ? "is-nyk" : "")"
                             @onclick="@(() => SelectGameAsync(g.GameId))">
                         <span class="cb-game-pill-matchup">@g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore</span>
-                        <span class="cb-game-pill-date">@g.GameDate • @g.EventCount plays</span>
+                        <span class="cb-game-pill-date">@GameTimeFormatter.FormatDate(g.GameDate, Preferences.DateFormat) • @g.EventCount plays</span>
                     </button>
                 }
             </div>
@@ -98,7 +98,7 @@ else if (_activeTab == "pbp")
                     @foreach (var g in _games)
                     {
                         <option value="@g.GameId">
-                            @g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore (@g.GameDate)
+                            @g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore (@GameTimeFormatter.FormatDate(g.GameDate, Preferences.DateFormat))
                         </option>
                     }
                 </select>

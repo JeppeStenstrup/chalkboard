@@ -1,4 +1,5 @@
 @using Chalkboard.Core.Admin
+@using Chalkboard.Core.Common
 
 @if (IsLoading && Integrity is null)
 {
@@ -40,6 +41,86 @@ else if (Integrity is not null)
                             </div>
                             <div class="cb-integrity-summary">@check.Summary</div>
                             <div class="cb-integrity-detail">@check.Detail</div>
+                            @if (check.Status != IntegrityCheckStatus.Pass)
+                            {
+                                <div class="cb-integrity-actions">
+                                    @switch (check.Key)
+                                    {
+                                        case "stuck-scraper-runs":
+                                            <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnClearStuckRuns.InvokeAsync())">
+                                                Clear Stuck Runs
+                                            </CbButton>
+                                            break;
+
+                                        case "prediction-grading":
+                                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nba))">
+                                                Sync NBA Snapshots
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nhl))">
+                                                Sync NHL Snapshots
+                                            </CbButton>
+                                            break;
+
+                                        case "nba-team-dna":
+                                            <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnTriggerNba.InvokeAsync(("Manual", null, true)))">
+                                                Run NBA Full Sync
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nba, true)))">
+                                                Ingest NBA from Disk
+                                            </CbButton>
+                                            break;
+
+                                        case "nba-game-coverage":
+                                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnTriggerNba.InvokeAsync(("Manual", null, true)))">
+                                                Backfill NBA Games
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nba, false)))">
+                                                Ingest NBA from Disk
+                                            </CbButton>
+                                            break;
+
+                                        case "nhl-team-coverage":
+                                            <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnTriggerNhl.InvokeAsync(("Manual", null, true)))">
+                                                Run NHL Full Sync
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nhl, true)))">
+                                                Ingest NHL from Disk
+                                            </CbButton>
+                                            break;
+
+                                        case "nhl-game-coverage":
+                                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnTriggerNhl.InvokeAsync(("Manual", null, true)))">
+                                                Backfill NHL Games
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nhl, false)))">
+                                                Ingest NHL from Disk
+                                            </CbButton>
+                                            break;
+
+                                        case "ingestion-freshness":
+                                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnTriggerNba.InvokeAsync(("PostGameWave", DynamicSchedulePlanner.NbaPartialJobs, false)))">
+                                                Sync NBA Wave
+                                            </CbButton>
+                                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                                                      OnClick="@(() => OnTriggerNhl.InvokeAsync(("PostGameWave", DynamicSchedulePlanner.NhlPartialJobs, false)))">
+                                                Sync NHL Wave
+                                            </CbButton>
+                                            break;
+                                    }
+                                </div>
+                            }
                         </div>
                     }
                 </div>
@@ -52,7 +133,14 @@ else if (Integrity is not null)
         <CbCard>
             <CbCardHeader Title="PostgreSQL Table Inventory">
                 <Actions>
-                    <CbBadge Variant="CbVariant.Neutral">Checked @FormatLocal(Integrity.GeneratedUtc)</CbBadge>
+                    @if (Integrity.SnapshotComputedUtc.HasValue)
+                    {
+                        <CbBadge Variant="CbVariant.Neutral">Snapshot @FormatLocal(Integrity.SnapshotComputedUtc)</CbBadge>
+                    }
+                    else
+                    {
+                        <CbBadge Variant="CbVariant.Neutral">Checked @FormatLocal(Integrity.GeneratedUtc)</CbBadge>
+                    }
                 </Actions>
             </CbCardHeader>
             <CbCardBody>
@@ -111,6 +199,11 @@ else if (Integrity is not null)
     [Parameter] public bool IsBusy { get; set; }
     [Parameter, EditorRequired] public Func<DateTime?, string> FormatLocal { get; set; } = default!;
     [Parameter] public EventCallback OnRefresh { get; set; }
+    [Parameter] public EventCallback OnClearStuckRuns { get; set; }
+    [Parameter] public EventCallback<SportKind> OnSyncSnapshots { get; set; }
+    [Parameter] public EventCallback<(string Trigger, IReadOnlyList<string>? Jobs, bool Force)> OnTriggerNba { get; set; }
+    [Parameter] public EventCallback<(string Trigger, IReadOnlyList<string>? Jobs, bool Force)> OnTriggerNhl { get; set; }
+    [Parameter] public EventCallback<(SportKind Sport, bool Force)> OnIngestFromDisk { get; set; }
 
     private static CbVariant GetStatusVariant(string status) => status switch
     {

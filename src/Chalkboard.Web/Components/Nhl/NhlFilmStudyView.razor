@@ -1,9 +1,12 @@
 @using Chalkboard.Application.Features.Nhl.FilmStudy
 @using Chalkboard.Core.Court
+@using Chalkboard.Core.Nba
 @using Chalkboard.Core.Nhl
+@using Chalkboard.Data
 @using Chalkboard.Data.Nhl
 @using Chalkboard.Web.Http
 @inject IMediator Mediator
+@inject ChalkboardPreferences Preferences
 
 <PageTitle>@AppIdentity.FormatPageTitle("NHL Film Study & 10 FPS Goal Replays")</PageTitle>
 
@@ -25,8 +28,8 @@
     <CbButton Variant="@(_activeTab == "pbp" ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _activeTab = "pbp")">
         Game Play-by-Play
     </CbButton>
-    <CbButton Variant="@(_activeTab == "log" ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@SwitchToLogTabAsync">
-        Tagged Moments (@_allTagged.Count)
+    <CbButton Variant="@(_activeTab == "log" ? CbVariant.Primary : CbVariant.Neutral)" Size="CbSize.Sm" OnClick="@(() => _activeTab = "log")">
+        @(_allTagged.Count > 0 ? $"Tagged Moments ({_allTagged.Count})" : "Tagged Moments")
     </CbButton>
 </div>
 }
@@ -45,7 +48,7 @@
             {
                 <button type="button" class="nhl-game-pill @(_selectedGameId == g.GameId ? "is-active" : "")" @onclick="@(() => SelectGameAsync(g.GameId))">
                     <strong>@g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore</strong>
-                    <small>@g.GameDate • @g.ReplayCount replays</small>
+                    <small>@GameTimeFormatter.FormatDate(g.GameDate, Preferences.DateFormat) • @g.ReplayCount replays</small>
                 </button>
             }
         </div>
@@ -57,7 +60,7 @@
                     <select class="cb-native-select" value="@_selectedGameId" @onchange="OnGameChangedAsync">
                         @foreach (var g in _games)
                         {
-                            <option value="@g.GameId">@g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore (@g.GameDate)</option>
+                            <option value="@g.GameId">@g.AwayTeamAbbreviation @g.AwayScore @@ @g.HomeTeamAbbreviation @g.HomeScore (@GameTimeFormatter.FormatDate(g.GameDate, Preferences.DateFormat))</option>
                         }
                     </select>
                 </label>
@@ -349,12 +352,6 @@ else
             .HandleAsync(
                 onSuccess: async () => await LoadTaggedMomentsAsync(),
                 onFailure: _ => { });
-    }
-
-    private async Task SwitchToLogTabAsync()
-    {
-        _activeTab = "log";
-        await LoadTaggedMomentsAsync();
     }
 
     private async Task LoadTaggedMomentsAsync()

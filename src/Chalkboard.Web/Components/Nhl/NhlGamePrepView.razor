@@ -93,7 +93,7 @@ else
                 {
                     var lg = pulse.LastGame;
                     <div class="nhl-stat-grid">
-                        <div class="nhl-stat-tile"><span>Result</span><strong class="@(lg.Won ? "pos" : "neg")">@lg.ResultCode @lg.GoalsFor–@lg.GoalsAgainst</strong><small>@(lg.IsHome ? "vs" : "@") @lg.OpponentAbbreviation • @lg.GameDate</small></div>
+                        <div class="nhl-stat-tile"><span>Result</span><strong class="@(lg.Won ? "pos" : "neg")">@lg.ResultCode @lg.GoalsFor–@lg.GoalsAgainst</strong><small>@(lg.IsHome ? "vs" : "@") @lg.OpponentAbbreviation • @GameTimeFormatter.FormatDate(lg.GameDate, Preferences.DateFormat)</small></div>
                         <div class="nhl-stat-tile"><span>GF / GA</span><strong>@lg.GoalsFor / @lg.GoalsAgainst</strong><small>Score</small></div>
                         <div class="nhl-stat-tile"><span>SOG / SA</span><strong>@lg.ShotsFor / @lg.ShotsAgainst</strong><small>Shots</small></div>
                         @if (lg.StartingGoalie is not null)
@@ -148,7 +148,7 @@ else
             <CbCard>
                 <CbCardHeader Title="@($"Next Game Spotlight: {(next.FavoriteIsHome ? $"{next.FavoriteTeam.Nickname} vs {next.OpponentTeam.Nickname}" : $"{next.FavoriteTeam.Nickname} @ {next.OpponentTeam.Nickname}")}")">
                     <Actions>
-                        <CbBadge Variant="CbVariant.Info">@GameTimeFormatter.FormatGameDate(next.GameTimeUtc, next.GameDate, Preferences.TimeZoneId)</CbBadge>
+                        <CbBadge Variant="CbVariant.Info">@GameTimeFormatter.FormatGameDate(next.GameTimeUtc, next.GameDate, Preferences.TimeZoneId, Preferences.DateFormat)</CbBadge>
                         <CbBadge Variant="CbVariant.Neutral">@GameTimeFormatter.FormatTipoff(next.GameTimeUtc, next.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</CbBadge>
                         <CbButton Href="@($"/game/{next.GameId}?sport=nhl&from=/game-prep")" Variant="CbVariant.Primary" Size="CbSize.Sm">Open Matchup ↗</CbButton>
                     </Actions>
@@ -170,7 +170,7 @@ else
                             var isExp = _expandedIds.Contains(g.GameId);
                             <div class="nhl-slate-card">
                                 <button type="button" class="nhl-slate-row" @onclick="@(() => ToggleExpanded(g.GameId))">
-                                    <span>@GameTimeFormatter.FormatGameDate(g.GameTimeUtc, g.GameDate, Preferences.TimeZoneId) • @GameTimeFormatter.FormatTipoff(g.GameTimeUtc, g.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</span>
+                                    <span>@GameTimeFormatter.FormatGameDate(g.GameTimeUtc, g.GameDate, Preferences.TimeZoneId, Preferences.DateFormat) • @GameTimeFormatter.FormatTipoff(g.GameTimeUtc, g.StatusText, Preferences.TimeZoneId, Preferences.Use24HourClock)</span>
                                     <strong>@(g.FavoriteIsHome ? $"vs {g.OpponentTeam.FullName}" : $"@ {g.OpponentTeam.FullName}") (@g.OpponentTeam.Wins-@g.OpponentTeam.Losses-@g.OpponentTeam.OtLosses)</strong>
                                     <span style="display:flex;gap:0.4rem;align-items:center;">
                                         @if (g.FavoriteTeam.IsBackToBack) { <CbBadge Variant="CbVariant.Warning">@g.FavoriteTeam.Abbreviation B2B</CbBadge> }

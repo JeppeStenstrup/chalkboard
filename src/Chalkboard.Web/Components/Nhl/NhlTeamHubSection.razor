@@ -49,7 +49,7 @@
             {
                 var lg = Hub.LastGame;
                 <div class="nhl-hub-grid">
-                    <div class="nhl-hub-tile"><span>Result</span><strong class="@(lg.Won ? "pos" : "neg")">@lg.ResultCode @lg.GoalsFor–@lg.GoalsAgainst</strong><small>@(lg.IsHome ? "vs" : "@") @lg.OpponentAbbreviation • @lg.GameDate</small></div>
+                    <div class="nhl-hub-tile"><span>Result</span><strong class="@(lg.Won ? "pos" : "neg")">@lg.ResultCode @lg.GoalsFor–@lg.GoalsAgainst</strong><small>@(lg.IsHome ? "vs" : "@") @lg.OpponentAbbreviation • @GameTimeFormatter.FormatDate(lg.GameDate, Preferences.DateFormat)</small></div>
                     <div class="nhl-hub-tile"><span>GF / GA</span><strong>@lg.GoalsFor / @lg.GoalsAgainst</strong><small>Game score</small></div>
                     <div class="nhl-hub-tile"><span>SOG / SA</span><strong>@lg.ShotsFor / @lg.ShotsAgainst</strong><small>Shots on goal</small></div>
                 </div>
@@ -119,7 +119,7 @@
                         {
                             <a href="@($"/game/{u.GameId}?sport=nhl")" class="nhl-hub-up-row">
                                 <span>@u.AwayTeamAbbreviation @@ @u.HomeTeamAbbreviation</span>
-                                <small>@GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId)</small>
+                                <small>@GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId, Preferences.DateFormat)</small>
                             </a>
                         }
                     </div>

@@ -9,9 +9,11 @@
 @using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Web.Http
+@using Chalkboard.Web.State
 @attribute [Authorize(Roles = UserRoles.Admin)]
 @inject IMediator Mediator
 @inject ChalkboardPreferences Preferences
+@inject AdminAlertState AdminAlertState
 @inject NavigationManager Navigation
 
 <PageTitle>@AppIdentity.FormatPageTitle("Admin & Sync")</PageTitle>
@@ -32,7 +34,7 @@
             </CbBadge>
         </Badges>
         <Actions>
-            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@(_isLoading || _isBusy)" OnClick="@(() => LoadAsync(clearMessages: true, refreshActiveDiagnostics: true))">
+            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@(_isLoading || _isBusy)" OnClick="@(() => LoadAsync(clearMessages: true, forceRefreshDiagnostics: true))">
                 @(_isLoading ? "Refreshing..." : "Refresh")
             </CbButton>
         </Actions>
@@ -65,7 +67,7 @@
     <div class="cb-admin-tabs-wrap">
         <CbTabBar Items="@BuildTabItems()"
                   ActiveKey="@_activeTab"
-                  ActiveKeyChanged="OnTabChangedAsync"
+                  ActiveKeyChanged="OnTabChanged"
                   AriaLabel="Admin control center sections" />
     </div>
 
@@ -88,15 +90,19 @@
 
                 case TabIntegrity:
                     <AdminDataIntegrityTab Integrity="@_integrity"
-                                           IsLoading="@_isLoadingIntegrity"
+                                           IsLoading="@_isLoading"
                                            IsBusy="@_isBusy"
                                            FormatLocal="@FormatLocal"
-                                           OnRefresh="@(() => LoadIntegrityAsync(force: true))" />
+                                           OnRefresh="@(() => LoadAsync(clearMessages: false, forceRefreshDiagnostics: true))"
+                                           OnClearStuckRuns="@(() => HandleClearStuckRunsAsync(null))"
+                                           OnSyncSnapshots="HandleSyncSnapshotsAsync"
+                                           OnTriggerNba="HandleTriggerNbaAsync"
+                                           OnTriggerNhl="HandleTriggerNhlAsync"
+                                           OnIngestFromDisk="HandleIngestFromDiskAsync" />
                     break;
 
                 case TabIngestion:
                     <AdminIngestionTab Ingestion="@_ingestion"
-                                       IsLoading="@_isLoadingIngestion"
                                        IsBusy="@_isBusy"
                                        FormatLocal="@FormatLocal"
                                        OnIngestFromDisk="HandleIngestFromDiskAsync" />
@@ -111,7 +117,9 @@
                                   OnTriggerNhl="HandleTriggerNhlAsync"
                                   OnTogglePause="HandleTogglePauseAsync"
                                   OnTriggerUsageRollup="TriggerUsageRollupAsync"
-                                  OnSyncSnapshots="HandleSyncSnapshotsAsync" />
+                                  OnSyncSnapshots="HandleSyncSnapshotsAsync"
+                                  OnClearStuckRuns="HandleClearStuckRunsAsync"
+                                  OnClearPipelineError="HandleClearPipelineErrorAsync" />
                     break;
 
                 case TabUsers:
@@ -126,12 +134,14 @@
                     <AdminOverviewTab Dashboard="@_dashboard"
                                       Usage="@_usage"
                                       Integrity="@_integrity"
+                                      Ingestion="@_ingestion"
+                                      Alerts="@_alerts"
                                       FeatureGroups="@_featureGroups"
                                       UsageWindowDays="@_usageWindowDays"
                                       IsLoadingUsage="@_isLoadingUsage"
                                       FormatLocal="@FormatLocal"
                                       OnChangeUsageWindow="ChangeUsageWindowAsync"
-                                      OnNavigateTab="OnTabChangedAsync" />
+                                      OnNavigateTab="OnTabChanged" />
                     break;
             }
         </div>
@@ -166,10 +176,9 @@
     private UsageDashboardDto? _usage;
     private AdminDataIntegrityDto? _integrity;
     private AdminIngestionOverviewDto? _ingestion;
+    private AdminAlertSummaryDto? _alerts;
     private int _usageWindowDays = 30;
     private bool _isLoadingUsage;
-    private bool _isLoadingIntegrity;
-    private bool _isLoadingIngestion;
     private IReadOnlyList<UserAccountDto> _users = [];
     private IReadOnlyList<FeatureGroupAdminDto> _featureGroups = [];
     private int? _currentUserId;
@@ -184,17 +193,12 @@
     protected override async Task OnInitializedAsync()
     {
         SyncTabFromRoute();
-        await LoadAsync(clearMessages: true, refreshActiveDiagnostics: true);
+        await LoadAsync(clearMessages: true, forceRefreshDiagnostics: false);
     }
 
-    protected override async Task OnParametersSetAsync()
+    protected override void OnParametersSet()
     {
-        var previous = _activeTab;
         SyncTabFromRoute();
-        if (!string.Equals(previous, _activeTab, StringComparison.OrdinalIgnoreCase))
-        {
-            await EnsureTabDataLoadedAsync(_activeTab);
-        }
     }
 
     private void SyncTabFromRoute()
@@ -209,50 +213,36 @@
         _activeTab = ValidTabs.Contains(normalized) ? normalized : TabOverview;
     }
 
-    private IReadOnlyList<CbTabItem> BuildTabItems()
+    private IReadOnlyList<CbTabItem> BuildTabItems() =>
+    [
+        new CbTabItem(TabOverview, "Overview"),
+        new CbTabItem(TabPages, "Page Settings"),
+        new CbTabItem(
+            TabIntegrity,
+            "Data Integrity",
+            _alerts is { IntegrityIssueCount: > 0 } ? $"{_alerts.IntegrityIssueCount}" : null,
+            MapAlertVariant(_alerts?.IntegritySeverity)),
+        new CbTabItem(
+            TabIngestion,
+            "Sourcing & Ingestion",
+            _alerts is { SourcingIssueCount: > 0 } ? $"{_alerts.SourcingIssueCount}" : null,
+            MapAlertVariant(_alerts?.SourcingSeverity)),
+        new CbTabItem(
+            TabJobs,
+            "Jobs",
+            _alerts is { JobsIssueCount: > 0 } ? $"{_alerts.JobsIssueCount}" : null,
+            MapAlertVariant(_alerts?.JobsSeverity)),
+        new CbTabItem(TabUsers, "User Management")
+    ];
+
+    private static CbVariant? MapAlertVariant(string? severity) => severity switch
     {
-        var totalFeatures = _featureGroups.Sum(g => g.Features.Count);
-        var enabledFeatures = _featureGroups.Sum(g => g.Features.Count(f => f.EffectiveEnabled));
-        var pagesMeta = totalFeatures > 0 ? $"{enabledFeatures}/{totalFeatures}" : null;
+        AdminAlertSeverity.Danger => CbVariant.Danger,
+        AdminAlertSeverity.Warning => CbVariant.Warning,
+        _ => null
+    };
 
-        string? integrityMeta = null;
-        if (_integrity is not null)
-        {
-            var issues = _integrity.WarnCount + _integrity.FailCount;
-            integrityMeta = issues > 0 ? $"{issues} {(issues == 1 ? "issue" : "issues")}" : "OK";
-        }
-
-        string? ingestionMeta = _ingestion is not null
-            ? $"{_ingestion.IngestedFiles.Count}"
-            : null;
-
-        string? jobsMeta = null;
-        if (_dashboard is not null)
-        {
-            if (_dashboard.NbaStatus.IsRunning || _dashboard.NhlStatus.IsRunning)
-            {
-                jobsMeta = "Running";
-            }
-            else
-            {
-                var recentFails = _dashboard.RecentRuns.Take(10).Count(r => string.Equals(r.Status, "Failed", StringComparison.OrdinalIgnoreCase));
-                if (recentFails > 0)
-                    jobsMeta = $"{recentFails} failed";
-            }
-        }
-
-        return
-        [
-            new CbTabItem(TabOverview, "Overview"),
-            new CbTabItem(TabPages, "Page Settings", pagesMeta),
-            new CbTabItem(TabIntegrity, "Data Integrity", integrityMeta),
-            new CbTabItem(TabIngestion, "Sourcing & Ingestion", ingestionMeta),
-            new CbTabItem(TabJobs, "Jobs", jobsMeta),
-            new CbTabItem(TabUsers, "User Management", _users.Count > 0 ? $"{_users.Count}" : null)
-        ];
-    }
-
-    private async Task OnTabChangedAsync(string nextTab)
+    private void OnTabChanged(string nextTab)
     {
         var normalized = ValidTabs.Contains(nextTab) ? nextTab.ToLowerInvariant() : TabOverview;
         if (!string.Equals(_activeTab, normalized, StringComparison.OrdinalIgnoreCase))
@@ -261,23 +251,9 @@
             var targetUrl = _activeTab == TabOverview ? "/admin" : $"/admin/{_activeTab}";
             Navigation.NavigateTo(targetUrl, replace: true);
         }
-
-        await EnsureTabDataLoadedAsync(_activeTab);
     }
 
-    private async Task EnsureTabDataLoadedAsync(string tab)
-    {
-        if (tab == TabIntegrity && _integrity is null)
-        {
-            await LoadIntegrityAsync(force: false);
-        }
-        else if (tab == TabIngestion && _ingestion is null)
-        {
-            await LoadIngestionAsync(force: false);
-        }
-    }
-
-    private async Task LoadAsync(bool clearMessages = true, bool refreshActiveDiagnostics = false)
+    private async Task LoadAsync(bool clearMessages = true, bool forceRefreshDiagnostics = false)
     {
         _isLoading = true;
         if (clearMessages)
@@ -292,24 +268,28 @@
             _currentUsername = authState.User.Identity?.Name;
         }
 
-        await Mediator.Send(new GetAdminDashboardPageQuery())
+        if (forceRefreshDiagnostics)
+        {
+            await Mediator.Send(new RefreshAdminDiagnosticsCommand())
+                .HandleAsync(
+                    onSuccess: () => { },
+                    onFailure: err => _errorMessage ??= err.Description);
+        }
+
+        await Mediator.Send(new GetAdminDashboardPageQuery(_usageWindowDays))
             .HandleAsync(
                 onSuccess: vm =>
                 {
                     _dashboard = vm.Dashboard;
+                    _usage = vm.Usage;
+                    _integrity = vm.Integrity;
+                    _ingestion = vm.Ingestion;
+                    _alerts = vm.Alerts;
                     _users = vm.Users;
                     _featureGroups = vm.FeatureGroups;
+                    AdminAlertState.Update(vm.Alerts);
                 },
                 onFailure: err => _errorMessage = err.Description);
-        await LoadUsageAsync();
-
-        if (refreshActiveDiagnostics)
-        {
-            if (_activeTab == TabIntegrity || _integrity is not null)
-                await LoadIntegrityAsync(force: true);
-            if (_activeTab == TabIngestion || _ingestion is not null)
-                await LoadIngestionAsync(force: true);
-        }
 
         _isLoading = false;
     }
@@ -322,32 +302,6 @@
                 onSuccess: dto => _usage = dto,
                 onFailure: err => _errorMessage ??= err.Description);
         _isLoadingUsage = false;
-    }
-
-    private async Task LoadIntegrityAsync(bool force)
-    {
-        if (!force && _integrity is not null)
-            return;
-
-        _isLoadingIntegrity = true;
-        await Mediator.Send(new GetAdminDataIntegrityQuery())
-            .HandleAsync(
-                onSuccess: dto => _integrity = dto,
-                onFailure: err => _errorMessage ??= err.Description);
-        _isLoadingIntegrity = false;
-    }
-
-    private async Task LoadIngestionAsync(bool force)
-    {
-        if (!force && _ingestion is not null)
-            return;
-
-        _isLoadingIngestion = true;
-        await Mediator.Send(new GetAdminIngestionOverviewQuery())
-            .HandleAsync(
-                onSuccess: dto => _ingestion = dto,
-                onFailure: err => _errorMessage ??= err.Description);
-        _isLoadingIngestion = false;
     }
 
     private async Task ChangeUsageWindowAsync(int days)
@@ -368,7 +322,7 @@
                 onSuccess: res => _statusMessage = $"Usage rollup complete: {res.DaysRolledUp} day(s) rolled up, {res.RawEventsPruned:N0} old raw event(s) pruned.",
                 onFailure: err => _errorMessage = err.Description);
         _isBusy = false;
-        await LoadUsageAsync();
+        await LoadAsync(clearMessages: false);
     }
 
     private async Task HandleSyncSnapshotsAsync(SportKind sport)
@@ -381,7 +335,7 @@
                 onSuccess: count => _statusMessage = $"{sport.DisplayName()} prediction snapshot sync complete: {count:N0} game(s) synchronized.",
                 onFailure: err => _errorMessage = err.Description);
         _isBusy = false;
-        await LoadAsync(clearMessages: false, refreshActiveDiagnostics: true);
+        await LoadAsync(clearMessages: false);
     }
 
     private async Task HandleIngestFromDiskAsync((SportKind Sport, bool Force) args)
@@ -400,7 +354,7 @@
 
         _isBusy = false;
         _activeOperation = null;
-        await LoadAsync(clearMessages: false, refreshActiveDiagnostics: true);
+        await LoadAsync(clearMessages: false);
     }
 
     private async Task HandleToggleFlagAsync((string Key, bool IsEnabled, string Label) args)
@@ -470,7 +424,7 @@
 
         _isBusy = false;
         _activeOperation = null;
-        await LoadAsync(clearMessages: false, refreshActiveDiagnostics: true);
+        await LoadAsync(clearMessages: false);
     }
 
     private async Task HandleTriggerNhlAsync((string Trigger, IReadOnlyList<string>? Jobs, bool Force) args)
@@ -491,7 +445,7 @@
 
         _isBusy = false;
         _activeOperation = null;
-        await LoadAsync(clearMessages: false, refreshActiveDiagnostics: true);
+        await LoadAsync(clearMessages: false);
     }
 
     private async Task HandleTogglePauseAsync((string Sport, bool Pause) args)
@@ -507,13 +461,34 @@
         await LoadAsync(clearMessages: false);
     }
 
-    private string FormatLocal(DateTime? utc)
+    private async Task HandleClearStuckRunsAsync(long? runId)
     {
-        if (!utc.HasValue) return "—";
-        var tz = GameTimeFormatter.ResolveTimeZone(Preferences.TimeZoneId);
-        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), tz);
-        return Preferences.Use24HourClock
-            ? local.ToString("MMM d, HH:mm")
-            : local.ToString("MMM d, h:mm tt");
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        await Mediator.Send(new ClearStuckScraperRunsCommand(runId))
+            .HandleAsync(
+                onSuccess: count => _statusMessage = count > 0
+                    ? $"Cleared {count} stuck scraper run(s)."
+                    : "No stuck scraper runs found.",
+                onFailure: err => _errorMessage = err.Description);
+        _isBusy = false;
+        await LoadAsync(clearMessages: false);
     }
+
+    private async Task HandleClearPipelineErrorAsync(string sport)
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        await Mediator.Send(new ClearPipelineErrorCommand(sport))
+            .HandleAsync(
+                onSuccess: () => _statusMessage = $"Dismissed last error for {sport} pipeline.",
+                onFailure: err => _errorMessage = err.Description);
+        _isBusy = false;
+        await LoadAsync(clearMessages: false);
+    }
+
+    private string FormatLocal(DateTime? utc) =>
+        GameTimeFormatter.FormatLocalDateTime(utc, Preferences.TimeZoneId, Preferences.Use24HourClock, Preferences.DateFormat);
 }

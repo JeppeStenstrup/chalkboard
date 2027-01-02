@@ -1,13 +1,7 @@
 @using Chalkboard.Core.Admin
 @using Chalkboard.Core.Common
 
-@if (IsLoading && Ingestion is null)
-{
-    <div class="cb-admin-section">
-        <p class="cb-admin-muted">Loading data sourcing and ingestion diagnostics...</p>
-    </div>
-}
-else if (Ingestion is not null)
+@if (Ingestion is not null)
 {
     var cfg = Ingestion.Config;
     <div class="cb-admin-section">
@@ -235,7 +229,6 @@ else if (Ingestion is not null)
 
 @code {
     [Parameter] public AdminIngestionOverviewDto? Ingestion { get; set; }
-    [Parameter] public bool IsLoading { get; set; }
     [Parameter] public bool IsBusy { get; set; }
     [Parameter, EditorRequired] public Func<DateTime?, string> FormatLocal { get; set; } = default!;
     [Parameter] public EventCallback<(SportKind Sport, bool Force)> OnIngestFromDisk { get; set; }

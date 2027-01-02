@@ -22,7 +22,7 @@
     <Badges>
         @if (_mode == GamesBrowseMode.ByDate && _slate is not null)
         {
-            <CbBadge Variant="CbVariant.Primary">@_slate.SelectedDate</CbBadge>
+            <CbBadge Variant="CbVariant.Primary">@GameTimeFormatter.FormatDate(_slate.SelectedDate, Preferences.DateFormat)</CbBadge>
             <CbBadge Variant="CbVariant.Neutral">@_slate.Games.Count games</CbBadge>
             @if (!string.IsNullOrWhiteSpace(_slate.FavoriteTeamAbbreviation))
             {
@@ -72,11 +72,13 @@
                     <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(-1))">
                         Prev
                     </CbButton>
-                    <input type="date"
-                           class="cb-native-date"
-                           aria-label="Date"
-                           value="@(_slate?.SelectedDate ?? LocalToday)"
-                           @onchange="OnDateChanged" />
+                    <CbDatePicker Value="@(_slate?.SelectedDate ?? LocalToday)"
+                                  ValueChanged="NavigateToDate"
+                                  DateFormat="@Preferences.DateFormat"
+                                  TodayIso="@LocalToday"
+                                  HighlightedDates="@_slate?.AvailableDates"
+                                  AriaLabel="Date"
+                                  Size="CbSize.Sm" />
                     <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => StepDate(1))">
                         Next
                     </CbButton>
@@ -122,13 +124,13 @@
             .FirstOrDefault()
             ?? _slate?.AvailableDates.FirstOrDefault();
 
-        <CbCallout Variant="CbVariant.Info" Title="@($"No games scheduled on {_slate?.SelectedDate ?? LocalToday}")">
+        <CbCallout Variant="CbVariant.Info" Title="@($"No games scheduled on {GameTimeFormatter.FormatDate(_slate?.SelectedDate ?? LocalToday, Preferences.DateFormat)}")">
             <span>Use the calendar picker above to choose another date, switch to <strong>Browse All</strong>, or run the @(SportState.IsNhl ? "NHL" : "NBA") scraper in <a href="/settings">Settings</a>.</span>
             <div class="tonight-empty-actions">
                 @if (!string.IsNullOrWhiteSpace(nextActiveDate))
                 {
                     <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@(() => NavigateToDate(nextActiveDate))">
-                        Jump to next game day (@nextActiveDate)
+                        Jump to next game day (@GameTimeFormatter.FormatDate(nextActiveDate, Preferences.DateFormat))
                     </CbButton>
                 }
                 <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" OnClick="@(() => SwitchModeAsync(GamesBrowseMode.BrowseAll))">
@@ -612,7 +614,14 @@ else
 
         if (_mode == GamesBrowseMode.ByDate)
         {
-            await LoadSlateAsync();
+            if (!_archiveLoaded)
+            {
+                await Task.WhenAll(LoadSlateAsync(), LoadArchiveAsync());
+            }
+            else
+            {
+                await LoadSlateAsync();
+            }
         }
         else if (!_archiveLoaded)
         {
@@ -775,15 +784,6 @@ else
             DateTimeOffset.UtcNow,
             GameTimeFormatter.ResolveTimeZone(Preferences.TimeZoneId))
         .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    private void OnDateChanged(ChangeEventArgs e)
-    {
-        var next = e.Value?.ToString();
-        if (!string.IsNullOrWhiteSpace(next))
-        {
-            NavigateToDate(next);
-        }
-    }
 
     private void JumpToToday() => NavigateToDate(LocalToday);
 

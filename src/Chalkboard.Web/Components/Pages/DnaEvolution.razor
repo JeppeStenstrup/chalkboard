@@ -3,6 +3,7 @@
 @using Chalkboard.Application.Features.Dna
 @using Chalkboard.Core.Common
 @using Chalkboard.Core.Dna
+@using Chalkboard.Core.Nba
 @using Chalkboard.Data
 @using Chalkboard.Data.Dna
 @using Chalkboard.Web.State
@@ -685,7 +686,7 @@ else
                             {
                                 var sportCode = SportState.IsNhl ? "nhl" : "nba";
                                 <a class="evo-ledger-row" href="/game/@item.GameId?sport=@sportCode&from=%2Fdna-evolution">
-                                    <span>@item.GameDate</span>
+                                    <span>@GameTimeFormatter.FormatDate(item.GameDate, Preferences.DateFormat)</span>
                                     <strong>@item.AwayTeam @@ @item.HomeTeam</strong>
                                     <span>@item.FavoredTeam (@($"{item.FavoredWinPct:0.0}%"))</span>
                                     <span class="evo-muted">@item.VolatilityLabel</span>
@@ -1007,14 +1008,8 @@ else
         _ => fallback
     };
 
-    private static string ShortDate(string isoDate)
-    {
-        if (DateOnly.TryParse(isoDate, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
-        {
-            return dt.ToString("MMM d", CultureInfo.InvariantCulture);
-        }
-        return isoDate;
-    }
+    private string ShortDate(string isoDate) =>
+        GameTimeFormatter.FormatShortDate(isoDate, Preferences.DateFormat);
 
     private static string Fmt(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 

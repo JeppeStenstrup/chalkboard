@@ -32,6 +32,7 @@ public sealed class ChalkboardPreferences
 
     public bool Use24HourClock { get; set; }
     public string TimeZoneId { get; set; } = "America/New_York";
+    public DateFormatPreference DateFormat { get; set; } = DateFormatPreference.Ymd;
     public TonightSlateLayout TonightSlateLayout { get; set; } = TonightSlateLayout.FavoriteSpotlight;
     public ThemeMode Theme { get; set; } = ThemeMode.Dark;
 
@@ -57,6 +58,7 @@ public sealed class ChalkboardPreferences
         FavoriteNhlPlayerIds = new HashSet<int>();
         Use24HourClock = false;
         TimeZoneId = "America/New_York";
+        DateFormat = DateFormatPreference.Ymd;
         TonightSlateLayout = TonightSlateLayout.FavoriteSpotlight;
         Theme = ThemeMode.Dark;
         UserId = null;

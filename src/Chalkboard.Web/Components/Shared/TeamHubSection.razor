@@ -101,7 +101,7 @@
                 var marginStr = margin >= 0 ? $"+{margin}" : $"{margin}";
 
                 <div class="cb-hub-stat-grid">
-                    @RenderStatTile("Result", $"{(lg.Won ? "W" : "L")} {lg.TeamScore}–{lg.OpponentScore}", $"{(lg.IsHome ? "vs" : "@")} {lg.OpponentAbbreviation} • {lg.GameDate}", lg.Won ? "cb-pos cb-stat-compact" : "cb-neg cb-stat-compact")
+                    @RenderStatTile("Result", $"{(lg.Won ? "W" : "L")} {lg.TeamScore}–{lg.OpponentScore}", $"{(lg.IsHome ? "vs" : "@")} {lg.OpponentAbbreviation} • {GameTimeFormatter.FormatDate(lg.GameDate, Preferences.DateFormat)}", lg.Won ? "cb-pos cb-stat-compact" : "cb-neg cb-stat-compact")
                     @RenderStatTile("PTS", lg.TeamScore.ToString(), "Team total")
                     @RenderStatTile("Opp PTS", lg.OpponentScore.ToString(), $"{lg.OpponentAbbreviation} total")
                     @RenderStatTile("Margin", marginStr, lg.Won ? "Win margin" : "Loss margin", margin >= 0 ? "cb-pos" : "cb-neg")
@@ -288,7 +288,7 @@
                                         }
                                         @if (!string.IsNullOrWhiteSpace(inj.ReturnDate))
                                         {
-                                            <span>• Est. @inj.ReturnDate</span>
+                                            <span>• Est. @GameTimeFormatter.FormatDate(inj.ReturnDate, Preferences.DateFormat)</span>
                                         }
                                         @if (inj.SeasonPtsPerGame.HasValue && inj.SeasonMinutesPerGame.HasValue)
                                         {
@@ -316,7 +316,7 @@
                             @foreach (var u in Hub.UpcomingGames)
                             {
                                 <div class="cb-hub-upcoming-row">
-                                    <span class="cb-hub-up-date">@GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId)</span>
+                                    <span class="cb-hub-up-date">@GameTimeFormatter.FormatGameDate(u.GameTimeUtc, u.GameDate, Preferences.TimeZoneId, Preferences.DateFormat)</span>
                                     <span class="cb-hub-up-match">
                                         @(u.IsHome ? "vs" : "@")
                                         <a href="@($"/teams/{u.OpponentAbbreviation.ToLowerInvariant()}")" class="cb-hub-up-link">@u.OpponentAbbreviation</a>
