@@ -94,7 +94,7 @@ builder.Services.AddRazorComponents()
 
 var app = builder.Build();
 
-await app.Services.InitializeChalkboardDatabaseAsync();
+await app.Services.InitializeChalkboardDatabaseAsync(isWorker: false);
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -138,12 +138,25 @@ static bool IsAuthorizedApiRequest(HttpContext ctx, IngestionOptions opts)
 app.MapPost("/api/ingest", async (HttpContext ctx, IngestionOptions opts, IMediator mediator, CancellationToken ct) =>
 {
     if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();
-    return await mediator.Send(new IngestSportDataCommand(SportKind.Nba), ct).ToHttpResultAsync();
+    var force = string.Equals(ctx.Request.Query["force"].FirstOrDefault(), "true", StringComparison.OrdinalIgnoreCase);
+    var res = await mediator.Send(new EnqueueIngestJobCommand(SportKind.Nba, Force: force, RequestedBy: "Api"), ct);
+    return res.TryGetValue(out var job)
+        ? Results.Accepted($"/api/admin/jobs?id={job.Id}", job)
+        : res.ToHttpResult();
 });
 app.MapPost("/api/ingest/nhl", async (HttpContext ctx, IngestionOptions opts, IMediator mediator, CancellationToken ct) =>
 {
     if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();
-    return await mediator.Send(new IngestSportDataCommand(SportKind.Nhl), ct).ToHttpResultAsync();
+    var force = string.Equals(ctx.Request.Query["force"].FirstOrDefault(), "true", StringComparison.OrdinalIgnoreCase);
+    var res = await mediator.Send(new EnqueueIngestJobCommand(SportKind.Nhl, Force: force, RequestedBy: "Api"), ct);
+    return res.TryGetValue(out var job)
+        ? Results.Accepted($"/api/admin/jobs?id={job.Id}", job)
+        : res.ToHttpResult();
+});
+app.MapGet("/api/admin/jobs", async (HttpContext ctx, IngestionOptions opts, IMediator mediator, CancellationToken ct) =>
+{
+    if (!IsAuthorizedApiRequest(ctx, opts)) return Results.Unauthorized();
+    return await mediator.Send(new GetAdminOperationsSnapshotQuery(), ct).ToHttpResultAsync();
 });
 app.MapGet("/api/admin/status", async (HttpContext ctx, IngestionOptions opts, IMediator mediator, CancellationToken ct) =>
 {

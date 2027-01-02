@@ -7,3 +7,10 @@ public sealed record IngestionSummary(
     int FilesSkipped,
     int RecordsUpserted,
     TimeSpan Duration);
+
+public sealed record IngestionProgress(
+    int FilesProcessed,
+    int FilesTotal,
+    int RecordsUpserted,
+    string Dataset,
+    string RelativePath);

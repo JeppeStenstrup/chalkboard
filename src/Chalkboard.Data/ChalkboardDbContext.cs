@@ -49,6 +49,7 @@ public sealed class ChalkboardDbContext(DbContextOptions<ChalkboardDbContext> op
     // Scraper & Worker Observability
     public DbSet<ScraperRunEntity> ScraperRuns => Set<ScraperRunEntity>();
     public DbSet<ScraperScheduleStateEntity> ScraperScheduleStates => Set<ScraperScheduleStateEntity>();
+    public DbSet<BackgroundJobEntity> BackgroundJobs => Set<BackgroundJobEntity>();
 
     // First-Party Usage Analytics
     public DbSet<UsageEventEntity> UsageEvents => Set<UsageEventEntity>();

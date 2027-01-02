@@ -22,6 +22,7 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
     };
 
     private static readonly Lazy<LoadedFontTypefaceProvider?> FontProvider = new(LoadedFontTypefaceProvider.TryCreate);
+    private static readonly SemaphoreSlim RenderGate = new(2, 2);
 
     public byte[] GetOrRenderPng(string cacheKey, Func<string> svgFactory)
     {
@@ -30,8 +31,20 @@ public sealed class ShareCardPngRasterizer(IMemoryCache cache)
             return cached;
 
         var svgXml = svgFactory();
-        var pngBytes = RasterizeSvgToPng(svgXml, 1200, 630);
-        cache.Set(versionedKey, pngBytes, CacheOptions);
+        RenderGate.Wait();
+        byte[] pngBytes;
+        try
+        {
+            if (cache.TryGetValue<byte[]>(versionedKey, out cached) && cached is not null)
+                return cached;
+
+            pngBytes = RasterizeSvgToPng(svgXml, 1200, 630);
+            cache.Set(versionedKey, pngBytes, CacheOptions);
+        }
+        finally
+        {
+            RenderGate.Release();
+        }
         return pngBytes;
     }
 

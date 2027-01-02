@@ -18,12 +18,14 @@ public sealed record AdminDashboardPageVm(
     AdminIngestionOverviewDto? Ingestion,
     AdminAlertSummaryDto Alerts,
     IReadOnlyList<UserAccountDto> Users,
-    IReadOnlyList<FeatureGroupAdminDto> FeatureGroups);
+    IReadOnlyList<FeatureGroupAdminDto> FeatureGroups,
+    AdminOperationsSnapshotDto Operations);
 
 public sealed record GetAdminDashboardPageQuery(int UsageWindowDays = 30) : IQuery<Result<AdminDashboardPageVm>>;
 
 public sealed class GetAdminDashboardPageQueryHandler(
     ScraperObservabilityService observability,
+    BackgroundJobService backgroundJobs,
     UsageAnalyticsService usageAnalytics,
     AdminDiagnosticsService diagnostics,
     AuthService authService,
@@ -34,18 +36,20 @@ public sealed class GetAdminDashboardPageQueryHandler(
         CancellationToken cancellationToken)
     {
         var dashTask = observability.GetAdminDashboardAsync(cancellationToken);
+        var opsTask = backgroundJobs.GetOperationsSnapshotAsync(cancellationToken);
         var usageTask = usageAnalytics.GetDashboardAsync(query.UsageWindowDays, cancellationToken);
         var integrityTask = diagnostics.GetDataIntegrityAsync(cancellationToken);
         var ingestionTask = diagnostics.GetIngestionOverviewAsync(cancellationToken);
         var usersTask = authService.GetAllUsersAsync(cancellationToken);
         var flagsTask = featureFlagService.GetAdminGroupsAsync(cancellationToken);
-        await Task.WhenAll(dashTask, usageTask, integrityTask, ingestionTask, usersTask, flagsTask);
+        await Task.WhenAll(dashTask, opsTask, usageTask, integrityTask, ingestionTask, usersTask, flagsTask);
 
         var dashRes = await dashTask;
         if (dashRes.TryGetError(out var dashErr))
             return Result.Failure<AdminDashboardPageVm>(dashErr);
 
         var dashboard = dashRes.TryGetValue(out var d) ? d : null;
+        var operations = (await opsTask).TryGetValue(out var op) ? op : AdminOperationsSnapshotDto.Empty;
         var usage = (await usageTask).TryGetValue(out var us) ? us : null;
         var integrity = (await integrityTask).TryGetValue(out var ig) ? ig : null;
         var ingestion = (await ingestionTask).TryGetValue(out var ing) ? ing : null;
@@ -56,7 +60,7 @@ public sealed class GetAdminDashboardPageQueryHandler(
             ? diagnostics.BuildAlertSummary(integrity, ingestion, dashboard.NbaStatus, dashboard.NhlStatus)
             : AdminAlertSummaryDto.Empty;
 
-        return Result.Success(new AdminDashboardPageVm(dashboard, usage, integrity, ingestion, alerts, users, groups));
+        return Result.Success(new AdminDashboardPageVm(dashboard, usage, integrity, ingestion, alerts, users, groups, operations));
     }
 }
 
@@ -261,4 +265,158 @@ public sealed class RunScraperCommandHandler(
                 triggerType: command.TriggerType,
                 cancellationToken: cancellationToken);
     }
+}
+
+public sealed record GetAdminOperationsSnapshotQuery : IQuery<Result<AdminOperationsSnapshotDto>>;
+
+public sealed class GetAdminOperationsSnapshotQueryHandler(BackgroundJobService backgroundJobs)
+    : IQueryHandler<GetAdminOperationsSnapshotQuery, Result<AdminOperationsSnapshotDto>>
+{
+    public async ValueTask<Result<AdminOperationsSnapshotDto>> Handle(
+        GetAdminOperationsSnapshotQuery query,
+        CancellationToken cancellationToken) =>
+        await backgroundJobs.GetOperationsSnapshotAsync(cancellationToken);
+}
+
+public sealed record EnqueueScraperJobCommand(
+    SportKind Sport,
+    bool ForceIngest,
+    int MaxGames,
+    IReadOnlyList<string>? Jobs = null,
+    double DelaySeconds = 0.6,
+    string TriggerType = "Manual",
+    string RequestedBy = "Admin") : ICommand<Result<BackgroundJobDto>>;
+
+public sealed class EnqueueScraperJobCommandHandler(BackgroundJobService backgroundJobs)
+    : ICommandHandler<EnqueueScraperJobCommand, Result<BackgroundJobDto>>
+{
+    public async ValueTask<Result<BackgroundJobDto>> Handle(
+        EnqueueScraperJobCommand command,
+        CancellationToken cancellationToken)
+    {
+        var sport = command.Sport == SportKind.Nhl ? BackgroundJobScopes.Nhl : BackgroundJobScopes.Nba;
+        var lane = BackgroundJobService.DetermineLane(BackgroundJobTypes.ScrapeAndIngest, command.TriggerType, command.ForceIngest);
+        var jobsSummary = command.Jobs is { Count: > 0 } ? $" ({string.Join(", ", command.Jobs)})" : string.Empty;
+        var label = $"{sport} {command.TriggerType}{jobsSummary}";
+
+        return await backgroundJobs.EnqueueAsync(
+            jobType: BackgroundJobTypes.ScrapeAndIngest,
+            lane: lane,
+            scope: sport,
+            label: label,
+            payload: new ScrapeAndIngestJobPayload(
+                Sport: sport,
+                TriggerType: command.TriggerType,
+                Jobs: command.Jobs,
+                MaxGames: command.MaxGames,
+                ForceIngest: command.ForceIngest,
+                DelaySeconds: command.DelaySeconds),
+            requestedBy: command.RequestedBy,
+            deduplicateExactQueued: true,
+            cancellationToken: cancellationToken);
+    }
+}
+
+public sealed record EnqueueIngestJobCommand(
+    SportKind Sport,
+    bool Force = false,
+    string RequestedBy = "Admin") : ICommand<Result<BackgroundJobDto>>;
+
+public sealed class EnqueueIngestJobCommandHandler(BackgroundJobService backgroundJobs)
+    : ICommandHandler<EnqueueIngestJobCommand, Result<BackgroundJobDto>>
+{
+    public async ValueTask<Result<BackgroundJobDto>> Handle(
+        EnqueueIngestJobCommand command,
+        CancellationToken cancellationToken)
+    {
+        var sport = command.Sport == SportKind.Nhl ? BackgroundJobScopes.Nhl : BackgroundJobScopes.Nba;
+        var mode = command.Force ? "Force Re-Ingest" : "Disk Ingest";
+        var label = $"{sport} {mode}";
+
+        return await backgroundJobs.EnqueueAsync(
+            jobType: BackgroundJobTypes.IngestFromDisk,
+            lane: BackgroundJobLanes.Heavy,
+            scope: sport,
+            label: label,
+            payload: new IngestFromDiskJobPayload(sport, command.Force),
+            requestedBy: command.RequestedBy,
+            deduplicateExactQueued: true,
+            cancellationToken: cancellationToken);
+    }
+}
+
+public sealed record EnqueueSnapshotSyncJobCommand(
+    SportKind Sport,
+    string RequestedBy = "Admin") : ICommand<Result<BackgroundJobDto>>;
+
+public sealed class EnqueueSnapshotSyncJobCommandHandler(BackgroundJobService backgroundJobs)
+    : ICommandHandler<EnqueueSnapshotSyncJobCommand, Result<BackgroundJobDto>>
+{
+    public async ValueTask<Result<BackgroundJobDto>> Handle(
+        EnqueueSnapshotSyncJobCommand command,
+        CancellationToken cancellationToken)
+    {
+        var sport = command.Sport == SportKind.Nhl ? BackgroundJobScopes.Nhl : BackgroundJobScopes.Nba;
+        return await backgroundJobs.EnqueueAsync(
+            jobType: BackgroundJobTypes.SyncSnapshots,
+            lane: BackgroundJobLanes.Fast,
+            scope: sport,
+            label: $"{sport} Snapshot Sync",
+            payload: new SyncSnapshotsJobPayload(sport),
+            requestedBy: command.RequestedBy,
+            deduplicateExactQueued: true,
+            cancellationToken: cancellationToken);
+    }
+}
+
+public sealed record EnqueueUsageRollupJobCommand(
+    int RetentionDays = 30,
+    string RequestedBy = "Admin") : ICommand<Result<BackgroundJobDto>>;
+
+public sealed class EnqueueUsageRollupJobCommandHandler(BackgroundJobService backgroundJobs)
+    : ICommandHandler<EnqueueUsageRollupJobCommand, Result<BackgroundJobDto>>
+{
+    public async ValueTask<Result<BackgroundJobDto>> Handle(
+        EnqueueUsageRollupJobCommand command,
+        CancellationToken cancellationToken) =>
+        await backgroundJobs.EnqueueAsync(
+            jobType: BackgroundJobTypes.UsageRollup,
+            lane: BackgroundJobLanes.Fast,
+            scope: BackgroundJobScopes.System,
+            label: "Usage Analytics Rollup",
+            payload: new UsageRollupJobPayload(command.RetentionDays),
+            requestedBy: command.RequestedBy,
+            deduplicateExactQueued: true,
+            cancellationToken: cancellationToken);
+}
+
+public sealed record EnqueueRefreshDiagnosticsJobCommand(
+    string RequestedBy = "Admin") : ICommand<Result<BackgroundJobDto>>;
+
+public sealed class EnqueueRefreshDiagnosticsJobCommandHandler(BackgroundJobService backgroundJobs)
+    : ICommandHandler<EnqueueRefreshDiagnosticsJobCommand, Result<BackgroundJobDto>>
+{
+    public async ValueTask<Result<BackgroundJobDto>> Handle(
+        EnqueueRefreshDiagnosticsJobCommand command,
+        CancellationToken cancellationToken) =>
+        await backgroundJobs.EnqueueAsync(
+            jobType: BackgroundJobTypes.RefreshDiagnostics,
+            lane: BackgroundJobLanes.Fast,
+            scope: BackgroundJobScopes.System,
+            label: "Refresh Diagnostics View",
+            payload: new { },
+            requestedBy: command.RequestedBy,
+            deduplicateExactQueued: true,
+            cancellationToken: cancellationToken);
+}
+
+public sealed record CancelBackgroundJobCommand(long JobId) : ICommand<Result>;
+
+public sealed class CancelBackgroundJobCommandHandler(BackgroundJobService backgroundJobs)
+    : ICommandHandler<CancelBackgroundJobCommand, Result>
+{
+    public async ValueTask<Result> Handle(
+        CancelBackgroundJobCommand command,
+        CancellationToken cancellationToken) =>
+        await backgroundJobs.RequestCancelAsync(command.JobId, cancellationToken);
 }

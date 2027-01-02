@@ -6,6 +6,7 @@ using Chalkboard.Data.Dna;
 using Chalkboard.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Chalkboard.Data.Ingestion;
 
@@ -24,7 +25,8 @@ public sealed class NhlDataIngestionService(
     public async Task<Result<IngestionSummary>> IngestAsync(
         string? dataDirectoryOverride = null,
         bool force = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<IngestionProgress>? onProgress = null)
     {
         var stopwatch = Stopwatch.StartNew();
         var dataDir = Path.GetFullPath(dataDirectoryOverride ?? options.NhlScraperDataDir);
@@ -56,16 +58,21 @@ public sealed class NhlDataIngestionService(
                 Error.NotFound("NhlIngestion.FileNotFound", $"Expected NHL scraper manifest not found under '{dataDir}'."));
         }
 
-        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        var existingFiles = await dbContext.IngestedFiles
-            .ToDictionaryAsync(x => x.RelativePath, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        Dictionary<string, string> existingShas;
+        await using (var lookupDb = await dbFactory.CreateDbContextAsync(cancellationToken))
+        {
+            existingShas = await lookupDb.IngestedFiles
+                .AsNoTracking()
+                .ToDictionaryAsync(x => x.RelativePath, x => x.Sha256, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        }
 
         var filesScanned = 0;
         var ingestedCount = 0;
         var skippedCount = 0;
         var totalRecords = 0;
         var latestSeason = string.Empty;
+
+        var workItems = new List<(string Dir, string Season, string TrackedKey, ManifestFileEntry Entry)>();
 
         foreach (var (dir, keyPrefix) in manifestDirs)
         {
@@ -89,73 +96,89 @@ public sealed class NhlDataIngestionService(
             {
                 var trackedKey = $"{keyPrefix}{entry.RelativePath}";
                 if (!force
-                    && existingFiles.TryGetValue(trackedKey, out var existing)
-                    && string.Equals(existing.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase))
+                    && existingShas.TryGetValue(trackedKey, out var existingSha)
+                    && string.Equals(existingSha, entry.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     skippedCount++;
                     continue;
                 }
 
-                existingFiles.TryGetValue(trackedKey, out existing);
-                var fullPath = Path.Combine(dir, entry.RelativePath);
-
-                await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-                var ingestResult = entry.Dataset switch
-                {
-                    "teams" => await IngestTeamsAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_team_stats" => await IngestTeamStatsAsync(dbContext, fullPath, cancellationToken),
-                    "players" => await IngestPlayersAsync(dbContext, fullPath, cancellationToken),
-                    "schedule" => await IngestGamesAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_highlights" => await IngestHighlightsAsync(dbContext, fullPath, cancellationToken),
-                    "skater_season_stats" => await IngestSkatersAsync(dbContext, fullPath, cancellationToken),
-                    "goalie_season_stats" => await IngestGoaliesAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_team_game_logs" => await IngestTeamGameLogsAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_skater_game_logs" => await IngestSkaterGameLogsAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_goalie_game_logs" => await IngestGoalieGameLogsAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_injuries" => await IngestInjuriesAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_pbp" => await IngestPbpAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_shots" => await IngestShotsAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_shifts" => await IngestShiftsAsync(dbContext, fullPath, cancellationToken),
-                    "nhl_replays" => await IngestReplaysAsync(dbContext, fullPath, cancellationToken),
-                    _ => Result.Success(0)
-                };
-
-                if (!ingestResult.TryGetValue(out var upserted))
-                {
-                    await tx.RollbackAsync(cancellationToken);
-                    return Result.Failure<IngestionSummary>(
-                        ingestResult.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Dataset", "Failed to ingest NHL dataset."));
-                }
-
-                if (existing is null)
-                {
-                    var added = new IngestedFileEntity
-                    {
-                        RelativePath = trackedKey,
-                        Dataset = entry.Dataset,
-                        Season = manifest.Season,
-                        Sha256 = entry.Sha256,
-                        RecordCount = upserted,
-                        IngestedUtc = DateTime.UtcNow
-                    };
-                    dbContext.IngestedFiles.Add(added);
-                    existingFiles[trackedKey] = added;
-                }
-                else
-                {
-                    existing.Dataset = entry.Dataset;
-                    existing.Season = manifest.Season;
-                    existing.Sha256 = entry.Sha256;
-                    existing.RecordCount = upserted;
-                    existing.IngestedUtc = DateTime.UtcNow;
-                }
-
-                await dbContext.SaveChangesAsync(cancellationToken);
-                await tx.CommitAsync(cancellationToken);
-                ingestedCount++;
-                totalRecords += upserted;
+                workItems.Add((dir, manifest.Season, trackedKey, entry));
             }
+        }
+
+        var filesTotal = workItems.Count;
+        foreach (var (dir, season, trackedKey, entry) in workItems)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var fullPath = Path.Combine(dir, entry.RelativePath);
+
+            await using var fileDb = await dbFactory.CreateDbContextAsync(cancellationToken);
+            await using var tx = await fileDb.Database.BeginTransactionAsync(cancellationToken);
+
+            var ingestResult = entry.Dataset switch
+            {
+                "teams" => await IngestTeamsAsync(fileDb, fullPath, cancellationToken),
+                "nhl_team_stats" => await IngestTeamStatsAsync(fileDb, fullPath, cancellationToken),
+                "players" => await IngestPlayersAsync(fileDb, fullPath, cancellationToken),
+                "schedule" => await IngestGamesAsync(fileDb, fullPath, cancellationToken),
+                "nhl_highlights" => await IngestHighlightsAsync(fileDb, fullPath, cancellationToken),
+                "skater_season_stats" => await IngestSkatersAsync(fileDb, fullPath, cancellationToken),
+                "goalie_season_stats" => await IngestGoaliesAsync(fileDb, fullPath, cancellationToken),
+                "nhl_team_game_logs" => await IngestTeamGameLogsAsync(fileDb, fullPath, cancellationToken),
+                "nhl_skater_game_logs" => await IngestSkaterGameLogsAsync(fileDb, fullPath, cancellationToken),
+                "nhl_goalie_game_logs" => await IngestGoalieGameLogsAsync(fileDb, fullPath, cancellationToken),
+                "nhl_injuries" => await IngestInjuriesAsync(fileDb, fullPath, cancellationToken),
+                "nhl_pbp" => await IngestPbpAsync(fileDb, fullPath, cancellationToken),
+                "nhl_shots" => await IngestShotsAsync(fileDb, fullPath, cancellationToken),
+                "nhl_shifts" => await IngestShiftsAsync(fileDb, fullPath, cancellationToken),
+                "nhl_replays" => await IngestReplaysAsync(fileDb, fullPath, cancellationToken),
+                _ => Result.Success(0)
+            };
+
+            if (!ingestResult.TryGetValue(out var upserted))
+            {
+                await tx.RollbackAsync(cancellationToken);
+                return Result.Failure<IngestionSummary>(
+                    ingestResult.TryGetError(out var err) ? err : Error.Failure("NhlIngestion.Dataset", "Failed to ingest NHL dataset."));
+            }
+
+            fileDb.ChangeTracker.AutoDetectChangesEnabled = true;
+            var existingRecord = await fileDb.IngestedFiles.FindAsync([trackedKey], cancellationToken);
+            if (existingRecord is null)
+            {
+                fileDb.IngestedFiles.Add(new IngestedFileEntity
+                {
+                    RelativePath = trackedKey,
+                    Dataset = entry.Dataset,
+                    Season = season,
+                    Sha256 = entry.Sha256,
+                    RecordCount = upserted,
+                    IngestedUtc = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                existingRecord.Dataset = entry.Dataset;
+                existingRecord.Season = season;
+                existingRecord.Sha256 = entry.Sha256;
+                existingRecord.RecordCount = upserted;
+                existingRecord.IngestedUtc = DateTime.UtcNow;
+            }
+
+            await fileDb.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+
+            existingShas[trackedKey] = entry.Sha256;
+            ingestedCount++;
+            totalRecords += upserted;
+
+            onProgress?.Invoke(new IngestionProgress(
+                FilesProcessed: ingestedCount,
+                FilesTotal: filesTotal,
+                RecordsUpserted: totalRecords,
+                Dataset: entry.Dataset,
+                RelativePath: entry.RelativePath));
         }
 
         try
@@ -444,42 +467,8 @@ public sealed class NhlDataIngestionService(
 
         await dbContext.NhlPlayByPlayEvents.Where(e => e.GameId == file.GameId).ExecuteDeleteAsync(ct);
 
-        var seen = new HashSet<int>();
-        var count = 0;
-        foreach (var r in file.Events)
-        {
-            if (!seen.Add(r.EventId)) continue;
-            dbContext.NhlPlayByPlayEvents.Add(new NhlPlayByPlayEventEntity
-            {
-                GameId = file.GameId,
-                EventId = r.EventId,
-                Period = r.Period,
-                TimeInPeriod = r.TimeInPeriod,
-                TimeRemaining = r.TimeRemaining,
-                SecondsRemaining = r.SecondsRemaining,
-                SituationCode = r.SituationCode,
-                TeamId = r.TeamId,
-                TeamAbbreviation = r.TeamAbbreviation,
-                PlayerId = r.PlayerId,
-                PlayerName = r.PlayerName,
-                Assist1PlayerId = r.Assist1PlayerId,
-                Assist1PlayerName = r.Assist1PlayerName,
-                Assist2PlayerId = r.Assist2PlayerId,
-                Assist2PlayerName = r.Assist2PlayerName,
-                GoalieId = r.GoalieId,
-                EventType = r.EventType,
-                ShotType = r.ShotType,
-                ZoneCode = r.ZoneCode,
-                XCoord = r.XCoord,
-                YCoord = r.YCoord,
-                ScoreHome = r.ScoreHome,
-                ScoreAway = r.ScoreAway,
-                Description = r.Description,
-                HasGoalReplay = r.HasGoalReplay
-            });
-            count++;
-        }
-
+        var conn = (NpgsqlConnection)dbContext.Database.GetDbConnection();
+        var count = await NpgsqlBulkCopyHelper.CopyNhlPlayByPlayEventsAsync(conn, file.GameId, file.Events, ct);
         return Result.Success(count);
     }
 
@@ -491,35 +480,8 @@ public sealed class NhlDataIngestionService(
 
         await dbContext.NhlShots.Where(s => s.GameId == file.GameId).ExecuteDeleteAsync(ct);
 
-        var seen = new HashSet<int>();
-        var count = 0;
-        foreach (var r in file.Shots)
-        {
-            if (!seen.Add(r.EventId)) continue;
-            dbContext.NhlShots.Add(new NhlShotEntity
-            {
-                Season = file.Season,
-                GameId = r.GameId,
-                EventId = r.EventId,
-                GameDate = r.GameDate,
-                Period = r.Period,
-                TimeInPeriod = r.TimeInPeriod,
-                TeamAbbreviation = r.TeamAbbreviation,
-                PlayerId = r.PlayerId,
-                PlayerName = r.PlayerName,
-                GoalieId = r.GoalieId,
-                GoalieName = r.GoalieName,
-                EventType = r.EventType,
-                ShotType = r.ShotType,
-                ZoneCode = r.ZoneCode,
-                SituationCode = r.SituationCode,
-                XCoord = r.XCoord,
-                YCoord = r.YCoord,
-                IsGoal = r.IsGoal
-            });
-            count++;
-        }
-
+        var conn = (NpgsqlConnection)dbContext.Database.GetDbConnection();
+        var count = await NpgsqlBulkCopyHelper.CopyNhlShotsAsync(conn, file.Season, file.Shots, ct);
         return Result.Success(count);
     }
 
@@ -531,25 +493,9 @@ public sealed class NhlDataIngestionService(
 
         await dbContext.NhlShifts.Where(s => s.GameId == file.GameId).ExecuteDeleteAsync(ct);
 
-        foreach (var r in file.Shifts)
-        {
-            dbContext.NhlShifts.Add(new NhlShiftEntity
-            {
-                GameId = r.GameId,
-                PlayerId = r.PlayerId,
-                PlayerName = r.PlayerName,
-                TeamAbbreviation = r.TeamAbbreviation,
-                Period = r.Period,
-                ShiftNumber = r.ShiftNumber,
-                StartTime = r.StartTime,
-                EndTime = r.EndTime,
-                StartSeconds = r.StartSeconds,
-                EndSeconds = r.EndSeconds,
-                DurationSeconds = r.DurationSeconds
-            });
-        }
-
-        return Result.Success(file.Shifts.Count);
+        var conn = (NpgsqlConnection)dbContext.Database.GetDbConnection();
+        var count = await NpgsqlBulkCopyHelper.CopyNhlShiftsAsync(conn, file.Shifts, ct);
+        return Result.Success(count);
     }
 
     private async Task<Result<int>> IngestReplaysAsync(ChalkboardDbContext dbContext, string path, CancellationToken ct)
@@ -634,40 +580,8 @@ public sealed class NhlDataIngestionService(
 
         await dbContext.NhlSkaterGameLogs.Where(x => x.Season == file.Season).ExecuteDeleteAsync(ct);
 
-        var seen = new HashSet<(string, int)>();
-        var count = 0;
-        foreach (var r in file.Logs)
-        {
-            if (!seen.Add((r.GameId, r.PlayerId))) continue;
-            dbContext.NhlSkaterGameLogs.Add(new NhlSkaterGameLogEntity
-            {
-                Season = file.Season,
-                GameId = r.GameId,
-                GameDate = r.GameDate,
-                PlayerId = r.PlayerId,
-                PlayerName = r.PlayerName,
-                TeamAbbreviation = r.TeamAbbreviation.ToUpperInvariant(),
-                OpponentAbbreviation = r.OpponentAbbreviation.ToUpperInvariant(),
-                IsHome = r.IsHome,
-                Position = r.Position,
-                Goals = r.Goals,
-                Assists = r.Assists,
-                Points = r.Points,
-                PlusMinus = r.PlusMinus,
-                PenaltyMinutes = r.PenaltyMinutes,
-                PowerPlayGoals = r.PowerPlayGoals,
-                ShorthandedGoals = r.ShorthandedGoals,
-                GameWinningGoals = r.GameWinningGoals,
-                Shots = r.Shots,
-                ToiSeconds = r.ToiSeconds,
-                Shifts = r.Shifts,
-                FaceoffWinPct = r.FaceoffWinPct,
-                Hits = r.Hits,
-                BlockedShots = r.BlockedShots
-            });
-            count++;
-        }
-
+        var conn = (NpgsqlConnection)dbContext.Database.GetDbConnection();
+        var count = await NpgsqlBulkCopyHelper.CopyNhlSkaterGameLogsAsync(conn, file.Season, file.Logs, ct);
         return Result.Success(count);
     }
 
@@ -679,32 +593,8 @@ public sealed class NhlDataIngestionService(
 
         await dbContext.NhlGoalieGameLogs.Where(x => x.Season == file.Season).ExecuteDeleteAsync(ct);
 
-        var seen = new HashSet<(string, int)>();
-        var count = 0;
-        foreach (var r in file.Logs)
-        {
-            if (!seen.Add((r.GameId, r.PlayerId))) continue;
-            dbContext.NhlGoalieGameLogs.Add(new NhlGoalieGameLogEntity
-            {
-                Season = file.Season,
-                GameId = r.GameId,
-                GameDate = r.GameDate,
-                PlayerId = r.PlayerId,
-                PlayerName = r.PlayerName,
-                TeamAbbreviation = r.TeamAbbreviation.ToUpperInvariant(),
-                OpponentAbbreviation = r.OpponentAbbreviation.ToUpperInvariant(),
-                IsHome = r.IsHome,
-                Decision = r.Decision,
-                ShotsAgainst = r.ShotsAgainst,
-                Saves = r.Saves,
-                GoalsAgainst = r.GoalsAgainst,
-                SavePct = r.SavePct,
-                Shutout = r.Shutout,
-                ToiSeconds = r.ToiSeconds
-            });
-            count++;
-        }
-
+        var conn = (NpgsqlConnection)dbContext.Database.GetDbConnection();
+        var count = await NpgsqlBulkCopyHelper.CopyNhlGoalieGameLogsAsync(conn, file.Season, file.Logs, ct);
         return Result.Success(count);
     }
 

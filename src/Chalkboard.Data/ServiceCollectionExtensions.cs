@@ -52,7 +52,10 @@ public static class ServiceCollectionExtensions
                 out var enableAuto) || enableAuto,
             EnableNhl = !bool.TryParse(
                 configuration[$"{IngestionOptions.SectionName}:EnableNhl"],
-                out var enableNhl) || enableNhl
+                out var enableNhl) || enableNhl,
+            WorkerRole = string.IsNullOrWhiteSpace(configuration[$"{IngestionOptions.SectionName}:WorkerRole"])
+                ? "All"
+                : configuration[$"{IngestionOptions.SectionName}:WorkerRole"]!.Trim()
         };
 
         var adminUsername = configuration[$"{AuthOptions.SectionName}:AdminUsername"];
@@ -78,6 +81,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FeatureFlagCache>();
         services.AddScoped<FeatureFlagService>();
         services.AddScoped<ScraperObservabilityService>();
+        services.AddScoped<BackgroundJobService>();
         services.AddScoped<AdminDiagnosticsService>();
         services.AddSingleton<UsageEventQueue>();
         services.AddScoped<UsageAnalyticsService>();
@@ -113,20 +117,41 @@ public static class ServiceCollectionExtensions
 
     public static async Task InitializeChalkboardDatabaseAsync(
         this IServiceProvider services,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool isWorker = false)
     {
         await using var scope = services.CreateAsyncScope();
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ChalkboardDbContext>>();
         await using (var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken))
         {
-            await dbContext.Database.MigrateAsync(cancellationToken);
+            await dbContext.Database.OpenConnectionAsync(cancellationToken);
+            try
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    "SELECT pg_advisory_lock(hashtext('chalkboard_ef_migrate'));",
+                    cancellationToken);
+                try
+                {
+                    await dbContext.Database.MigrateAsync(cancellationToken);
+                }
+                finally
+                {
+                    await dbContext.Database.ExecuteSqlRawAsync(
+                        "SELECT pg_advisory_unlock(hashtext('chalkboard_ef_migrate'));",
+                        CancellationToken.None);
+                }
+            }
+            finally
+            {
+                await dbContext.Database.CloseConnectionAsync();
+            }
         }
 
         var seeder = scope.ServiceProvider.GetRequiredService<PlaybookSeeder>();
         await seeder.SeedAsync(cancellationToken);
 
         var options = scope.ServiceProvider.GetRequiredService<IngestionOptions>();
-        if (options.IngestOnStartup)
+        if (isWorker && options.IngestOnStartup)
         {
             var ingestion = scope.ServiceProvider.GetRequiredService<NbaDataIngestionService>();
             await ingestion.IngestAsync(cancellationToken: cancellationToken);
@@ -144,7 +169,10 @@ public static class ServiceCollectionExtensions
         var featureFlags = scope.ServiceProvider.GetRequiredService<FeatureFlagService>();
         await featureFlags.EnsureSeededAndWarmCacheAsync(cancellationToken);
 
-        var diagnostics = scope.ServiceProvider.GetRequiredService<AdminDiagnosticsService>();
-        await diagnostics.TryRefreshMaterializedViewSafeAsync("Startup", cancellationToken);
+        if (isWorker)
+        {
+            var diagnostics = scope.ServiceProvider.GetRequiredService<AdminDiagnosticsService>();
+            await diagnostics.TryRefreshMaterializedViewSafeAsync("Startup", cancellationToken);
+        }
     }
 }

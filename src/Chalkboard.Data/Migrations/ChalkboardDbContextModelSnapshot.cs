@@ -16,7 +16,7 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270102115704_AddAdminDiagnosticsMaterializedView";
+    public override string LastMigrationId => "20270102145434_AddBackgroundJobsQueue";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -170,6 +170,107 @@ partial class ChalkboardDbContextModelSnapshot : ModelSnapshot
                 b.ToTable((string)null);
 
                 b.ToView("admin_diagnostics_mv", (string)null);
+            });
+
+        modelBuilder.Entity("Chalkboard.Data.Entities.BackgroundJobEntity", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("CancelRequested")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("ErrorMessage")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<DateTime?>("FinishedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("HeartbeatUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("JobType")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
+
+                b.Property<string>("Label")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("character varying(160)");
+
+                b.Property<string>("Lane")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("LogTail")
+                    .HasMaxLength(12000)
+                    .HasColumnType("character varying(12000)");
+
+                b.Property<string>("PayloadJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Phase")
+                    .HasMaxLength(48)
+                    .HasColumnType("character varying(48)");
+
+                b.Property<int?>("ProgressCurrent")
+                    .HasColumnType("integer");
+
+                b.Property<string>("ProgressDetail")
+                    .HasMaxLength(240)
+                    .HasColumnType("character varying(240)");
+
+                b.Property<int?>("ProgressTotal")
+                    .HasColumnType("integer");
+
+                b.Property<string>("RequestedBy")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTime>("RequestedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ResultSummary")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<string>("Scope")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<long?>("ScraperRunId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime?>("StartedUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<string>("WorkerInstance")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RequestedUtc");
+
+                b.HasIndex("Scope", "Status");
+
+                b.HasIndex("Status", "Lane", "RequestedUtc");
+
+                b.ToTable("BackgroundJobs");
             });
 
         modelBuilder.Entity("Chalkboard.Data.Entities.FeatureFlagEntity", b =>

@@ -1,0 +1,211 @@
+@using Chalkboard.Core.Admin
+
+<CbDrawer Open="@Open"
+          OpenChanged="OpenChanged"
+          Wide="true"
+          Title="Background Activity"
+          Subtitle="Live worker queue, progress, and logs across isolated scheduler & ingest lanes.">
+    <ChildContent>
+        <div class="cb-drawer-activity">
+            <div class="cb-drawer-section">
+                <div class="cb-drawer-section-head">
+                    <span class="cb-admin-waves-title">Active &amp; Queued</span>
+                    @if (Operations.HasActiveWork)
+                    {
+                        <CbBadge Variant="CbVariant.Info">
+                            @Operations.RunningCount running@(Operations.QueuedCount > 0 ? $" · {Operations.QueuedCount} queued" : "")
+                        </CbBadge>
+                    }
+                    else
+                    {
+                        <CbBadge Variant="CbVariant.Success">All idle</CbBadge>
+                    }
+                </div>
+
+                @if (Operations.ActiveJobs.Count == 0)
+                {
+                    <div class="cb-drawer-empty">
+                        No background jobs are currently running or queued. Trigger any sync, backfill, or maintenance action and track it here without locking the admin console.
+                    </div>
+                }
+                else
+                {
+                    <div class="cb-job-cards">
+                        @foreach (var job in Operations.ActiveJobs)
+                        {
+                            var isRunning = string.Equals(job.Status, BackgroundJobStatuses.Running, StringComparison.OrdinalIgnoreCase);
+                            var isFocused = InspectedJobId == job.Id;
+                            var jobId = job.Id;
+                            var pct = job.ProgressPercent;
+
+                            <div class="cb-job-card @(isRunning ? "is-running" : "is-queued") @(isFocused ? "is-focused" : "")">
+                                <div class="cb-job-card-head">
+                                    <div class="cb-job-card-title">
+                                        @if (isRunning)
+                                        {
+                                            <span class="cb-live-dot" aria-hidden="true"></span>
+                                        }
+                                        <strong>@job.Label</strong>
+                                    </div>
+                                    <div class="cb-job-card-badges">
+                                        <CbBadge Variant="@(isRunning ? CbVariant.Info : CbVariant.Warning)">
+                                            @(isRunning ? (job.Phase ?? "Running") : $"Queued #{job.QueuePosition}")
+                                        </CbBadge>
+                                        <span class="cb-admin-pill">@job.Scope</span>
+                                        <span class="cb-admin-pill">@job.Lane</span>
+                                    </div>
+                                </div>
+
+                                @if (isRunning)
+                                {
+                                    <div class="cb-job-progress-wrap">
+                                        <div class="cb-job-progress-bar">
+                                            @if (pct.HasValue)
+                                            {
+                                                <div class="cb-job-progress-fill" style="width: @(pct.Value)%"></div>
+                                            }
+                                            else
+                                            {
+                                                <div class="cb-job-progress-fill is-indeterminate"></div>
+                                            }
+                                        </div>
+                                        <div class="cb-job-progress-meta">
+                                            <span>@(string.IsNullOrWhiteSpace(job.ProgressDetail) ? "Working..." : job.ProgressDetail)</span>
+                                            <span>
+                                                @if (pct.HasValue)
+                                                {
+                                                    <strong>@pct.Value%</strong>
+                                                    <span> · </span>
+                                                }
+                                                @FormatElapsed(job.StartedUtc ?? job.RequestedUtc)
+                                            </span>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="cb-job-progress-meta">
+                                        <span>Requested by @job.RequestedBy · @FormatLocal(job.RequestedUtc)</span>
+                                        <span>Waiting for @job.Scope slot</span>
+                                    </div>
+                                }
+
+                                <div class="cb-job-card-footer">
+                                    <span class="cb-admin-run-meta">
+                                        Job #@job.Id
+                                        @if (!string.IsNullOrWhiteSpace(job.WorkerInstance))
+                                        {
+                                            <span> · @job.WorkerInstance</span>
+                                        }
+                                    </span>
+                                    <CbButton Variant="CbVariant.Danger"
+                                              Size="CbSize.Sm"
+                                              Disabled="@job.CancelRequested"
+                                              OnClick="@(() => OnCancelJob.InvokeAsync(jobId))">
+                                        @(job.CancelRequested ? "Cancelling..." : "Cancel")
+                                    </CbButton>
+                                </div>
+
+                                @if (job.LogTail.Count > 0)
+                                {
+                                    <details class="cb-job-logs-details" open="@(isFocused || isRunning)">
+                                        <summary>Live logs (@job.LogTail.Count lines)</summary>
+                                        <pre class="cb-job-log-box">@string.Join("\n", job.LogTail)</pre>
+                                    </details>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="cb-drawer-section">
+                <div class="cb-drawer-section-head">
+                    <span class="cb-admin-waves-title">Recent Completed</span>
+                    <CbBadge Variant="CbVariant.Neutral">@Operations.RecentFinishedJobs.Count</CbBadge>
+                </div>
+
+                @if (Operations.RecentFinishedJobs.Count == 0)
+                {
+                    <div class="cb-drawer-empty">No recent background jobs recorded yet.</div>
+                }
+                else
+                {
+                    <div class="cb-job-history-list">
+                        @foreach (var job in Operations.RecentFinishedJobs)
+                        {
+                            var isFocused = InspectedJobId == job.Id;
+                            <details class="cb-job-history-item @(isFocused ? "is-focused" : "")" open="@isFocused">
+                                <summary class="cb-job-history-summary">
+                                    <span class="cb-job-history-left">
+                                        <CbBadge Variant="@GetStatusVariant(job.Status)">@job.Status</CbBadge>
+                                        <span class="cb-admin-pill">@job.Scope</span>
+                                        <strong>@job.Label</strong>
+                                    </span>
+                                    <span class="cb-admin-run-meta">
+                                        @if (job.Duration.HasValue)
+                                        {
+                                            <span>@FormatDuration(job.Duration.Value) · </span>
+                                        }
+                                        @FormatLocal(job.FinishedUtc ?? job.RequestedUtc)
+                                    </span>
+                                </summary>
+                                <div class="cb-job-history-body">
+                                    <div class="cb-admin-run-meta">
+                                        Job #@job.Id · @job.Lane lane · Requested by @job.RequestedBy
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(job.ResultSummary))
+                                    {
+                                        <div class="cb-job-result-summary">@job.ResultSummary</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(job.ErrorMessage))
+                                    {
+                                        <div class="cb-admin-run-error">@job.ErrorMessage</div>
+                                    }
+                                    @if (job.LogTail.Count > 0)
+                                    {
+                                        <pre class="cb-job-log-box">@string.Join("\n", job.LogTail)</pre>
+                                    }
+                                </div>
+                            </details>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </ChildContent>
+</CbDrawer>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter, EditorRequired] public AdminOperationsSnapshotDto Operations { get; set; } = AdminOperationsSnapshotDto.Empty;
+    [Parameter] public long? InspectedJobId { get; set; }
+    [Parameter, EditorRequired] public Func<DateTime?, string> FormatLocal { get; set; } = default!;
+    [Parameter] public EventCallback<long> OnCancelJob { get; set; }
+
+    private static CbVariant GetStatusVariant(string status) => status switch
+    {
+        BackgroundJobStatuses.Succeeded => CbVariant.Success,
+        BackgroundJobStatuses.Failed => CbVariant.Danger,
+        BackgroundJobStatuses.Cancelled => CbVariant.Warning,
+        BackgroundJobStatuses.Running => CbVariant.Info,
+        _ => CbVariant.Neutral
+    };
+
+    private static string FormatElapsed(DateTime startedUtc)
+    {
+        var elapsed = DateTime.UtcNow - DateTime.SpecifyKind(startedUtc, DateTimeKind.Utc);
+        if (elapsed < TimeSpan.Zero) return "0s";
+        if (elapsed.TotalHours >= 1) return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m";
+        if (elapsed.TotalMinutes >= 1) return $"{(int)elapsed.TotalMinutes}m {elapsed.Seconds:00}s";
+        return $"{Math.Max(0, (int)elapsed.TotalSeconds)}s";
+    }
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        if (duration.TotalHours >= 1) return $"{(int)duration.TotalHours}h {duration.Minutes}m";
+        if (duration.TotalMinutes >= 1) return $"{(int)duration.TotalMinutes}m {duration.Seconds:00}s";
+        return $"{duration.TotalSeconds:0.0}s";
+    }
+}

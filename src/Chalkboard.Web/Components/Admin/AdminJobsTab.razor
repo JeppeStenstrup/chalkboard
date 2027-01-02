@@ -10,7 +10,7 @@
                 <CbCardHeader Title="Stuck Scraper Runs">
                     <Actions>
                         <CbBadge Variant="CbVariant.Danger">@Dashboard.ActiveStuckRuns.Count stuck (&gt;30m)</CbBadge>
-                        <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnClearStuckRuns.InvokeAsync(null))">
+                        <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" OnClick="@(() => OnClearStuckRuns.InvokeAsync(null))">
                             Clear All
                         </CbButton>
                     </Actions>
@@ -30,7 +30,7 @@
                                     </span>
                                     <span class="cb-admin-run-meta">
                                         Started @FormatLocal(run.StartedUtc) · @FormatElapsed(run.StartedUtc)
-                                        <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnClearStuckRuns.InvokeAsync(runId))">
+                                        <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" OnClick="@(() => OnClearStuckRuns.InvokeAsync(runId))">
                                             Clear
                                         </CbButton>
                                     </span>
@@ -76,9 +76,19 @@
                             }
                         </div>
                         <div class="cb-job-actions">
-                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnTriggerUsageRollup.InvokeAsync())">
-                                Roll Up Now
-                            </CbButton>
+                            @{
+                                var sysState = Operations.ForScope(BackgroundJobScopes.System);
+                            }
+                            @if (sysState is AdminJobState.Running or AdminJobState.Queued)
+                            {
+                                @RenderScopeActiveChip(sysState)
+                            }
+                            else
+                            {
+                                <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" OnClick="@(() => OnTriggerUsageRollup.InvokeAsync())">
+                                    Roll Up Now
+                                </CbButton>
+                            }
                         </div>
                     </div>
 
@@ -96,10 +106,10 @@
                             </div>
                         </div>
                         <div class="cb-job-actions">
-                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nba))">
+                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@Operations.IsScopeActive(BackgroundJobScopes.Nba)" OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nba))">
                                 Sync NBA Snapshots
                             </CbButton>
-                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nhl))">
+                            <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@Operations.IsScopeActive(BackgroundJobScopes.Nhl)" OnClick="@(() => OnSyncSnapshots.InvokeAsync(SportKind.Nhl))">
                                 Sync NHL Snapshots
                             </CbButton>
                         </div>
@@ -186,7 +196,7 @@
                                     {
                                         var stuckRunId = run.Id;
                                         <div class="cb-admin-actions">
-                                            <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnClearStuckRuns.InvokeAsync(stuckRunId))">
+                                            <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" OnClick="@(() => OnClearStuckRuns.InvokeAsync(stuckRunId))">
                                                 Clear Stuck Run
                                             </CbButton>
                                         </div>
@@ -212,7 +222,7 @@
 @code {
     [Parameter] public AdminObservabilityDashboardDto? Dashboard { get; set; }
     [Parameter] public UsageDashboardDto? Usage { get; set; }
-    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public AdminOperationsSnapshotDto Operations { get; set; } = AdminOperationsSnapshotDto.Empty;
     [Parameter, EditorRequired] public Func<DateTime?, string> FormatLocal { get; set; } = default!;
     [Parameter] public EventCallback<(string Trigger, IReadOnlyList<string>? Jobs, bool Force)> OnTriggerNba { get; set; }
     [Parameter] public EventCallback<(string Trigger, IReadOnlyList<string>? Jobs, bool Force)> OnTriggerNhl { get; set; }
@@ -221,27 +231,55 @@
     [Parameter] public EventCallback<SportKind> OnSyncSnapshots { get; set; }
     [Parameter] public EventCallback<long?> OnClearStuckRuns { get; set; }
     [Parameter] public EventCallback<string> OnClearPipelineError { get; set; }
+    [Parameter] public EventCallback<long?> OnInspectJob { get; set; }
 
     private string _runFilter = "ALL";
 
+    private RenderFragment RenderScopeActiveChip(AdminJobState state) => __builder =>
+    {
+        switch (state)
+        {
+            case AdminJobState.Running r:
+                <button type="button" class="cb-scope-live-chip is-running" @onclick="@(() => OnInspectJob.InvokeAsync(r.JobId))">
+                    <span class="cb-live-dot" aria-hidden="true"></span>
+                    <span>@r.Label · @(r.ProgressPercent.HasValue ? $"{r.Phase} {r.ProgressPercent.Value}%" : r.Phase) · View</span>
+                </button>
+                break;
+
+            case AdminJobState.Queued q:
+                <button type="button" class="cb-scope-live-chip is-queued" @onclick="@(() => OnInspectJob.InvokeAsync(q.JobId))">
+                    <span>@q.Label · Queued #@q.QueuePosition · View</span>
+                </button>
+                break;
+        }
+    };
+
     private RenderFragment RenderSportCard(ScraperScheduleStatusDto status, bool isNba) => __builder =>
     {
+        var scope = isNba ? BackgroundJobScopes.Nba : BackgroundJobScopes.Nhl;
+        var scopeState = Operations.ForScope(scope);
+        var scopeActive = scopeState is AdminJobState.Running or AdminJobState.Queued;
+        var isRunning = status.IsRunning || scopeState is AdminJobState.Running;
         var hasError = !string.IsNullOrWhiteSpace(status.LastErrorMessage);
-        var badgeVariant = status.IsRunning
+        var badgeVariant = isRunning
             ? CbVariant.Info
-            : status.IsAutoSchedulePaused
+            : scopeState is AdminJobState.Queued
                 ? CbVariant.Warning
-                : hasError
-                    ? CbVariant.Danger
-                    : CbVariant.Success;
+                : status.IsAutoSchedulePaused
+                    ? CbVariant.Warning
+                    : hasError
+                        ? CbVariant.Danger
+                        : CbVariant.Success;
 
-        var badgeText = status.IsRunning
+        var badgeText = isRunning
             ? "Running"
-            : status.IsAutoSchedulePaused
-                ? "Paused"
-                : hasError
-                    ? "Last Run Failed"
-                    : "Healthy";
+            : scopeState is AdminJobState.Queued
+                ? "Queued"
+                : status.IsAutoSchedulePaused
+                    ? "Paused"
+                    : hasError
+                        ? "Last Run Failed"
+                        : "Healthy";
 
         <CbCard>
             <CbCardHeader Title="@($"{status.Sport} Pipeline")">
@@ -263,11 +301,18 @@
                     </div>
                 </div>
 
+                @if (scopeActive)
+                {
+                    <div class="cb-admin-actions" style="margin-bottom:0.5rem;">
+                        @RenderScopeActiveChip(scopeState)
+                    </div>
+                }
+
                 @if (hasError)
                 {
                     <div class="cb-admin-run-error cb-admin-run-error-row">
                         <span>@status.LastErrorMessage</span>
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm"
                                   OnClick="@(() => OnClearPipelineError.InvokeAsync(status.Sport))">
                             Dismiss Error
                         </CbButton>
@@ -277,43 +322,43 @@
                 <div class="cb-admin-actions">
                     @if (isNba)
                     {
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
                                   OnClick="@(() => OnTriggerNba.InvokeAsync(("PreGameInjuries", DynamicSchedulePlanner.NbaInjuryJobs, false)))">
                             Injuries Now
                         </CbButton>
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
                                   OnClick="@(() => OnTriggerNba.InvokeAsync(("Highlights", DynamicSchedulePlanner.NbaHighlightJobs, false)))">
                             Highlights
                         </CbButton>
-                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
+                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@scopeActive"
                                   OnClick="@(() => OnTriggerNba.InvokeAsync(("PostGameWave", DynamicSchedulePlanner.NbaPartialJobs, false)))">
                             Partial Wave
                         </CbButton>
-                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@IsBusy"
+                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@scopeActive"
                                   OnClick="@(() => OnTriggerNba.InvokeAsync(("Manual", null, true)))">
                             Full Sync
                         </CbButton>
                     }
                     else
                     {
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
                                   OnClick="@(() => OnTriggerNhl.InvokeAsync(("PreGameInjuries", DynamicSchedulePlanner.NhlInjuryJobs, false)))">
                             Injuries Now
                         </CbButton>
-                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@scopeActive"
                                   OnClick="@(() => OnTriggerNhl.InvokeAsync(("Highlights", DynamicSchedulePlanner.NhlHighlightJobs, false)))">
                             Highlights
                         </CbButton>
-                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
+                        <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@scopeActive"
                                   OnClick="@(() => OnTriggerNhl.InvokeAsync(("PostGameWave", DynamicSchedulePlanner.NhlPartialJobs, false)))">
                             Partial Wave
                         </CbButton>
-                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@IsBusy"
+                        <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@scopeActive"
                                   OnClick="@(() => OnTriggerNhl.InvokeAsync(("Manual", null, true)))">
                             Full Sync
                         </CbButton>
                     }
-                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                    <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm"
                               OnClick="@(() => OnTogglePause.InvokeAsync((status.Sport, !status.IsAutoSchedulePaused)))">
                         @(status.IsAutoSchedulePaused ? "Resume Auto" : "Pause Auto")
                     </CbButton>

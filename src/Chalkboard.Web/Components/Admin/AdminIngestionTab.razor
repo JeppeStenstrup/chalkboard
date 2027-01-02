@@ -61,6 +61,12 @@
                 <p class="cb-admin-muted" style="margin-top:0;">
                     Re-ingest existing scraper JSON payloads from disk into PostgreSQL without invoking the Python scrapers. Incremental mode skips unchanged SHA-256 hashes; Force re-processes every file.
                 </p>
+                @{
+                    var nbaState = Operations.ForScope(BackgroundJobScopes.Nba);
+                    var nhlState = Operations.ForScope(BackgroundJobScopes.Nhl);
+                    var nbaActive = nbaState is AdminJobState.Running or AdminJobState.Queued;
+                    var nhlActive = nhlState is AdminJobState.Running or AdminJobState.Queued;
+                }
                 <div class="cb-ingest-manual-grid">
                     <div class="cb-ingest-sport-box">
                         <div class="cb-ingest-sport-head">
@@ -70,14 +76,21 @@
                             </CbBadge>
                         </div>
                         <div class="cb-admin-actions">
-                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
-                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nba, false)))">
-                                Ingest Changed Files
-                            </CbButton>
-                            <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@IsBusy"
-                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nba, true)))">
-                                Force Re-Ingest All
-                            </CbButton>
+                            @if (nbaActive)
+                            {
+                                @RenderScopeActiveChip(nbaState)
+                            }
+                            else
+                            {
+                                <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm"
+                                          OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nba, false)))">
+                                    Ingest Changed Files
+                                </CbButton>
+                                <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm"
+                                          OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nba, true)))">
+                                    Force Re-Ingest All
+                                </CbButton>
+                            }
                         </div>
                     </div>
 
@@ -89,14 +102,21 @@
                             </CbBadge>
                         </div>
                         <div class="cb-admin-actions">
-                            <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm" Disabled="@IsBusy"
-                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nhl, false)))">
-                                Ingest Changed Files
-                            </CbButton>
-                            <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm" Disabled="@IsBusy"
-                                      OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nhl, true)))">
-                                Force Re-Ingest All
-                            </CbButton>
+                            @if (nhlActive)
+                            {
+                                @RenderScopeActiveChip(nhlState)
+                            }
+                            else
+                            {
+                                <CbButton Variant="CbVariant.Primary" Size="CbSize.Sm"
+                                          OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nhl, false)))">
+                                    Ingest Changed Files
+                                </CbButton>
+                                <CbButton Variant="CbVariant.Warning" Size="CbSize.Sm"
+                                          OnClick="@(() => OnIngestFromDisk.InvokeAsync((SportKind.Nhl, true)))">
+                                    Force Re-Ingest All
+                                </CbButton>
+                            }
                         </div>
                     </div>
                 </div>
@@ -229,10 +249,30 @@
 
 @code {
     [Parameter] public AdminIngestionOverviewDto? Ingestion { get; set; }
-    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public AdminOperationsSnapshotDto Operations { get; set; } = AdminOperationsSnapshotDto.Empty;
     [Parameter, EditorRequired] public Func<DateTime?, string> FormatLocal { get; set; } = default!;
     [Parameter] public EventCallback<(SportKind Sport, bool Force)> OnIngestFromDisk { get; set; }
+    [Parameter] public EventCallback<long?> OnInspectJob { get; set; }
 
     private string _sourceSportFilter = "ALL";
     private string _fileSportFilter = "ALL";
+
+    private RenderFragment RenderScopeActiveChip(AdminJobState state) => __builder =>
+    {
+        switch (state)
+        {
+            case AdminJobState.Running r:
+                <button type="button" class="cb-scope-live-chip is-running" @onclick="@(() => OnInspectJob.InvokeAsync(r.JobId))">
+                    <span class="cb-live-dot" aria-hidden="true"></span>
+                    <span>@r.Label · @(r.ProgressPercent.HasValue ? $"{r.Phase} {r.ProgressPercent.Value}%" : r.Phase) · View</span>
+                </button>
+                break;
+
+            case AdminJobState.Queued q:
+                <button type="button" class="cb-scope-live-chip is-queued" @onclick="@(() => OnInspectJob.InvokeAsync(q.JobId))">
+                    <span>@q.Label · Queued #@q.QueuePosition · View</span>
+                </button>
+                break;
+        }
+    };
 }
