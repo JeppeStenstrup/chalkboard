@@ -3,6 +3,42 @@
 
 @if (Dashboard is not null)
 {
+    @if (Dashboard.ActiveStuckRuns.Count > 0)
+    {
+        <div class="cb-admin-section">
+            <CbCard>
+                <CbCardHeader Title="Stuck Scraper Runs">
+                    <Actions>
+                        <CbBadge Variant="CbVariant.Danger">@Dashboard.ActiveStuckRuns.Count stuck (&gt;30m)</CbBadge>
+                        <CbButton Variant="CbVariant.Danger" Size="CbSize.Sm" Disabled="@IsBusy" OnClick="@(() => OnClearStuckRuns.InvokeAsync())">
+                            Clear Stuck Runs
+                        </CbButton>
+                    </Actions>
+                </CbCardHeader>
+                <CbCardBody>
+                    <div class="cb-admin-runs">
+                        @foreach (var run in Dashboard.ActiveStuckRuns)
+                        {
+                            <div class="cb-admin-run-item is-stuck">
+                                <div class="cb-admin-run-summary">
+                                    <span class="cb-admin-run-badges">
+                                        <CbBadge Variant="CbVariant.Danger">Stuck</CbBadge>
+                                        <CbBadge Variant="CbVariant.Neutral">@run.Sport</CbBadge>
+                                        <span class="cb-admin-run-trigger">@run.TriggerType</span>
+                                        <code>@run.Jobs</code>
+                                    </span>
+                                    <span class="cb-admin-run-meta">
+                                        Started @FormatLocal(run.StartedUtc) · @FormatElapsed(run.StartedUtc)
+                                    </span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </CbCardBody>
+            </CbCard>
+        </div>
+    }
+
     <div class="cb-admin-grid">
         @RenderSportCard(Dashboard.NbaStatus, isNba: true)
         @RenderSportCard(Dashboard.NhlStatus, isNba: false)
@@ -69,9 +105,15 @@
         </CbCard>
     </div>
 
+    var stuckIds = Dashboard.ActiveStuckRuns.Select(r => r.Id).ToHashSet();
+    var filterOptions = Dashboard.ActiveStuckRuns.Count > 0
+        ? new[] { ("ALL", "All"), ("STUCK", "Stuck"), ("NBA", "NBA"), ("NHL", "NHL"), ("FAILED", "Failed") }
+        : new[] { ("ALL", "All"), ("NBA", "NBA"), ("NHL", "NHL"), ("FAILED", "Failed") };
+
     var visibleRuns = Dashboard.RecentRuns
         .Where(r => _runFilter switch
         {
+            "STUCK" => stuckIds.Contains(r.Id),
             "NBA" => string.Equals(r.Sport, "NBA", StringComparison.OrdinalIgnoreCase),
             "NHL" => string.Equals(r.Sport, "NHL", StringComparison.OrdinalIgnoreCase),
             "FAILED" => string.Equals(r.Status, "Failed", StringComparison.OrdinalIgnoreCase),
@@ -85,7 +127,7 @@
                 <Actions>
                     <CbBadge Variant="CbVariant.Info">@visibleRuns.Count shown</CbBadge>
                     <div class="cb-usage-window-pills" role="group" aria-label="Filter recent scraper runs">
-                        @foreach (var opt in new[] { ("ALL", "All"), ("NBA", "NBA"), ("NHL", "NHL"), ("FAILED", "Failed") })
+                        @foreach (var opt in filterOptions)
                         {
                             <button type="button"
                                     class="cb-usage-pill @(_runFilter == opt.Item1 ? "is-active" : "")"
@@ -106,10 +148,11 @@
                     <div class="cb-admin-runs">
                         @foreach (var run in visibleRuns)
                         {
-                            <details class="cb-admin-run-item">
+                            var isStuck = stuckIds.Contains(run.Id);
+                            <details class="cb-admin-run-item @(isStuck ? "is-stuck" : "")">
                                 <summary class="cb-admin-run-summary">
                                     <span class="cb-admin-run-badges">
-                                        <CbBadge Variant="@GetRunVariant(run.Status)">@run.Status</CbBadge>
+                                        <CbBadge Variant="@(isStuck ? CbVariant.Danger : GetRunVariant(run.Status))">@(isStuck ? "Stuck" : run.Status)</CbBadge>
                                         <CbBadge Variant="CbVariant.Neutral">@run.Sport</CbBadge>
                                         <span class="cb-admin-run-trigger">@run.TriggerType</span>
                                         @if (run.UsedProxy)
@@ -122,6 +165,10 @@
                                         @if (run.DurationSeconds.HasValue)
                                         {
                                             <span>• @($"{run.DurationSeconds.Value:0.0}s")</span>
+                                        }
+                                        else if (isStuck)
+                                        {
+                                            <span>• @FormatElapsed(run.StartedUtc)</span>
                                         }
                                         @if (run.RecordsUpserted > 0)
                                         {
@@ -159,16 +206,19 @@
     [Parameter] public EventCallback<(string Sport, bool Pause)> OnTogglePause { get; set; }
     [Parameter] public EventCallback OnTriggerUsageRollup { get; set; }
     [Parameter] public EventCallback<SportKind> OnSyncSnapshots { get; set; }
+    [Parameter] public EventCallback OnClearStuckRuns { get; set; }
+    [Parameter] public EventCallback<string> OnClearPipelineError { get; set; }
 
     private string _runFilter = "ALL";
 
     private RenderFragment RenderSportCard(ScraperScheduleStatusDto status, bool isNba) => __builder =>
     {
+        var hasError = !string.IsNullOrWhiteSpace(status.LastErrorMessage);
         var badgeVariant = status.IsRunning
             ? CbVariant.Info
             : status.IsAutoSchedulePaused
                 ? CbVariant.Warning
-                : !string.IsNullOrWhiteSpace(status.LastErrorMessage)
+                : hasError
                     ? CbVariant.Danger
                     : CbVariant.Success;
 
@@ -176,13 +226,17 @@
             ? "Running"
             : status.IsAutoSchedulePaused
                 ? "Paused"
-                : !string.IsNullOrWhiteSpace(status.LastErrorMessage)
+                : hasError
                     ? "Last Run Failed"
                     : "Healthy";
 
         <CbCard>
             <CbCardHeader Title="@($"{status.Sport} Pipeline")">
                 <Actions>
+                    @if (hasError && status.IsAutoSchedulePaused)
+                    {
+                        <CbBadge Variant="CbVariant.Danger">Last Run Failed</CbBadge>
+                    }
                     <CbBadge Variant="@badgeVariant">@badgeText</CbBadge>
                 </Actions>
             </CbCardHeader>
@@ -196,9 +250,15 @@
                     </div>
                 </div>
 
-                @if (!string.IsNullOrWhiteSpace(status.LastErrorMessage))
+                @if (hasError)
                 {
-                    <div class="cb-admin-run-error">@status.LastErrorMessage</div>
+                    <div class="cb-admin-run-error cb-admin-run-error-row">
+                        <span>@status.LastErrorMessage</span>
+                        <CbButton Variant="CbVariant.Neutral" Size="CbSize.Sm" Disabled="@IsBusy"
+                                  OnClick="@(() => OnClearPipelineError.InvokeAsync(status.Sport))">
+                            Dismiss Error
+                        </CbButton>
+                    </div>
                 }
 
                 <div class="cb-admin-actions">
@@ -271,4 +331,13 @@
         "Running" => CbVariant.Info,
         _ => CbVariant.Neutral
     };
+
+    private static string FormatElapsed(DateTime startedUtc)
+    {
+        var elapsed = DateTime.UtcNow - DateTime.SpecifyKind(startedUtc, DateTimeKind.Utc);
+        if (elapsed < TimeSpan.Zero) return "just now";
+        if (elapsed.TotalDays >= 1) return $"{(int)elapsed.TotalDays}d {elapsed.Hours}h elapsed";
+        if (elapsed.TotalHours >= 1) return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m elapsed";
+        return $"{Math.Max(1, (int)elapsed.TotalMinutes)}m elapsed";
+    }
 }

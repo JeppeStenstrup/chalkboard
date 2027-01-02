@@ -880,3 +880,24 @@
 .cb-admin-shell ::deep .cb-health-tile.is-warning .cb-health-val {
     color: var(--ec-warning-text, #d97706);
 }
+
+.cb-admin-shell ::deep .cb-integrity-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.65rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--ec-border-subtle, #e2e8f0);
+}
+
+.cb-admin-shell ::deep .cb-admin-run-error-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+}
+
+.cb-admin-shell ::deep .cb-admin-run-item.is-stuck {
+    border-color: var(--ec-danger-border, #fca5a5);
+}

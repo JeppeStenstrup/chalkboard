@@ -171,6 +171,28 @@ public sealed class SetAutoSchedulePausedCommandHandler(ScraperObservabilityServ
     }
 }
 
+public sealed record ClearStuckScraperRunsCommand : ICommand<Result<int>>;
+
+public sealed class ClearStuckScraperRunsCommandHandler(ScraperObservabilityService observability)
+    : ICommandHandler<ClearStuckScraperRunsCommand, Result<int>>
+{
+    public async ValueTask<Result<int>> Handle(
+        ClearStuckScraperRunsCommand command,
+        CancellationToken cancellationToken) =>
+        await observability.ClearStuckRunsAsync(cancellationToken);
+}
+
+public sealed record ClearPipelineErrorCommand(string Sport) : ICommand<Result>;
+
+public sealed class ClearPipelineErrorCommandHandler(ScraperObservabilityService observability)
+    : ICommandHandler<ClearPipelineErrorCommand, Result>
+{
+    public async ValueTask<Result> Handle(
+        ClearPipelineErrorCommand command,
+        CancellationToken cancellationToken) =>
+        await observability.ClearPipelineErrorAsync(command.Sport, cancellationToken);
+}
+
 public sealed record UpdateUserRoleCommand(int UserId, string NewRole) : ICommand<Result<UserAccountDto>>;
 
 public sealed class UpdateUserRoleCommandHandler(AuthService authService)

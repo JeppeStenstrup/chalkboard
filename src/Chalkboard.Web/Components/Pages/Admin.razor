@@ -93,7 +93,12 @@
                                            IsLoading="@_isLoading"
                                            IsBusy="@_isBusy"
                                            FormatLocal="@FormatLocal"
-                                           OnRefresh="@(() => LoadAsync(clearMessages: false, forceRefreshDiagnostics: true))" />
+                                           OnRefresh="@(() => LoadAsync(clearMessages: false, forceRefreshDiagnostics: true))"
+                                           OnClearStuckRuns="HandleClearStuckRunsAsync"
+                                           OnSyncSnapshots="HandleSyncSnapshotsAsync"
+                                           OnTriggerNba="HandleTriggerNbaAsync"
+                                           OnTriggerNhl="HandleTriggerNhlAsync"
+                                           OnIngestFromDisk="HandleIngestFromDiskAsync" />
                     break;
 
                 case TabIngestion:
@@ -112,7 +117,9 @@
                                   OnTriggerNhl="HandleTriggerNhlAsync"
                                   OnTogglePause="HandleTogglePauseAsync"
                                   OnTriggerUsageRollup="TriggerUsageRollupAsync"
-                                  OnSyncSnapshots="HandleSyncSnapshotsAsync" />
+                                  OnSyncSnapshots="HandleSyncSnapshotsAsync"
+                                  OnClearStuckRuns="HandleClearStuckRunsAsync"
+                                  OnClearPipelineError="HandleClearPipelineErrorAsync" />
                     break;
 
                 case TabUsers:
@@ -449,6 +456,34 @@
         await Mediator.Send(new SetAutoSchedulePausedCommand(args.Sport, args.Pause))
             .HandleAsync(
                 onSuccess: () => _statusMessage = $"{args.Sport} auto-scheduler {(args.Pause ? "paused" : "resumed")}.",
+                onFailure: err => _errorMessage = err.Description);
+        _isBusy = false;
+        await LoadAsync(clearMessages: false);
+    }
+
+    private async Task HandleClearStuckRunsAsync()
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        await Mediator.Send(new ClearStuckScraperRunsCommand())
+            .HandleAsync(
+                onSuccess: count => _statusMessage = count > 0
+                    ? $"Cleared {count} stuck scraper run(s)."
+                    : "No stuck scraper runs found.",
+                onFailure: err => _errorMessage = err.Description);
+        _isBusy = false;
+        await LoadAsync(clearMessages: false);
+    }
+
+    private async Task HandleClearPipelineErrorAsync(string sport)
+    {
+        _isBusy = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        await Mediator.Send(new ClearPipelineErrorCommand(sport))
+            .HandleAsync(
+                onSuccess: () => _statusMessage = $"Dismissed last error for {sport} pipeline.",
                 onFailure: err => _errorMessage = err.Description);
         _isBusy = false;
         await LoadAsync(clearMessages: false);

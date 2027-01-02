@@ -61,7 +61,11 @@ public sealed record AdminObservabilityDashboardDto(
     IReadOnlyList<ScraperRunDto> RecentRuns,
     DatabaseHealthCountsDto DbCounts,
     AppBuildInfo BuildInfo,
-    DateTime GeneratedUtc);
+    DateTime GeneratedUtc,
+    IReadOnlyList<ScraperRunDto>? StuckRuns = null)
+{
+    public IReadOnlyList<ScraperRunDto> ActiveStuckRuns => StuckRuns ?? [];
+}
 
 /// <summary>
 /// Pure-domain dynamic scheduler that turns UTC game start times into coalesced

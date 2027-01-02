@@ -126,6 +126,61 @@ public sealed class ScraperObservabilityService(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<Result<int>> ClearStuckRunsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var cutoff = now.AddMinutes(-30);
+
+        var stuckRuns = await dbContext.ScraperRuns
+            .Where(r => r.Status == "Running" && r.StartedUtc < cutoff)
+            .ToListAsync(cancellationToken);
+
+        foreach (var run in stuckRuns)
+        {
+            run.Status = "Failed";
+            run.FinishedUtc = now;
+            run.DurationSeconds = Math.Round((now - DateTime.SpecifyKind(run.StartedUtc, DateTimeKind.Utc)).TotalSeconds, 2);
+            run.ErrorMessage ??= "Cleared stuck run (exceeded 30m timeout).";
+        }
+
+        var activeSports = await dbContext.ScraperRuns
+            .AsNoTracking()
+            .Where(r => r.Status == "Running" && r.StartedUtc >= cutoff)
+            .Select(r => r.Sport)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var activeSet = activeSports.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var runningStates = await dbContext.ScraperScheduleStates
+            .Where(s => s.IsRunning)
+            .ToListAsync(cancellationToken);
+        foreach (var state in runningStates)
+        {
+            if (!activeSet.Contains(state.Sport))
+            {
+                state.IsRunning = false;
+                state.CurrentJobLabel = null;
+                state.UpdatedUtc = now;
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await diagnostics.TryRefreshMaterializedViewSafeAsync("ClearStuckRuns", cancellationToken);
+        return Result.Success(stuckRuns.Count);
+    }
+
+    public async Task<Result> ClearPipelineErrorAsync(string sport, CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var sportCode = sport.ToUpperInvariant();
+        var state = await GetOrCreateStateAsync(dbContext, sportCode, cancellationToken);
+        state.LastErrorMessage = null;
+        state.UpdatedUtc = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
     public async Task<Result<bool>> SetAutoSchedulePausedAsync(
         string sport,
         bool paused,
@@ -253,6 +308,27 @@ public sealed class ScraperObservabilityService(
                 r.LogTail))
             .ToListAsync(cancellationToken);
 
+        var stuckCutoff = DateTime.UtcNow.AddMinutes(-30);
+        var stuckRuns = await dbContext.ScraperRuns
+            .AsNoTracking()
+            .Where(r => r.Status == "Running" && r.StartedUtc < stuckCutoff)
+            .OrderByDescending(r => r.StartedUtc)
+            .Select(r => new ScraperRunDto(
+                r.Id,
+                r.Sport,
+                r.TriggerType,
+                r.Jobs,
+                r.Status,
+                r.UsedProxy,
+                r.StartedUtc,
+                r.FinishedUtc,
+                r.DurationSeconds,
+                r.FilesIngested,
+                r.RecordsUpserted,
+                r.ErrorMessage,
+                r.LogTail))
+            .ToListAsync(cancellationToken);
+
         var snap = await dbContext.AdminDiagnosticsView
             .AsNoTracking()
             .FirstOrDefaultAsync(cancellationToken);
@@ -284,7 +360,8 @@ public sealed class ScraperObservabilityService(
             RecentRuns: recentRuns,
             DbCounts: counts,
             BuildInfo: AppIdentity.GetBuildInfo(),
-            GeneratedUtc: DateTime.UtcNow));
+            GeneratedUtc: DateTime.UtcNow,
+            StuckRuns: stuckRuns));
     }
 
     private async Task<ScraperScheduleStatusDto> MapOrComputeStatusAsync(
